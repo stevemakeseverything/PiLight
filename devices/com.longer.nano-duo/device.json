@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.longer.nano-duo",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "manufacturer": "Longer",
   "model": "Nano Duo",
   "author": "PiLight",
@@ -9,7 +9,7 @@
   "laser": {
     "kind": "diode",
     "motion": "galvo",
-    "watts": [],
+    "watts": [20],
     "workArea": {
       "x": 160,
       "y": 140

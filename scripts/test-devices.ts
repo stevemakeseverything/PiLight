@@ -759,10 +759,10 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
     const cm = LASER_CATALOG.find((c) => c.maker === maker)?.models.find((m) => m.model === model);
     return cm ? fromCatalog(profiles, maker, cm, watts ?? cm.powers[0]) : null;
   };
-  const s9 = of("Sculpfun", "S9"), pro = of("Sculpfun", "S9 Pro"), s30 = of("Sculpfun", "S30 Ultra");
+  const s9 = of("Sculpfun", "S9"), pro = of("Sculpfun", "S9 Pro"), unsaid = of("NEJE", "Max 4");
   ok(s9?.watts === 5.5 && s9.name === "Sculpfun S9 5.5 W" && pro?.watts === 10, "the Sculpfun S9 is 5.5 W, the S9 Pro 10 W");
-  ok(!!pro && !powerUnknown(LASER_CATALOG, profiles, pro) && !!s30 && powerUnknown(LASER_CATALOG, profiles, s30), "a power is unknown only when the file doesn't say it");
-  ok(!powerUnknown(LASER_CATALOG, profiles, of("Sculpfun", "S30 Ultra", 33)!), "a power the user set is shown");
+  ok(!!pro && !powerUnknown(LASER_CATALOG, profiles, pro) && !!unsaid && powerUnknown(LASER_CATALOG, profiles, unsaid), "a power is unknown only when the file doesn't say it");
+  ok(!powerUnknown(LASER_CATALOG, profiles, of("NEJE", "Max 4", 33)!), "a power the user set is shown");
 }
 
 // makers' lasers with a motorized Z get the Move pane's Z buttons from the start (the user, 2026-12-22, PiLight#137). The Acmer X1's own focus

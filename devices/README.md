@@ -57,6 +57,13 @@ same laser as before, for every power. Where the data came from:
   E1 and E1 Pro come with a camera. The G9 (blue and infrared) is left out until the level that picks blue is known: the
   wrong one fires the invisible beam.
 - Sculpfun S9 (5.5 W) and S9 Pro (10 W), 2026-12-24: powers from Sculpfun's product pages (PiLight#184).
+- Powers filled in on 2026-12-24 for 31 more diode lasers that had none, as optical output:
+  - From the makers' pages and manuals: Acmer X1, X1 Plus and X1 Ultra, AlgoLaser DIY Kit Mini, Atomstack A6 Pro and Swift Mini, Creality Falcon
+    A1, A1 Pro and A1C, FoxAlien LE-4040, Longer Nano Duo, Ortur Laser Master 3 LE, SainSmart LE5040, the Sculpfuns, the Tyvoks and
+    the WeCreat Lumos Flex (15 W each for blue and fiber).
+  - From shops, reviews and module listings: Acmer P3 2-in-1, Creality Falcon2 Pro S, Ortur Aufero 1, Laser Master 2 Pro and S2.
+  - Still without one, as the module differs or no good source was found: Atomstack A5 Pro V2, A5 V2 / A10 V2 and the Black / X5 Pro / X10 Pro
+    family, all the NEJEs listed without a power, Ortur Aufero 3, Laser Master 1 and 2, TwoTrees TTS-25 / TTS-55, YoraHome 6550.
 - iKier (2026-12-20): powers and work areas from iKier's shop and wiki.ikier.com. The wiki's LightBurn guides give GRBL at
   460800 baud for the Flex, Flex Pro, K2 Pro and Master. The screenshots
   are partly shared between models: the K2 Pro's shows a top power of S100, the Flex's and Master's S1000, and all have

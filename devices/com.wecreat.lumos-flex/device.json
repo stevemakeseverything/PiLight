@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.wecreat.lumos-flex",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manufacturer": "WeCreat",
   "model": "Lumos Flex",
   "author": "PiLight",
@@ -9,7 +9,7 @@
   "laser": {
     "kind": "diode",
     "motion": "galvo",
-    "watts": [],
+    "watts": [15],
     "workArea": {
       "x": 116,
       "y": 116,

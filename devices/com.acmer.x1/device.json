@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.acmer.x1",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "manufacturer": "Acmer",
   "model": "X1",
   "author": "PiLight",
@@ -9,7 +9,7 @@
   "laser": {
     "kind": "diode",
     "motion": "gantry",
-    "watts": [],
+    "watts": [120],
     "workArea": { "x": 800, "y": 800 },
     "features": { "zAxis": true }
   },

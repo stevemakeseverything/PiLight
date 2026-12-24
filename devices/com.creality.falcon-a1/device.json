@@ -1,13 +1,13 @@
 {
   "pidev": 1,
   "id": "com.creality.falcon-a1",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "manufacturer": "Creality",
   "model": "Falcon A1",
   "author": "PiLight",
   "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
   "verified": true,
-  "laser": { "kind": "diode", "motion": "gantry", "watts": [], "workArea": { "x": 381, "y": 305 }, "features": { "camera": true } },
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [10], "workArea": { "x": 381, "y": 305 }, "features": { "camera": true } },
   "driver": { "id": "grbl" },
   "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
 }
