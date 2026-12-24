@@ -1670,6 +1670,7 @@
  "LightBurn laser": "Láser de LightBurn",
  "LightBurn's “{Name}” controller is treated as GRBL G-code.": "El controlador “{Name}” de LightBurn se trata como G-code GRBL.",
  "LightBurn's “Polygon TC”: a pause at sharp corners": "“Polygon TC” de LightBurn: una pausa en las esquinas agudas",
+ "LightBurn's colors": "Colores de LightBurn",
  "LightBurn's keys for the commands PiLight has; the laser keys stay the same. Your own keys: Tools ▸ Keyboard Shortcuts….": "Las teclas de LightBurn para los comandos que tiene PiLight; las del láser no cambian. Tus propias teclas: Herramientas ▸ Atajos de teclado….",
  "Line / polyline": "Línea / polilínea",
  "Line interval": "Intervalo de líneas",

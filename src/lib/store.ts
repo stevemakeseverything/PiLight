@@ -4,7 +4,7 @@ import { t } from "./i18n";
 import { isSubKey, patchSub, splitKey, subKey, toSub } from "./subLayers";
 import { useSyncExternalStore } from "react";
 import type { ConsoleMsg, Doc, DriverInfo, Item, Layer, LaserStatus, Machine, Output, Progress, Pt, SubLayer } from "./types";
-import { freeLayerColor, NEW_LAYER_ORDER, withUniqueColors } from "./layerColors";
+import { freeLayerColor, LAYER_COLORS, withUniqueColors } from "./layerColors";
 import { modeChoice, modePatch } from "./layerMode";
 import { settingsOf } from "./library";
 import { getPrefs } from "./prefs";
@@ -261,7 +261,7 @@ export function makeLayer(i: number, over: Partial<Layer> = {}): Layer {
   return {
     id: newId("L"),
     name: layerName(i),
-    color: NEW_LAYER_ORDER[i % NEW_LAYER_ORDER.length],
+    color: LAYER_COLORS[i % LAYER_COLORS.length],
     mode: "line",
     speed: 10,
     powerMax: 80,

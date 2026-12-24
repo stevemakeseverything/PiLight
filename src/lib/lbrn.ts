@@ -224,6 +224,8 @@ export const LB_COLORS = [
 const TOOL_FIRST = 30;
 const TOOL_COLORS = ["#f36926", "#0c96d9"];
 export const isToolCut = (index: number) => index >= TOOL_FIRST && index < TOOL_FIRST + TOOL_COLORS.length;
+/** All of LightBurn's layer numbers: C00…C29, T1, T2 */
+export const LB_LAYERS = Array.from({ length: TOOL_FIRST + TOOL_COLORS.length }, (_, i) => i);
 /** LightBurn's name and color for a layer number (C00…, T1, T2). */
 export const lbName = (index: number) => (isToolCut(index) ? `T${index - TOOL_FIRST + 1}` : `C${String(index).padStart(2, "0")}`);
 export const lbColor = (index: number) => (isToolCut(index) ? TOOL_COLORS[index - TOOL_FIRST] : LB_COLORS[index % LB_COLORS.length]);

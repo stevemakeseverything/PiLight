@@ -1670,6 +1670,7 @@
  "LightBurn laser": "LightBurn 激光器",
  "LightBurn's “{Name}” controller is treated as GRBL G-code.": "LightBurn 的“{Name}”控制器按 GRBL G-code 处理。",
  "LightBurn's “Polygon TC”: a pause at sharp corners": "LightBurn 的“Polygon TC”：在尖角处停顿",
+ "LightBurn's colors": "LightBurn 的颜色",
  "LightBurn's keys for the commands PiLight has; the laser keys stay the same. Your own keys: Tools ▸ Keyboard Shortcuts….": "PiLight 已有命令使用 LightBurn 的按键；激光按键保持不变。自定义按键：工具 ▸ 键盘快捷键…。",
  "Line / polyline": "直线 / 折线",
  "Line interval": "线间距",

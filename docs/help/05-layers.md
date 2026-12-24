@@ -15,7 +15,8 @@ A layer is a color plus a set of laser settings.
 
 - **Color.** Each layer has its own color, and objects on it are drawn in that color, so you can see at a glance
   what burns how. No two layers can share a color: in the color picker, colors other layers already use are crossed
-  out.
+  out. PiLight has 100 colors chosen to be easy to tell apart, and gives a new layer the one that stands out most from those
+  on the page. LightBurn's own colors are below them, and layers from a LightBurn project keep theirs.
 - **Objects.** Every object belongs to exactly one layer. To move shapes and text to another layer, select them and
   click that layer in the list. Pictures stay where they are when you click a layer: right-click one and choose the layer
   under **Move to Layer**. Selecting an object also brings up its layer's settings.

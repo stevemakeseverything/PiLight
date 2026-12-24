@@ -858,6 +858,8 @@ function check(ok: unknown, what: string) {
   {
     const { placeSvg, placeVector } = await import("../src/lib/actions/importing");
     const { cssHex, shapeColor, MAX_LAYERS } = await import("../src/lib/importColors");
+    const { eyeColor, freeLayerColor, LAYER_COLORS, PICKER_COLUMNS } = await import("../src/lib/layerColors");
+    const { contrast } = await import("../src/lib/themes");
     const el = (color: string | undefined, at: number) => ({ name: "", paths: sq("", at).paths, color });
     const its = () => getState().doc.items;
     const colors = () => its().map((i) => getState().doc.layers.find((l) => l.id === i.layerId)!.color).join();
@@ -909,6 +911,19 @@ function check(ok: unknown, what: string) {
     start([line("a", "#123456")]);
     placeVector("d.ai", [{ label: "", r: { groups: [["Page 1", sq("", 0).paths, "#00ffff"], ["Page 1", sq("", 20).paths, "#000000"]], widthMm: 30, heightMm: 10, warnings: [] } as any }]);
     check(colors() === "#00ffff,#000000" && new Set(its().map((i) => i.groupId)).size === 1 && !!its()[0].groupId && its()[0].name === "d.ai", `colors: a PDF's too, in one group (${colors()})`);
+    // a hundred layers that can be told apart (the user, 2026-12-24)
+    {
+      const eye = LAYER_COLORS.map(eyeColor);
+      const least = (n: number) => Math.min(...eye.slice(0, n).flatMap((a, i) => eye.slice(0, i).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]))));
+      check(LAYER_COLORS.length === 100 && least(10) > 0.2 && least(40) > 0.1 && least(100) > 0.07, `layer colors: far apart (${[10, 40, 100].map((n) => least(n).toFixed(3)).join()})`);
+      check(LAYER_COLORS.every((c) => contrast(c, "#ffffff")! >= 1.6 && contrast(c, "#141516")! >= 1.8), "layer colors: each shows on a white and on a dark work area");
+      check(new Set(PICKER_COLUMNS.flat()).size === 100 && PICKER_COLUMNS.every((c) => c.length === 10), "layer colors: the picker has them all");
+      const ls = [S.makeLayer(0)];
+      while (ls.length < 130) ls.push(S.makeLayer(ls.length, { color: freeLayerColor(ls) }));
+      check(ls.slice(0, 100).map((l) => l.color).join() === LAYER_COLORS.join() && new Set(ls.map((l) => l.color)).size === 130, "layer colors: new layers take them in order, then made-up ones");
+      const lb = [S.makeLayer(0, { color: "#ff0000" })];
+      check(!["#ff3d1a", "#dd2200", "#cc0044"].includes(freeLayerColor(lb)) && freeLayerColor(lb, "#00e000") === "#00e000", "layer colors: a new one stands out from those in use; a wanted one is kept when free");
+    }
     check(cssHex("rgb(255, 0, 16)") === "#ff0010" && cssHex("rgba(1, 2, 3, 0)") === null && cssHex("none") === null && cssHex("color(srgb 1 0.5 0)") === "#ff8000", "colors: read as the browser writes them");
     check(shapeColor("#000000", "#00ff00") === "#00ff00" && shapeColor("#ff0000", null) === "#ff0000" && shapeColor("#000000", "#ffffff") === "#000000" && shapeColor(null, "#ffffff") === "#ffffff" && shapeColor(null, null) === undefined, "colors: the fill's, else the outline's");
     reset([]); setState({ doc: { ...getState().doc, layers: was }, activeLayerId: wasActive });
