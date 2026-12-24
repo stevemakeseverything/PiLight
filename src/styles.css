@@ -1103,7 +1103,9 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .about-x { position: absolute; top: 8px; right: 8px; }
 .about-logo { width: 180px; height: 180px; flex: none; }
 .about-text { display: flex; flex-direction: column; gap: 6px; text-align: left; }
-.about-name { font-size: 30px; }
+.about-brand { align-self: flex-start; }
+.about-name { font-size: 52px; line-height: 1.1; letter-spacing: 0; }
+.about-slogan { display: flex; justify-content: space-between; margin: 4px 0 8px; padding: 0 2px; font-size: 11px; line-height: 1.2; color: var(--text); }
 .about-version { color: var(--muted); font-size: 13px; }
 .about-legal { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--text); }
 

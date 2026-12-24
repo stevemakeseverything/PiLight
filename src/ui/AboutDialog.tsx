@@ -18,7 +18,14 @@ export function AboutDialog() {
         <button className="icon-btn about-x" onClick={close} autoFocus>✕</button>
         <img className="about-logo" src={appIcon} alt="" />
         <div className="about-text">
-          <div className="brand about-name"><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>
+          {/* the slogan is part of the logo, as on the website, so it isn't translated; its letters are spread out to
+              end exactly where the name does, whatever font the computer has */}
+          <div className="about-brand">
+            <div className="brand about-name"><span className="brand-pi">Pi</span><span className="brand-light">Light</span></div>
+            <div className="about-slogan" role="img" aria-label="Freedom to Create">
+              {[..."FREEDOM TO CREATE"].map((c, i) => <span key={i} aria-hidden="true">{c === " " ? "\u00a0" : c}</span>)}
+            </div>
+          </div>
           {version && <div className="about-version">{t("Version")}{" "}{version}</div>}
           <div className="about-legal">{t("Copyright © 2026 PiLight Developers")}<br />{t("Licensed under MIT or Apache-2.0.")}</div>
         </div>
