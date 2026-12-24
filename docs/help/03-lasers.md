@@ -22,6 +22,7 @@ your laser uses decides how it connects and which settings you see.
   the X1, P2, P3 and F-series). Depending on the model they connect by USB, Wi-Fi or Ethernet. On the X1, PiLight
   runs the CO2 laser only; its fiber laser isn't supported, so it's listed as **X1 CO2**.
 - **Aliencell lasers.** Connect by Wi-Fi or USB.
+- **WeCreat Lumos Fiber.** Connects by Wi-Fi or USB. This is new and hasn't been tried on a real laser yet.
 - **Ruida CO2 lasers (first version).** Many CO2 lasers have a Ruida controller (RDC6442, RDC6445 and others).
   PiLight connects to them by Ethernet or the laser's USB cable, or saves the job as an `.rd` file to carry to the
   laser on a USB stick. Ethernet is the steadier of the two for big jobs. Over USB PiLight can't find the controller's

@@ -95,7 +95,8 @@ same laser as before, for every power. Where the data came from:
   the user) with Aliencell's published work areas and powers (E1 305 × 305 mm, 10 / 20 W; X1 Lite 610 × 465 mm,
   20 / 40 / 60 W, 60 W 595 × 455). Not yet seen by PiLight.
 - WeCreat Lumos Fiber 50W and Lumos Flex (2026-12-06, from WeCreat's LightBurn bundles in `~/Developer/lbdevs`): galvos
-  whose controller moves its own mirrors and takes G-code, so they're on the GRBL driver (1000000 baud, 116 mm field from
+  whose controller moves its own mirrors and takes G-code. The Lumos Fiber is on PiLight's WeCreat driver since 2026-12-24
+  (its own connection on Wi-Fi, not yet tried on a real one); the Flex is on the GRBL driver (1000000 baud, 116 mm field from
   the rear-left corner, as LightBurn lays it out). Start / end G-code from the files; the Flex's macros pick the 455 nm or
   1064 nm laser and vector or image mode. `WeCreat-Lumos-v1.5.lbdev` (a renamed Lumos copy whose start code differs:
   M16, a 60 mm offset) wasn't used; the bundle was. Their LightBurn layer lists are blank defaults, so there are no material settings to take.

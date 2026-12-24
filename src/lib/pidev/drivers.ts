@@ -274,6 +274,26 @@ export const DRIVERS: DriverDescriptor[] = [
     },
   },
   {
+    // WeCreat's Lumos: G-code in WeCreat's own form (crates/core/src/wecreat.rs), over USB, or on Wi-Fi as a file
+    // (src-tauri/src/session/wecreat.rs, from recordings of WeCreat's app). Not tried on a real laser yet.
+    id: "wecreat", version: 1, name: "WeCreat Lumos", controller: "grbl", label: "WeCreat", makerApp: "WeCreat MakeIt",
+    motion: ["galvo"], kinds: ["fiber"], links: ["usb", "wifi"],
+    profiles: { lumos: { base: "fiber-30w", family: "wecreat" } },
+    caps: { gcodeJobs: true, recorder: "grbl" },
+    note: t("PiLight's Wi-Fi support for this laser is new and hasn't been tried on a real one. Start with a small job at low power, and stay with the laser."),
+    connect: { kinds: [["wecreat", "Wi-Fi"], ["serial", "USB"]], links: { usb: "serial", wifi: "wecreat" } },
+    layerFields: {
+      default: ["speed", "power", "passes", "interval", "scanAngle", "crosshatch", "bidir", "dither"],
+      optional: [],
+      limits: { power: { min: 0, max: 100 }, speed: { min: 0 } },
+    },
+    settings: {
+      sMax: n(1, 100000, t("The S value that means full power ($30)")),
+      maxRate: n(1), accel: n(1), baud: n(1200, 4000000),
+      gcode: { type: "object" },
+    },
+  },
+  {
     id: "jcz", version: 1, name: "JCZ (EZCAD) galvo card", controller: "bjjcz", label: t("JCZ (EZCAD)"), galvoCard: true,
     motion: ["galvo"], kinds: ["fiber", "mopa", "uv"], links: ["usb"],
     baseByKind: GALVO_BASES,
@@ -464,7 +484,7 @@ export const driverById = (id: string): DriverDescriptor | undefined => DRIVERS.
 /** The driver a laser runs on (from its controller and protocol family). */
 export function driverOf(m: { controller?: string; family?: string } | null | undefined): DriverDescriptor | undefined {
   switch (m?.controller) {
-    case "grbl": return driverById(m.family === "aliencell" || m.family === "marlin" ? m.family : "grbl");
+    case "grbl": return driverById(m.family === "aliencell" || m.family === "marlin" || m.family === "wecreat" ? m.family : "grbl");
     case "bjjcz": return driverById("jcz");
     case "bsl": return driverById("bsl");
     case "ruida": return driverById("ruida");

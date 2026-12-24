@@ -63,11 +63,13 @@ pub fn closed<R: Runtime>(app: &AppHandle<R>) {
 mod aliencell;
 mod marlin;
 mod ruida;
+mod wecreat;
 mod xtool_d;
 mod xtool_v2;
 
 pub use aliencell::ALIENCELL_CONNECT;
 pub use marlin::MARLIN_CONNECT;
+pub use wecreat::WECREAT_CONNECT;
 
 pub use ruida::{on_usb as ruida_on_usb, identify as ruida_identify, identify_usb as ruida_identify_usb, scan as ruida_scan, RUIDA_CONNECT};
 pub use grbl::{run_grbl, GRBL_CONNECT};

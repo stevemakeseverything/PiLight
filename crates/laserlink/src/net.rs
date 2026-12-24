@@ -69,7 +69,10 @@ fn scan_targets() -> Vec<(std::net::Ipv4Addr, bool)> {
 pub fn scan(aliencell: &(dyn Fn(&str) -> Option<String> + Sync), ruida: &(dyn Fn(&[std::net::Ipv4Addr]) -> std::io::Result<Vec<(String, String)>> + Sync)) -> NetScan {
     use std::sync::{Arc, Mutex};
     let finds = pilight_core::plugin::network_finds();
-    let ports: Vec<u16> = finds.iter().map(|f| f.port).collect();
+    let mut ports: Vec<u16> = finds.iter().map(|f| f.port).collect();
+    // two kinds of laser may answer on one port
+    ports.sort();
+    ports.dedup();
     let jobs: Vec<(std::net::Ipv4Addr, bool, u16)> =
         scan_targets().into_iter().flat_map(|(a, usb)| ports.iter().map(move |&p| (a, usb, p))).collect();
     let jobs = Arc::new(Mutex::new(jobs));
@@ -101,8 +104,10 @@ pub fn scan(aliencell: &(dyn Fn(&str) -> Option<String> + Sync), ruida: &(dyn Fn
         .map(|(a, usb, p)| {
             s.spawn(move || -> Option<NetLaser> {
                 let host = a.to_string();
-                let f = pilight_core::plugin::network_finds().into_iter().find(|f| f.port == p)?;
-                let model = check(&host, p, f.conn_kind, aliencell)?;
+                let (f, model) = pilight_core::plugin::network_finds()
+                    .into_iter()
+                    .filter(|f| f.port == p)
+                    .find_map(|f| check(&host, p, f.conn_kind, aliencell).map(|m| (f, m)))?;
                 // an xTool on its USB cable is reached by the "usb" address (its adapter's address can change)
                 let address = if usb && f.conn_kind == "xtool-v2" { USB_ADDRESS.into() } else { host };
                 Some(NetLaser { address, conn_kind: f.conn_kind.into(), model, usb })
@@ -137,10 +142,20 @@ pub fn check(host: &str, port: u16, conn_kind: &str, aliencell: &(dyn Fn(&str) -
             c.ping().ok()?;
             Some(c.machine_type().unwrap_or_default())
         }
+        "wecreat" => wecreat_name(host, port),
         "tcp" => grbl_firmware(reach(host, port).ok()?),
         "aliencell" => aliencell(host),
         _ => None,
     }
+}
+
+/// "WeCreat laser · PL2650" (its type; the name in it is the owner's own), or None if it's something else.
+fn wecreat_name(host: &str, port: u16) -> Option<String> {
+    let r = xtool::http::request(&format!("{host}:{port}"), "GET", "/device/info", None, &[], Duration::from_secs(3)).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&r.body).ok()?;
+    // the fields only its answer has, together
+    v["ver_mcu_1"].as_str().or(v["app_version"].as_str())?;
+    Some(format!("WeCreat laser · {}", v["dev_type"].as_str().filter(|t| !t.is_empty())?))
 }
 
 /// Ask a network GRBL board what it is (`$I`); its firmware line, or None if it didn't say it's GRBL.

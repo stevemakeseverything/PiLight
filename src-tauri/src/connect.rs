@@ -51,8 +51,8 @@ pub trait Connect: Sync {
 }
 
 /// Every plug-in's session.
-pub fn connectors() -> [&'static dyn Connect; 9] {
-    [&session::GRBL_CONNECT, &session::ALIENCELL_CONNECT, &session::MARLIN_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT, &session::RUIDA_CONNECT]
+pub fn connectors() -> [&'static dyn Connect; 10] {
+    [&session::GRBL_CONNECT, &session::ALIENCELL_CONNECT, &session::MARLIN_CONNECT, &session::WECREAT_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT, &session::RUIDA_CONNECT]
 }
 
 pub fn connector(id: &str) -> Option<&'static dyn Connect> {
@@ -83,6 +83,7 @@ fn refused(kind: &str, name: &str) -> String {
         "xtool-wifi" => "Wi-Fi control is supported for the xTool D1 / D1 Pro / D1 Pro 2.0. Connect the S1 with USB.".into(),
         "xtool-v2" => "This connection is for xTool's newer network models (X1, M2, F2, P2, M1 …).".into(),
         "aliencell" => "This connection is for Aliencell lasers on Wi-Fi.".into(),
+        "wecreat" => "This connection is for WeCreat's Lumos lasers on Wi-Fi.".into(),
         "ruida" => "This connection is for lasers with a Ruida controller.".into(),
         "serial" | "tcp" => format!("{name} machines need their own driver, which is not written yet. Use the virtual laser to test jobs."),
         other => format!("unknown connection type {other}"),

@@ -38,6 +38,14 @@ pub fn test(kind: &str, address: &str, machine: &Machine) -> Result<String, Stri
             let i = c.info().map_err(|e| format!("Something at {address} answered but didn't say what it is: {e}"))?;
             Ok(format!("{} ({}) answered at {address}.", if i.name.is_empty() { "An Aliencell" } else { &i.name }, i.laser_model))
         }
+        "wecreat" => {
+            let w = crate::wecreat::Wecreat::new(address);
+            if w.host.is_empty() {
+                return Err("Enter the laser's IP address first.".into());
+            }
+            let i = w.info().map_err(|e| format!("No WeCreat laser answered at {}: {e}", w.host))?;
+            Ok(format!("{} ({}) answered at {}.", if i.name.is_empty() { "A WeCreat laser" } else { &i.name }, i.model, w.host))
+        }
         "ruida" => Ok(format!("A {} answered at {address}.", crate::session::ruida_identify(address, machine)?)),
         _ => Err("This connection has nothing to test.".into()),
     }
@@ -84,6 +92,7 @@ pub fn investigate(address: &str, tried: &str) -> Found {
             let text = match f.conn_kind {
                 "xtool-v2" => format!("An xTool at {host} answered on its newer connection (port {}), the one the X1 and F2 use. {ALLOW}", f.port),
                 "xtool-wifi" => format!("{} at {host} answered on the D1-style connection (port {}).", if model.is_empty() { "An xTool" } else { &model }, f.port),
+                "wecreat" => format!("{model} at {host} answered on WeCreat's own connection (port {}).", f.port),
                 "aliencell" => format!("{model} at {host} answered on Aliencell's own connection (port {}).", f.port),
                 _ => format!("A GRBL laser at {host} answered on port {} ({model}).", f.port),
             };
@@ -243,11 +252,13 @@ mod tests {
     #[test]
     fn plugins_list_the_ports_this_module_knocks_on() {
         use pilight_core::plugin::{network_finds, NetFind};
-        // the same ports, in the same order, as before the plug-ins carried them (2026-12-06)
+        // the same ports, in the same order, as before the plug-ins carried them (2026-12-06); a WeCreat shares the
+        // xTool D-series' port and says what it is, so it's asked first (2026-12-24)
         assert_eq!(
             network_finds(),
             vec![
                 NetFind { port: xtool::v2::PORT, conn_kind: "xtool-v2" },
+                NetFind { port: 8080, conn_kind: "wecreat" },
                 NetFind { port: 8080, conn_kind: "xtool-wifi" },
                 NetFind { port: 6688, conn_kind: "aliencell" },
                 NetFind { port: 23, conn_kind: "tcp" },

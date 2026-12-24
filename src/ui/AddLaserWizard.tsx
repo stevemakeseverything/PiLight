@@ -416,6 +416,12 @@ function FindStep({ onPick: done, onFile, onCustom, base }: { onPick: (m: Machin
     if (n.connKind === "ruida") {
       return onPick({ ...ruida(n.model), connKind: "ruida", address: n.address, link: "ethernet", name: `Ruida laser at ${n.address}` });
     }
+    if (n.connKind === "wecreat") {
+      // only the Lumos Fiber is known to speak this way
+      const x = LASER_CATALOG.find((c) => c.maker === "WeCreat")?.models.find((x) => x.model.startsWith("Lumos Fiber"));
+      const lumos = x && fromCatalog(catalog(), "WeCreat", x, x.powers[0]);
+      return lumos ? onPick({ ...lumos, connKind: "wecreat", address: n.address, link: "wifi" }) : setWhich(n);
+    }
     if (n.connKind === "aliencell") {
       // it says its model and laser ("Aliencell X1 · X1-PW20-01"): that Aliencell model, at the power its laser code says
       const models = LASER_CATALOG.find((c) => c.maker === "Aliencell")?.models ?? [];
@@ -443,7 +449,7 @@ function FindStep({ onPick: done, onFile, onCustom, base }: { onPick: (m: Machin
   };
   const known = (a: string) => machines.find((x) => !x.virtualLaser && (x.address ?? "").split(":")[0] === a);
   const describe = (n: NetLaser) =>
-    n.connKind === "tcp" ? tr("GRBL laser · {model}", { model: String(n.model) }) : n.connKind === "aliencell" || n.connKind === "ruida" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "xTool laser";
+    n.connKind === "tcp" ? tr("GRBL laser · {model}", { model: String(n.model) }) : n.connKind === "aliencell" || n.connKind === "wecreat" || n.connKind === "ruida" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model || ""}`.trim() : "xTool laser";
 
   if (whichGrbl) {
     const { f, n } = whichGrbl;
@@ -1029,7 +1035,7 @@ export function ConnectStep({ m, up, onTested, auto = true }: { m: Machine; up: 
           </div>
           {near && near.filter(fits).map((n) => (
             <button key={`${n.address}-${n.connKind}`} className="wiz-found" onClick={() => pickNear(n)}>
-              <b>{n.connKind === "tcp" ? tr("GRBL laser · {model}", { model: String(n.model) }) : n.connKind === "aliencell" || n.connKind === "ruida" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model}`.trim() : tr("Unknown xTool laser")}</b>
+              <b>{n.connKind === "tcp" ? tr("GRBL laser · {model}", { model: String(n.model) }) : n.connKind === "aliencell" || n.connKind === "wecreat" || n.connKind === "ruida" ? n.model : n.connKind === "xtool-wifi" ? `xTool ${n.model}`.trim() : tr("Unknown xTool laser")}</b>
               <span>{tr("At")}{" "}{n.address}</span>
             </button>
           ))}

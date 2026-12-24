@@ -268,7 +268,7 @@ export interface XtoolIdentified {
 export interface NetLaser {
   /** IP address ("usb" for an xTool on its USB cable) */
   address: string;
-  connKind: "xtool-v2" | "xtool-wifi" | "aliencell" | "ruida" | "tcp";
+  connKind: "xtool-v2" | "xtool-wifi" | "aliencell" | "wecreat" | "ruida" | "tcp";
   /** what it said it is (xTool D model, GRBL firmware); empty for newer xTools until paired */
   model: string;
   usb: boolean;

@@ -124,6 +124,8 @@ const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; control
   // Aliencell on Wi-Fi: the planned job goes up as an .al file, framed and started on the laser itself; its bed photo
   // pause, carry on and stop only with the laser's button: Aliencell Space has none either (the user, 2026-12-08)
   aliencell: { upload: true, plannedJob: true, noJog: true, tools: true, controlsOnLaser: true },
+  // a WeCreat Lumos on Wi-Fi: the planned job goes up as a file., and its button starts it
+  wecreat: { upload: true, plannedJob: true, noJog: true },
   // a Ruida on the network or its USB cable: the planned job goes up as its own file
   ruida: { upload: true, plannedJob: true },
   // no pause was ever recorded on a galvo card: Stop is all PiLight has

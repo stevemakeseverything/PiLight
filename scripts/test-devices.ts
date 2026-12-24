@@ -662,7 +662,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   for (const c of LASER_CATALOG)
     for (const model of c.models) {
       const base = fromCatalog(profiles, c.maker, model, model.powers[0])!;
-      if (base.family === "aliencell") continue; // its own driver since 2026-12-08, checked with the Aliencell checks
+      if (base.family === "aliencell" || base.family === "wecreat") continue; // its own driver since 2026-12-08, checked with the Aliencell checks
       for (const autoFocus of [false, true]) {
         const m = { ...base, autoFocus };
         const k = capsFor(m);
@@ -748,7 +748,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   for (const c of LASER_CATALOG) for (const model of c.models) ms.push(fromCatalog(profiles, c.maker, model, model.powers[0]));
   for (const p of profiles) ms.push(p, { ...p, virtualLaser: true }, { ...p, fileOnly: true }, { ...p, family: "" }, { ...p, motion: p.motion === "galvo" ? "gantry" : "galvo" });
   // the Aliencell driver (2026-12-08) came after those checks: its own connection is checked below
-  const differ = ms.filter((m) => m?.family !== "aliencell" && m?.controller !== "ruida" && m?.controller !== "topwisdom" && m?.controller !== "trocen").filter((m) => !same(connKindsFor(m), oldKinds(m)) || !same(linksFor(m), oldLinks(m))).map((m) => `${(m as Machine | null)?.name ?? m?.controller}`);
+  const differ = ms.filter((m) => m?.family !== "aliencell" && m?.family !== "wecreat" && m?.controller !== "ruida" && m?.controller !== "topwisdom" && m?.controller !== "trocen").filter((m) => !same(connKindsFor(m), oldKinds(m)) || !same(linksFor(m), oldLinks(m))).map((m) => `${(m as Machine | null)?.name ?? m?.controller}`);
   ok(differ.length === 0, `connection lists match the checks they replace: ${differ.slice(0, 10).join(", ")}`);
   ok(ms.length > 300, `connection lists checked on ${ms.length} lasers`);
 }
@@ -809,7 +809,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   let pairs = 0;
   for (const m of ms) {
     if (m.controller === "xtool" && !ownDriver(m)) continue;
-    if (m.family === "aliencell" || m.family === "marlin" || m.controller === "ruida" || m.controller === "topwisdom" || m.controller === "trocen") continue; // a driver of its own since 2026-12-08, checked below
+    if (m.family === "aliencell" || m.family === "wecreat" || m.family === "marlin" || m.controller === "ruida" || m.controller === "topwisdom" || m.controller === "trocen") continue; // a driver of its own since 2026-12-08, checked below
     const k = capsFor(m);
     const d = driverOf(m);
     const why = (w: string) => differ.push(`${m.name} (${m.kind}, ${m.motion}): ${w}`);
@@ -842,6 +842,23 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(differ.length === 0, `driver capabilities match the name checks they replace:\n    ${[...new Set(differ)].slice(0, 20).join("\n    ")}`);
   ok(ms.length > 1000 && pairs > 1000, `name checks compared on ${ms.length} lasers, ${pairs} laser × connection pairs`);
   ok(DRIVERS.every((d) => d.label), "every driver names its controller");
+}
+
+// WeCreat's Lumos Fiber: its own connection on Wi-Fi (jobs as files), G-code on USB (2026-12-24)
+{
+  const x = LASER_CATALOG.find((c) => c.maker === "WeCreat")!.models.find((x) => x.model.startsWith("Lumos Fiber"))!;
+  const m = fromCatalog(profiles, "WeCreat", x, 50)!;
+  ok(driverOf(m)?.id === "wecreat" && m.kind === "fiber" && m.motion === "galvo" && m.bedW === 116 && m.origin === "rearLeft" && m.sMax === 1000, "the Lumos Fiber is on the WeCreat driver");
+  ok(same(connKindsFor(m), [["wecreat", "Wi-Fi"], ["serial", "USB"]]) && linksFor(m).wifi === "wecreat" && linksFor(m).usb === "serial", "Lumos: Wi-Fi is its own connection");
+  const wifi = linkCaps({ machine: m, connKind: "wecreat" });
+  ok(wifi.plannedJob && wifi.upload && !wifi.controlsOnLaser && !wifi.noPause && !linkCaps({ machine: m, connKind: "serial" }).plannedJob, "Lumos: planned jobs on Wi-Fi only, with Pause and Stop");
+  // one saved before it had a driver (PiLight 1.0.0) moves to it, its connection kept
+  const old = fillMachine({ ...m, controller: "grbl", family: "", connKind: "serial", address: "/dev/cu.usbserial-1" });
+  ok(driverOf(old)?.id === "wecreat" && old.connKind === "serial" && old.address === "/dev/cu.usbserial-1", "a Lumos on USB stays on USB");
+  const net = fillMachine({ ...m, controller: "grbl", family: "", connKind: "tcp", address: "192.168.1.9:8080" });
+  ok(net.connKind === "wecreat" && net.address === "192.168.1.9", `a Lumos on GRBL's network connection moves to its own (${net.connKind} ${net.address})`);
+  const flex = LASER_CATALOG.find((c) => c.maker === "WeCreat")!.models.filter((y) => y !== x).map((y) => fromCatalog(profiles, "WeCreat", y, y.powers[0])!);
+  ok(flex.length > 3 && flex.every((y) => driverOf(y)?.id === "grbl"), "WeCreat's other lasers stay on GRBL");
 }
 
 // Aliencell's lasers (X1, X1 Lite, E1): its own protocol on Wi-Fi (jobs start on its button), plain GRBL on USB, a

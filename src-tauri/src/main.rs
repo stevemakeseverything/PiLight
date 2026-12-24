@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod aliencell;
+mod wecreat;
 mod connlog;
 mod maker_job;
 mod material_photos;

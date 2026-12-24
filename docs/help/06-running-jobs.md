@@ -164,6 +164,9 @@ Some lasers are run partly from their own button:
   "Ready ✓ — press the button on the laser to start." Frames can work the same way.
 - On some, **Pause** works from PiLight but the job only carries on when you press the laser's button. The Pause
   button then reads **Paused**.
+- On the WeCreat Lumos Fiber on Wi-Fi, press the laser's button to start the job once it's sent. The same button also pauses
+  it. **Stop** ends a job that runs or is paused. It can't take back a job that hasn't started: turn the laser off and on
+  to drop that one.
 - On some (such as Aliencell lasers on Wi-Fi), only the laser's button pauses, carries on and stops. PiLight's
   **Pause** and **Stop** are greyed out, and the pane says so.
 - On galvo lasers connected by USB, PiLight can't pause a job: **Pause** is greyed out. Use **Stop**. On a rotary, a

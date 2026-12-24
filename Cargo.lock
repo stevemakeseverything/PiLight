@@ -3392,6 +3392,7 @@ dependencies = [
  "grbl-sim",
  "if-addrs",
  "laserlink",
+ "md-5",
  "miniz_oxide 0.8.9",
  "nusb",
  "objc2",

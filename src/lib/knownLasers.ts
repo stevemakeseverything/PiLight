@@ -14,8 +14,9 @@ const KNOWN: { maker: string; model: RegExp; facts: Partial<Machine> }[] = [
   // saved as plain GRBL before.
   { maker: "Aliencell", model: /^(X1|E1)\b/i, facts: { controller: "grbl", family: "aliencell" } },
   // WeCreat's Lumos lasers move the beam with mirrors but take G-code, so their LightBurn files look like a gantry's
-  // (imported as "Diode 50 W, gantry" before 2026-12-23)
-  { maker: "WeCreat", model: /^Lumos Fiber\b/i, facts: { kind: "fiber", motion: "galvo" } },
+  // (imported as "Diode 50 W, gantry" before 2026-12-23). The Lumos Fiber has a driver of its own; the others may not
+  // speak the same way
+  { maker: "WeCreat", model: /^Lumos Fiber\b/i, facts: { kind: "fiber", motion: "galvo", controller: "grbl", family: "wecreat" } },
   { maker: "WeCreat", model: /^Lumos\b/i, facts: { motion: "galvo" } },
 ];
 

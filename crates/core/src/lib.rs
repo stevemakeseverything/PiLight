@@ -42,6 +42,7 @@ pub mod galvo_cal;
 pub mod galvo_rotary;
 pub mod galvo_z;
 pub mod aliencell;
+pub mod wecreat;
 
 use serde::Serialize;
 
