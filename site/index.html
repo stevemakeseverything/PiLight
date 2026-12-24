@@ -59,6 +59,14 @@
   .current { display: inline-block; margin: 24px 0 0; padding: 4px 14px; border-radius: 999px;
     background: var(--soft); color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; }
   .current:hover { text-decoration: underline; }
+  /* GitHub has no way to star from another site: this opens the project page, where Star is at the top */
+  .star { text-align: center; margin: 18px 0 14px; }
+  .star a { display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 16px; font-weight: 600;
+    text-decoration: none; }
+  .star a:hover { border-color: var(--accent); }
+  .star svg { width: 19px; height: 19px; fill: #e3a008; }
+  .star small { display: block; margin-top: 6px; color: var(--weak); font-size: 13.5px; }
   /* the links under the downloads: big enough to be seen beside the buttons */
   .version { text-align: center; color: var(--weak); font-size: 18px; margin: 4px 0 32px; line-height: 1.8; }
   .version a { font-weight: 600; }
@@ -97,6 +105,8 @@
       <a class="btn" data-os="pi" data-file="PiLight_{v}_arm64.deb" href="#" download><span>⬇ Download for Raspberry Pi</span><small>Pi 4 and 5, 64-bit · .deb</small></a>
       <a class="btn" data-os="pi" data-file="PiLight_{v}_aarch64.AppImage" href="#" download><span>⬇ Download for ARM Linux</span><small>Other ARM systems · AppImage</small></a>
     </div>
+    <p class="star"><a href="https://github.com/stevemakeseverything/PiLight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.15 6.4 7.05 1-5.1 5 1.2 7L12 17.9l-6.3 3.3 1.2-7-5.1-5 7.05-1z"/></svg>Star PiLight on GitHub</a>
+      <small>Like PiLight? Press Star at the top of the project page. It helps other makers find it.</small></p>
     <p class="version" id="version">Free. <a href="#" id="all">All versions and release notes</a> · <a href="help/index.html">Help and user guide</a> · <a href="mission.html">Our mission</a> · <a href="help/driver-guide.html">Driver guide for manufacturers</a></p>
   </header>
 
@@ -188,7 +198,7 @@
 
   <footer>
     <span>Given freely to the world by <a href="https://youtube.com/@stevemakeseverything">Steve Makes Everything</a></span>
-    <span><a href="mission.html">Our mission</a> · <a href="help/index.html">Help</a> · <a href="privacy.html">Privacy</a> · <a href="https://discord.gg/HMcHHAUmRg">Discord</a> · <a href="https://github.com/stevemakeseverything/PiLight/issues">Report a problem</a></span>
+    <span><a href="mission.html">Our mission</a> · <a href="help/index.html">Help</a> · <a href="privacy.html">Privacy</a> · <a href="https://discord.gg/HMcHHAUmRg">Discord</a> · <a href="https://github.com/stevemakeseverything/PiLight">Star on GitHub</a> · <a href="https://github.com/stevemakeseverything/PiLight/issues">Report a problem</a></span>
   </footer>
 </div>
 
