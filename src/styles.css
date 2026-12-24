@@ -484,8 +484,10 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .modal.camera-align .steps { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
 .modal.camera-align .steps .on { color: var(--text); font-weight: 700; }
 .align-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
-.align-body .live { min-height: 200px; background: var(--well); border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 6px; }
+.align-body .live { flex: none; min-height: 200px; background: var(--well); border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 6px; }
 .align-body .live img { max-width: 100%; border-radius: 8px; }
+/* a 4:3 picture is tall: all of it in view, with the notes above and below it */
+.align-body .live video, .align-body .live img { max-height: 55vh; object-fit: contain; }
 .marks-help p { margin: 4px 0; }
 .bed-mini { width: 220px; height: auto; margin-top: 6px; }
 .click-guide { display: flex; gap: 12px; align-items: center; font-size: 13px; }

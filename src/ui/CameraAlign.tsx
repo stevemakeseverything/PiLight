@@ -6,7 +6,8 @@ import { autoK1, calibrate, type CameraCalib } from "../lib/camera";
 import { findSquares, squareLayout } from "../lib/camSquares";
 import { startJob, stopLaser } from "../lib/actions";
 import { SQUARES_LAYER } from "../lib/alignSquares";
-import { CAMERA_SIZES, NET, PHOTO, XTOOL_CAM, cameraError, cameraSize, closeCamera, freshFrame, openDeviceId, setCameraSize, grabFrame, isNet, isStill, netUrl, snapNet, lastBlobs, listCameras, surveyXtool, loadPhoto, openCamera, refreshXtool, saveCalibs, snapXtool, sourceElement, updateOverlay } from "../lib/cameraRuntime";
+import { NET, PHOTO, XTOOL_CAM, cameraError, cameraSize, openCameraSizes, closeCamera, freshFrame, openDeviceId, setCameraSize, grabFrame, isNet, isStill, netUrl, snapNet, lastBlobs, listCameras, surveyXtool, loadPhoto, openCamera, refreshXtool, saveCalibs, snapXtool, sourceElement, updateOverlay } from "../lib/cameraRuntime";
+import { sizeLabel, sizesFor } from "../lib/cameraSizes";
 import { X1_SURVEY_V, x1CalibAt, x1ModelFromBlobs, x1Place, x1Predict } from "../lib/xcamAlign";
 import { capsFor } from "../lib/caps";
 import { Num, PopSelect } from "./fields";
@@ -38,6 +39,7 @@ export function CameraAlign() {
   const [net, setNet] = useState(false);
   const [url, setUrl] = useState("");
   const [size, setSize] = useState<string>(cameraSize());
+  const [, redraw] = useState(0);
   const [frame, setFrame] = useState<ImageData | null>(null);
   const [clicks, setClicks] = useState<Pt[]>([]);
   const [k1, setK1] = useState(0);
@@ -76,7 +78,7 @@ export function CameraAlign() {
     listCameras().then(setCams).catch(() => setCams([]));
     // the camera chosen before: its picture straight away
     const before = getState().cameraDevice;
-    if (before && !isStill(before)) openCamera(before).then(() => setState({}), (e) => setErr(cameraError(e))).finally(() => setSize(cameraSize()));
+    if (before && !isStill(before)) openCamera(before).then(() => setState({}), (e) => setErr(cameraError(e))).finally(() => { setSize(cameraSize()); redraw((n) => n + 1); });
   }, [openState]);
 
   // live preview element
@@ -110,6 +112,7 @@ export function CameraAlign() {
   }, [frame, clicks]);
 
   if (!openState || !machine) return null;
+  const camSizes = openCameraSizes();
   const close = () => {
     if (getState().progress?.running) return toast(t("A job is running. Stop it first, then close."), "info");
     setState({ cameraAlignOpen: false });
@@ -362,11 +365,18 @@ export function CameraAlign() {
                 <div className="row">
                   <span>{t("Picture size")}</span>
                   <PopSelect
+                    className="auto"
                     value={size}
-                    onChange={(v) => { setCameraSize(v); setSize(v); if (device) void useCamera(device); }}
-                    options={CAMERA_SIZES.map((v) => ({ value: v, label: v.replace("x", " × ") }))}
+                    onChange={(v) => { setCameraSize(v); setSize(v); if (device) void useCamera(device).then(() => redraw((n) => n + 1)); }}
+                    options={sizesFor(camSizes.max, size).map((v) => ({ value: v, label: sizeLabel(v) }))}
                   />
                   <span className="muted-text">{t("Smaller if the camera stops or isn't found. Align again after changing it.")}</span>
+                </div>
+              )}
+              {!xtoolCam && !net && device !== PHOTO && (
+                <div className="muted-text">
+                  {t("If the picture misses part of the bed, try a 4:3 size: many cameras see more with it.")}
+                  {camSizes.now && ` ${t("The camera's picture is now {w} × {h}.", { w: String(camSizes.now.w), h: String(camSizes.now.h) })}`}
                 </div>
               )}
               {!xtoolCam && net && (

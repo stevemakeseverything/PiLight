@@ -88,6 +88,9 @@ For a camera you've added, open **Tools ▸ Calibrate Laser… ▸ Camera** and 
 > **Note:** The camera must not move after you line it up. Line it up again if you bump it or change the lid
 > height.
 
+> **Note:** If a USB camera's picture misses part of the bed, choose a 4:3 **Picture size** in **Align camera**, such as
+> 2592 × 1944. Many cameras see more of the bed with it. Line the camera up again after changing the size.
+
 > **Note:** If a USB camera stops or won't start, close other programs that use it, plug it straight into the
 > computer, or choose a smaller **Picture size** in **Align camera**. Line the camera up again after changing the size.
 
