@@ -11,7 +11,7 @@ import { api, type NetLaser, type UsbLaser, type XtoolIdentified } from "../lib/
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
 import { catalog, forgetRemoved, newLaserId, removedLaserLike, saveMachine } from "../lib/machineSettings";
 import { giveBack, whatComesBack } from "../lib/keptLaser";
-import { LASER_CATALOG, catalogWith, devicePort, fromCatalog, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
+import { LASER_CATALOG, catalogWith, devicePort, fromCatalog, powerUnknown, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
 import { addEntries } from "../lib/libraryActions";
 import { addMakerMaterials } from "../lib/makerMaterials";
 import { DEFAULT_SETTINGS, entryId } from "../lib/library";
@@ -277,7 +277,7 @@ function Summary({ m }: { m: Machine }) {
   const extras = [m.autoFocus && "auto focus", m.camera && "camera", m.homeOnConnect && tr("homes when connected"), m.zAxis && "motorized Z"].filter(Boolean);
   return (
     <div className="wiz-summary">
-      <div><span>{isCutter(m) ? tr("Machine") : tr("Laser")}</span>{isCutter(m) ? kind : <>{kind} {m.watts} W · {m.motion === "galvo" ? "galvo" : "gantry"}</>}</div>
+      <div><span>{isCutter(m) ? tr("Machine") : tr("Laser")}</span>{isCutter(m) ? kind : <>{kind}{powerUnknown(LASER_CATALOG, catalog(), m) ? "" : ` ${m.watts} W`} · {m.motion === "galvo" ? "galvo" : "gantry"}</>}</div>
       <div><span>{tr("Work area")}</span>{fmtSizeU(m.bedW, m.bedH, getState().units)}{m.maxHeight ? (" " + tr("· {maxHeight} tall", { maxHeight: String(fmtLen(m.maxHeight, getState().units)) })) : ""}</div>
       <div><span>{tr("Controller")}</span>{driverOf(m)?.label ?? tr("Unknown")}</div>
       <div><span>{tr("Connection")}</span>{conn}</div>

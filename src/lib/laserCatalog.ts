@@ -134,6 +134,13 @@ export function variantsOf(catalog: CatalogMaker[], maker?: string, model?: stri
   return mk.models.filter((x) => x !== me && x.group === me.group);
 }
 
+/** Whether a laser's power is only the starting value of its kind: its model's entry doesn't say one, and nobody has set
+ *  another. It isn't shown as the laser's own then (a 5 W Sculpfun S9 was listed as 10 W, PiLight#184). */
+export function powerUnknown(catalog: CatalogMaker[], profiles: Machine[], m: Machine): boolean {
+  const cm = catalog.find((c) => c.maker === m.maker)?.models.find((x) => x.model === m.model);
+  return !!cm && !cm.powers.length && !cm.patch?.watts && m.watts === profiles.find((p) => p.id === cm.base)?.watts;
+}
+
 /** The laser a catalog pick describes (a new entry, not yet saved). */
 export function fromCatalog(profiles: Machine[], maker: string, model: CatalogModel, watts?: number): Machine | null {
   const base = profiles.find((m) => m.id === model.base);

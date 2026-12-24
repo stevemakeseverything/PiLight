@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { buildIndex } from "./device-index";
 import { onlineState } from "../src/lib/pidev/online";
 import { join, relative } from "node:path";
-import { LASER_CATALOG, addDevice, devicePort, catalogOn, fromCatalog, removeDevice, type CatalogMaker, type CatalogModel } from "../src/lib/laserCatalog";
+import { LASER_CATALOG, addDevice, devicePort, catalogOn, fromCatalog, powerUnknown, removeDevice, type CatalogMaker, type CatalogModel } from "../src/lib/laserCatalog";
 import { devicesMatching, matchCatalog } from "../src/lib/pidev/match";
 import { pickSerialPort, socketOf } from "../src/lib/serialPorts";
 import { nothingToCalibrate, tabsFor } from "../src/ui/CalibrateDialog";
@@ -751,6 +751,18 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   const differ = ms.filter((m) => m?.family !== "aliencell" && m?.controller !== "ruida" && m?.controller !== "topwisdom" && m?.controller !== "trocen").filter((m) => !same(connKindsFor(m), oldKinds(m)) || !same(linksFor(m), oldLinks(m))).map((m) => `${(m as Machine | null)?.name ?? m?.controller}`);
   ok(differ.length === 0, `connection lists match the checks they replace: ${differ.slice(0, 10).join(", ")}`);
   ok(ms.length > 300, `connection lists checked on ${ms.length} lasers`);
+}
+
+// a laser whose power isn't in its file isn't shown at its kind's starting power as if that were its own (PiLight#184)
+{
+  const of = (maker: string, model: string, watts?: number) => {
+    const cm = LASER_CATALOG.find((c) => c.maker === maker)?.models.find((m) => m.model === model);
+    return cm ? fromCatalog(profiles, maker, cm, watts ?? cm.powers[0]) : null;
+  };
+  const s9 = of("Sculpfun", "S9"), pro = of("Sculpfun", "S9 Pro"), s30 = of("Sculpfun", "S30 Ultra");
+  ok(s9?.watts === 5.5 && s9.name === "Sculpfun S9 5.5 W" && pro?.watts === 10, "the Sculpfun S9 is 5.5 W, the S9 Pro 10 W");
+  ok(!!pro && !powerUnknown(LASER_CATALOG, profiles, pro) && !!s30 && powerUnknown(LASER_CATALOG, profiles, s30), "a power is unknown only when the file doesn't say it");
+  ok(!powerUnknown(LASER_CATALOG, profiles, of("Sculpfun", "S30 Ultra", 33)!), "a power the user set is shown");
 }
 
 // makers' lasers with a motorized Z get the Move pane's Z buttons from the start (the user, 2026-12-22, PiLight#137). The Acmer X1's own focus
