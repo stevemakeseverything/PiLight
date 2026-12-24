@@ -361,8 +361,8 @@ export async function openRecent(path: string) {
 
 /** Project files double-clicked or dropped on PiLight's icon (Rust open_files.rs): each in its own tab, or the tab that
  *  already has it. From the start on, once last time's tabs are back. */
-export function openWaitingFiles() {
-  opening = opening.then(async () => {
+export function openWaitingFiles(): Promise<void> {
+  return opening = opening.then(async () => {
     for (const path of await invoke<string[]>("take_open_files")) {
       const tab = getState().tabs.find((id) => inTab(id, () => getState().projectPath === path));
       if (tab) switchTab(tab);

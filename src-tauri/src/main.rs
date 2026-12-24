@@ -1297,7 +1297,7 @@ fn usb_galvo_status(controller: &str) -> R<String> {
 /// Find my Laser: which USB ports have a laser controller on them (and its settings).
 #[tauri::command]
 async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
-    if !state.sessions.lock().unwrap().is_empty() {
+    if any_connected(&state) {
         return Err("Disconnect from the laser first, so its port is free to look at.".into());
     }
     tauri::async_runtime::spawn_blocking(|| probe::find(&session::ruida_on_usb)).await.map_err(|e| e.to_string())
@@ -1307,7 +1307,7 @@ async fn find_lasers(state: State<'_, AppState>) -> R<Vec<probe::Found>> {
 #[tauri::command]
 async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, address: String, machine: Machine) -> R<String> {
     // a network test of another laser is harmless while one is connected; a USB port (or USB xTool) is in use
-    if !state.sessions.lock().unwrap().is_empty() && (kind == "serial" || linktest::is_usb(&address)) {
+    if any_connected(&state) && (kind == "serial" || linktest::is_usb(&address)) {
         return Err("PiLight is connected to a laser over USB: disconnect it first, then test.".into());
     }
     if kind == "usb-galvo" {
@@ -1330,7 +1330,7 @@ async fn test_link(app: AppHandle, state: State<'_, AppState>, kind: String, add
 /// The USB speed a GRBL laser answers at on this port (its setting first, then the usual ones), if any.
 #[tauri::command]
 async fn serial_baud(state: State<'_, AppState>, port: String, baud: u32, marlin: bool) -> R<Option<u32>> {
-    if !state.sessions.lock().unwrap().is_empty() {
+    if any_connected(&state) {
         return Ok(None);
     }
     Ok(tauri::async_runtime::spawn_blocking(move || probe::find_baud(&port, baud, marlin).map(|(b, _)| b)).await.map_err(|e| e.to_string())?)
@@ -1535,6 +1535,19 @@ fn start_session(state: &State<AppState>, id: u64, machine_id: &str, kind: &str,
     state.sessions.lock().unwrap().insert(id, Live { tx, done: done_rx, machine_id: machine_id.into(), kind: kind.into(), address: address.into(), speed });
 }
 
+/// Forget connections that have ended by themselves (the laser was unplugged or switched off): they hold no laser, and
+/// would otherwise keep it from connecting in another tab until PiLight is restarted (PiLight#187).
+fn drop_ended(live: &mut std::collections::HashMap<u64, Live>) {
+    live.retain(|_, l| matches!(l.done.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
+}
+
+/// Whether any laser is connected now.
+fn any_connected(state: &AppState) -> bool {
+    let mut live = state.sessions.lock().unwrap();
+    drop_ended(&mut live);
+    !live.is_empty()
+}
+
 /// Whether a connection is already to this laser: the same laser from the list (over any connection, the virtual
 /// laser too), or anything at the same port or address (a real laser only: each virtual laser is its own). The user:
 /// "You shouldn't be able to connect the same laser in multiple laser tabs" (2026-12-07).
@@ -1551,6 +1564,7 @@ fn connect_inner(app: AppHandle, state: State<AppState>, session: u64, replace: 
     }
     // the app never reuses a number; if it does (the window was reloaded), the old connection goes
     stop_session(&state, session);
+    drop_ended(&mut state.sessions.lock().unwrap());
     if in_use(&state.sessions.lock().unwrap(), &machine.id, &kind, &address) {
         return Err(format!("{} is already connected in another tab. Disconnect it there first.", if machine.name.is_empty() { "This laser" } else { &machine.name }));
     }
@@ -2020,5 +2034,22 @@ mod tab_tests {
         assert!(!in_use(&m, "x1", "xtool-v2", "192.168.1.30"));
         assert!(!in_use(&m, "f2", "virtual", ""));
         assert!(!in_use(&std::collections::HashMap::new(), "acmer", "serial", "/dev/cu.usbserial-10"));
+    }
+
+    #[test]
+    fn a_connection_that_ended_holds_no_laser() {
+        let mut m = std::collections::HashMap::new();
+        let mut open = |id: u64, name: &str| {
+            let (done_tx, done) = channel();
+            m.insert(id, Live { done, ..live(name, "serial", name) });
+            done_tx
+        };
+        let (running, said, gone) = (open(1, "running"), open(2, "said"), open(3, "gone"));
+        said.send(()).unwrap();
+        drop(gone); // its thread died without a word
+        drop_ended(&mut m);
+        assert_eq!(m.keys().copied().collect::<Vec<_>>(), [1]);
+        assert!(in_use(&m, "running", "serial", "running") && !in_use(&m, "said", "serial", "said"));
+        drop(running);
     }
 }

@@ -19,7 +19,7 @@ A layer is a color plus a set of laser settings.
   on the page. LightBurn's own colors are below them, and layers from a LightBurn project keep theirs.
 - **Objects.** Every object belongs to exactly one layer. To move shapes and text to another layer, select them and
   click that layer in the list. Pictures stay where they are when you click a layer: right-click one and choose the layer
-  under **Move to Layer**. Selecting an object also brings up its layer's settings.
+  under **Move to Layer**. Shift-click a layer to select everything on it. Selecting an object also brings up its layer's settings.
 - **Mode.** A layer burns its objects by its mode: **Cut**, **Line**, **Fill**, **Image** or **Tool** (see
   [Modes](#modes)). Pictures can only go on an **Image** layer, and shapes and text only on the other kinds.
 - **Run order.** Layers run from the top of the list down. Drag a layer up or down to change the order. A common

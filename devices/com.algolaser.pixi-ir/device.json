@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.algolaser.pixi-ir",
+  "version": "1.0.0",
+  "manufacturer": "AlgoLaser",
+  "model": "Pixi IR 1064 nm",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects. A 1064 nm infrared module, for metal and plastics. The beam is invisible: wear glasses made for 1064 nm.",
+  "verified": true,
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [1], "workArea": { "x": 80, "y": 89 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+}

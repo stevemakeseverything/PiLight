@@ -5,7 +5,7 @@
 import { MenuIcon } from "./MenuIcon";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { editTextPath, patchText, takeTextOffPath } from "../lib/actions";
+import { editTextPath, patchText, takeTextOffPath, tryFont } from "../lib/actions";
 import { itemBox } from "../lib/geom";
 import { isPathText, type PathText } from "../lib/pathText";
 import { isNodeTool, setState, useStore } from "../lib/store";
@@ -170,7 +170,7 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
     <FloatPanel anchor={anchor} onClose={onClose} className="text-options" onMouseDown={(e) => { if ((e.target as HTMLElement).closest("button")) e.preventDefault(); }}>
       <div className="field">
         <span className="field-label">{t("Font")}</span>
-        <FontPicker value={s.font} onChange={(font) => apply({ font })} />
+        <FontPicker value={s.font} onChange={(font) => apply({ font })} onTry={(font) => void tryFont(it.id, font)} />
       </div>
       {!s.onPath && (
         <div className="field">

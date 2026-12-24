@@ -190,7 +190,7 @@ At first, **Layers** and **Console** share the top group, and **Laser**, **Job**
 **To arrange the panels:**
 
 - **Show or hide a panel:** use the **View** menu, where a ✓ marks the panels showing. Or click **＋** in a group
-  to bring a hidden panel into it, and the **×** on a panel's tab to close it.
+  to bring a hidden panel into it, and the **×** on a panel's tab to close it (PiLight asks first).
 - **Move a panel:** drag its tab to the other group, or to another place among the tabs.
 - **Float a panel:** drag its tab out over the design. It becomes a small window of its own that you can move and
   resize. Its title bar has buttons to dock it at the top or the bottom again, or close it.

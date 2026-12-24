@@ -332,7 +332,8 @@ when they finish.
 Each tab shows its file, its laser and a dot: grey when not connected, green when ready, blue while running (with
 the % done) and red for an alarm.
 
-A laser connects in one tab only. To use it in another tab, disconnect it in the first one.
+A laser connects in one tab only. To use it in another tab, press **Connect** there: the connection moves to that tab,
+and the laser keeps its position. If the first tab is running a job, stop it or let it finish first.
 
 ## Test My Laser
 

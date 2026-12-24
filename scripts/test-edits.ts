@@ -1289,6 +1289,24 @@ function check(ok: unknown, what: string) {
     check(D.baseOf(it.paths).base === it.paths && D.baseOf(it.paths).dx === 0, "an object that wasn't moved is its own");
   }
 
+  // centers line up on the first object selected, which stays put (PiLight#183); edges on the whole selection's
+  {
+    const S = await import("../src/lib/store");
+    const A = await import("../src/lib/actions/arrange");
+    const G = await import("../src/lib/geom");
+    const box = (id: string, x: number, y: number, w: number, group?: string) => ({ kind: "vector", id, layerId: "a", name: id, ...(group ? { groupId: group } : {}), paths: [{ closed: true, pts: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + w }, { x, y: y + w }] }] });
+    const layer = { ...S.getState().doc.layers[0], id: "a" };
+    const run = (how: string, selection: string[]) => {
+      S.setState({ doc: { layers: [layer], items: [box("small", 0, 0, 10), box("big", 100, 50, 40)] } as any, selection, inGroup: null } as never);
+      A.align(how);
+      return S.getState().doc.items.map((i) => { const b = G.itemBox(i); return `${(b.minX + b.maxX) / 2},${(b.minY + b.maxY) / 2}`; }).join(" ");
+    };
+    check(run("alignCenter", ["big", "small"]) === "120,70 120,70", `centered on the first one selected (${run("alignCenter", ["big", "small"])})`);
+    check(run("alignCenter", ["small", "big"]) === "5,5 5,5", "…whichever that is");
+    check(run("alignHCenter", ["big", "small"]) === "120,5 120,70", "across only");
+    check(run("alignLeft", ["big", "small"]) === "5,5 20,70", "edges still line up on the outermost");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

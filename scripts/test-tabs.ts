@@ -5,6 +5,7 @@ import {
   addTab, commit, freshTab, getState, holdTab, inTab, moveTab, setState, subscribeStore, switchTab, tabHeld, tabLocal, tabOfSession, tabState, undo,
 } from "../src/lib/store";
 import { cantClose, closeLaserTab, newLaserTab, tabForNewLaser, tabLabels } from "../src/lib/tabs";
+import { takeLaser } from "../src/lib/takeLaser";
 import { setSimOpen, simTab } from "../src/lib/simLink";
 import type { Item, Machine } from "../src/lib/types";
 
@@ -148,6 +149,23 @@ const n = getState().tabs.length;
 check(tabForNewLaser() && getState().tabs.length === n + 1 && !getState().connected, "a laser connected in front: the new laser gets a tab of its own");
 check(tabForNewLaser() && getState().tabs.length === n + 1, "nothing connected: the tab in front will do");
 check(tabState(t1)!.connected && tabState(t1)!.session === 101, "the connected one stays connected in its tab");
+
+// Connect in a tab whose laser is connected in another one brings the connection there (PiLight#187)
+switchTab(t1);
+const acmer = laser("acmer", "Acmer S1");
+setState({ machine: acmer, connected: true, connKind: "serial", address: "COM5", session: 101, progress: null, status: { state: "Idle", x: 12, y: 34 } as never });
+const t5 = addTab(freshTab(acmer, "serial", "COM5"))!;
+check(!getState().connected && getState().session === 0, "a tab with the same laser starts disconnected");
+inTab(t1, () => setState({ progress: { running: true } as never }));
+let said = "";
+await takeLaser("serial", "COM5", acmer).catch((e) => { said = String(e); });
+check(said.includes("busy") && !getState().connected && tabState(t1)!.connected, "not while a job is running there");
+inTab(t1, () => setState({ progress: null }));
+check(await takeLaser("serial", "com5", acmer), "idle: the connection moves");
+check(getState().tabId === t5 && getState().connected && getState().session === 101 && getState().status?.x === 12, "…as it is, with the laser's position");
+check(!tabState(t1)!.connected && tabState(t1)!.session === 0 && tabOfSession(101) === t5, "…and the first tab is disconnected");
+check(!(await takeLaser("serial", "COM5", acmer)), "its own connection is nothing to take");
+check(!(await takeLaser("tcp", "192.168.1.9:23", laser("other", "Other"))) && getState().connected, "another laser elsewhere takes nothing");
 
 // a LightBurn project keeps its name (issue 132): on its tab, as the name Save suggests, and after a crash
 {

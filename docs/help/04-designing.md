@@ -240,7 +240,8 @@ A selected text shows a small **A** button at its top-right corner. Click it for
 the whole text:
 
 - **Font**: pick from the fonts on your computer, with a search box. If a project uses a font that isn't installed,
-  the font box says so and a fallback font is used.
+  the font box says so and a fallback font is used. Press **↑** or **↓** in the list, or point at a font, to see your text
+  in it before you pick it. **Esc** leaves the font as it was.
 - **Orientation**: **Horizontal** (the usual) or **Vertical**: the letters stand upright one under the other, and each
   line becomes a column, left to right (right to left when the text has Chinese, Japanese or Korean letters). In vertical text the alignment buttons put shorter columns at the top, middle
   or bottom, letter spacing adds space down a column, and line spacing becomes column spacing.
@@ -482,6 +483,9 @@ Select two or more objects, then use the **Arrange** toolbar or the **Arrange** 
 - {{arrange.alignHCenter}} **Align Centers Horizontally**: lines the centers up in a column.
 - {{arrange.alignVCenter}} **Align Centers Vertically**: lines the centers up in a row.
 - {{arrange.alignCenter}} **Center on Each Other**: lines the centers up both ways.
+
+Centers line up on the first object you selected: it stays where it is and the others move to it. Click that one first,
+then Shift-click the rest.
 
 With three or more objects selected:
 

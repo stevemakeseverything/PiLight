@@ -225,6 +225,13 @@ export function LayersPanel() {
   // clicking a layer moves the selected shapes there, never pictures: each has a layer of its own, and one still selected
   // after importing went along unnoticed with a click meant to look at a layer (PiLight#125). Move to Layer moves them.
   const pickedShapes = picked.filter((it) => it.kind !== "image");
+  /** Shift-click: select what's on layer `l`, so it shows on the design (PiLight#178). */
+  const selectLayer = (l: Layer) => {
+    if (l.hidden || l.locked) return toast(t("“{name}” is hidden or locked, so nothing on it can be selected.", { name: l.name }));
+    const on = items.filter((it) => it.layerId === l.id).map((it) => it.id);
+    if (!on.length) return toast(t("There's nothing on “{name}”.", { name: l.name }));
+    setState({ selection: on, tool: "select", nodeSel: [], inGroup: null, activeLayerId: l.id });
+  };
   /** Move the selected shapes and text onto layer `l`, and say so. */
   const assign = (l: Layer) => {
     const set = new Set(pickedShapes.filter((it) => fits(it, l) && it.layerId !== l.id).map((it) => it.id));
@@ -357,12 +364,13 @@ export function LayersPanel() {
             onPointerDown={(e) => rowDown(e, l.id)}
             className={`layer-row ${dropAt === i ? "drop-above" : ""} ${dropAt === layers.length && i === layers.length - 1 ? "drop-below" : ""} ${l.id === layer?.id ? "active" : ""} ${l.enabled ? "" : "off"} ${selLayers.has(l.id) ? "has-sel" : ""} ${pickedShapes.length && !picked.some((it) => fits(it, l)) ? "no-fit" : ""}`}
             title={
-              pickedShapes.length && !picked.some((it) => fits(it, l)) ? t("Only pictures can go on an Image layer")
+              (pickedShapes.length && !picked.some((it) => fits(it, l)) ? t("Only pictures can go on an Image layer")
               : pickedShapes.some((it) => fits(it, l)) ? t("Move the selected objects to “{name}”", { name: l.name })
-              : t("Show “{name}” settings", { name: l.name })
+              : t("Show “{name}” settings", { name: l.name })) + "\n" + t("Shift-click: select everything on it")
             }
-            onClick={() => {
+            onClick={(e) => {
               if (swallowClick.current) return;
+              if (e.shiftKey) return selectLayer(l);
               if (pickedShapes.length) {
                 // with shapes selected, clicking a layer puts them there; a layer that suits nothing selected does nothing
                 if (!picked.some((it) => fits(it, l))) return;

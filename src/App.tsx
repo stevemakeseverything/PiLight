@@ -143,13 +143,14 @@ export default function App() {
         // then the files PiLight was opened with, and any double-clicked later
         offerRecovery().catch(() => {}).then(() => {
           tabsBack = true;
-          openWaitingFiles();
+          return openWaitingFiles();
+        }).then(() => {
+          // and connect the laser, if that's switched on: the tab in front's, now that it's known which that is
+          if (ms.length) return autoConnect();
         });
         // no lasers yet: set one up first; otherwise the welcome, if it's due
         if (!ms.length) setState({ addLaserOpen: true });
         else if (shouldWelcome()) setState({ helpOpen: "start" });
-        // and connect to the last-used laser, if that's switched on
-        if (ms.length) autoConnect();
       }),
     );
     let tabsBack = false;

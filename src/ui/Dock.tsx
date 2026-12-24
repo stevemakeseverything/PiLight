@@ -10,6 +10,7 @@ import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { Menu } from "@tauri-apps/api/menu";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { useThemeSeq } from "../lib/themes";
 import { uiScale } from "../lib/uiScale";
 import {
@@ -34,6 +35,11 @@ const CONTENT: Record<PaneId, () => ReactNode> = {
   printcut: () => <PrintCutPane />,
   rotary: () => <RotaryPane />,
 };
+
+/** The × on a panel: it asks first, as it's easily hit when going to a tab (PiLight#177). */
+async function closeAsking(id: PaneId, title: string) {
+  if (await ask(t("Close the {title} panel? You can bring it back with the + beside the tabs.", { title }), { title: t("Close panel"), okLabel: t("Close"), cancelLabel: t("Keep") })) closePane(id);
+}
 
 /** Which dock half (and tab slot) is under the pointer, ignoring floating panes and the drag ghost. */
 function dropTarget(ev: MouseEvent): { over: Where | null; index: number | null } {
@@ -164,7 +170,7 @@ function DockGroup({ where, grow, minHeight, first }: { where: Where; grow: numb
             >
               <span>{paneTitle(id, kind)}</span>
               {!ALWAYS.includes(id) && (
-                <button className="dock-x" title={t("Close {title} (bring it back with +)", { title: paneTitle(id, kind) })} onMouseDown={(e) => e.stopPropagation()} onClick={() => closePane(id)}>
+                <button className="dock-x" title={t("Close {title} (bring it back with +)", { title: paneTitle(id, kind) })} onMouseDown={(e) => e.stopPropagation()} onClick={() => void closeAsking(id, paneTitle(id, kind))}>
                   ×
                 </button>
               )}
@@ -323,7 +329,7 @@ function FloatingPane({ f, z }: { f: Float; z: number }) {
         <span className="spacer" />
         <button className="dock-btn" title={t("Dock at the top")} onMouseDown={(e) => e.stopPropagation()} onClick={() => dockPane(f.id, "top")}>⬒</button>
         <button className="dock-btn" title={t("Dock at the bottom")} onMouseDown={(e) => e.stopPropagation()} onClick={() => dockPane(f.id, "bottom")}>⬓</button>
-        {!ALWAYS.includes(f.id) && <button className="dock-btn" title={t("Close (bring it back with + in the panel)")} onMouseDown={(e) => e.stopPropagation()} onClick={() => closePane(f.id)}>×</button>}
+        {!ALWAYS.includes(f.id) && <button className="dock-btn" title={t("Close (bring it back with + in the panel)")} onMouseDown={(e) => e.stopPropagation()} onClick={() => void closeAsking(f.id, paneTitle(f.id))}>×</button>}
       </header>
       <div className="dock-body">{CONTENT[f.id]()}</div>
       <div className="float-size" onMouseDown={sizeDown} />

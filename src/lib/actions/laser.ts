@@ -7,6 +7,7 @@ import { fmtLen } from "../units";
 import { designName } from "../projectName";
 import { capsFor, holdsRedDot, leftoverOffset, linkCaps, measureHow, NO_OFFSET, offsetKey, rotaryRefused } from "../caps";
 import { openSimWindow } from "../simLink";
+import { takeLaser } from "../takeLaser";
 import { patchMachine } from "../machineSettings";
 import { connectionOf, linkOf, realLink, simulating } from "../connKinds";
 import { getPrefs } from "../prefs";
@@ -242,6 +243,11 @@ async function tryConnect(): Promise<string> {
         patchMachine({ connKind: "serial", address });
       }
     }
+    // connected in another tab: that connection comes here
+    if (await takeLaser(link.connKind, address, s.machine)) {
+      connectedNow(s.machine.name);
+      return "";
+    }
     const session = await openConnection(link.connKind, address, s.machine);
     setState({ connected: true, connKind: link.connKind, status: null, progress: null });
     connectedNow(s.machine.name);
@@ -287,10 +293,10 @@ async function askLeftoverOffset() {
 }
 
 /** Connect without offering a simulation: where PiLight does it by itself, and in the laser test. */
-export async function connectLaser() {
+export const connectLaser = () => holdTab(async () => {
   const why = await tryConnect();
   if (why) toast(why, "error");
-}
+});
 
 /** The Connect button and menu item: if it doesn't work, a dialog says why and offers to simulate the laser or try again
  *  (`ConnectFailed`). The user chose the offer over simulating by itself (2026-12-12). Whether it connected, or there's
@@ -335,9 +341,10 @@ export const connectOrSimulate = () => holdTab(async () => {
   else toast(why, "error");
 });
 
-/** At launch: connect to the last-used laser the way it connected before.
+/** At launch, once the tabs are back: connect the laser of the tab in front the way it connected before. The tab is
+ * held meanwhile, or the connection could end up in one tab and "connected" in another (PiLight#187).
  * Quiet when it can't be reached (a note in the console, no error pop-up). */
-export async function autoConnect() {
+export const autoConnect = () => holdTab(async () => {
   const s = getState();
   const m = s.machine;
   if (!m || s.connected || !getPrefs().autoConnect) return;
@@ -360,7 +367,7 @@ export async function autoConnect() {
   } catch (e) {
     log({ dir: "info", text: t("Couldn't connect to {name} automatically ({e}). Press Connect when it's ready.", { name: String(m.name), e: String(e) }) });
   }
-}
+});
 
 /** Goes up with every Stop, End series and Disconnect: a job or frame still being got ready checks it, and isn't sent
  *  once it has changed. */

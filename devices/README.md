@@ -49,6 +49,8 @@ same laser as before, for every power. Where the data came from:
     laser test reports yet.
   - Cloudray MP-60 MOPA: an owner's laser test (connect, frame, run, stop), 2026-12-20.
 - AlgoLaser Pixi (2026-12-19): work area and powers from AlgoLaser's site. The 15 W infrared Pixi isn't included.
+- AlgoLaser Pixi IR 1064 nm (1 W, 2026-12-24): an owner's shared settings and confirmation, over Wi-Fi. Their start G-code and
+  material settings are left out.
 - Sculpfun C2, E1 Pro, G20, G60 and V12 (2026-12-20): powers, work areas and lenses from Sculpfun's product pages and
   G60 manual. The G20's mirrors (galvo 2 reversed) and frequency range are from the LightBurn guide on Sculpfun's wiki,
   which says it's for all its galvos, so the G60 uses the same mirrors. The V12 shares the V5's manual, so it uses the
