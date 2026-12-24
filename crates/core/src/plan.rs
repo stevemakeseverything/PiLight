@@ -1616,6 +1616,30 @@ mod paging_tests {
         (doc, ImageStore::from([("g".to_string(), GrayImage { w: 64, h: 64, data })]))
     }
 
+    /// A letter's hole stays empty when it's an object of its own (a LightBurn file of the user's, 2026-12-24).
+    #[test]
+    fn a_hole_that_is_its_own_object_stays_empty() {
+        let sq = |id: &str, a: f64, z: f64| {
+            let paths = vec![Path::new(vec![Pt::new(a, a), Pt::new(z, a), Pt::new(z, z), Pt::new(a, z)], true)];
+            Item::Vector(crate::model::VectorItem { id: id.into(), layer_id: "l".into(), name: id.into(), paths })
+        };
+        for fill_individually in [false, true] {
+            let layer = Layer { id: "l".into(), mode: LayerMode::Fill, interval: 0.5, fill_individually, ..Default::default() };
+            let doc = Doc { layers: vec![layer], items: vec![sq("o", 100.0, 130.0), sq("hole", 110.0, 120.0)], ..Doc::default() };
+            let job = plan_holding(&doc, &Machine::default(), &ImageStore::default(), usize::MAX).unwrap().0;
+            let (mut at, mut lit, mut inside) = (Pt::new(0.0, 0.0), 0, 0);
+            for v in job.sections.iter().flat_map(|s| s.moves.list().to_vec()) {
+                if v.power > 0.0 {
+                    lit += 1;
+                    let mid = ((at.x + v.x) / 2.0, (at.y + v.y) / 2.0);
+                    inside += (mid.0 > 110.0 && mid.0 < 120.0 && mid.1 > 110.0 && mid.1 < 120.0) as usize;
+                }
+                at = Pt::new(v.x, v.y);
+            }
+            assert!(lit > 60 && inside == 0, "{lit} burning, {inside} in the hole");
+        }
+    }
+
     /// Moves made as they're read are the moves as a list, bit for bit.
     #[test]
     fn paged_pictures_burn_as_listed_ones() {

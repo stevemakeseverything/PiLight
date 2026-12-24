@@ -36,7 +36,7 @@ import { wheelAction } from "../lib/wheel";
 import { shownPaths, withoutShownPaths } from "../lib/pathText";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
 import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
-import { drawnPath, movedFrom } from "../lib/drawPath";
+import { drawnPath, drawnTogether, fillsTogether, movedFrom, type Drawn } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, pathTo, unitOf } from "../lib/groups";
 import { useLengthUnit } from "./fields";
@@ -500,15 +500,14 @@ export function DesignCanvas() {
     pruneLooks(new Set(doc.items.map((i) => i.id)));
     const textPaths = shownPaths(doc);
     /** draw with the object's outline (in mm): widths and dashes in `f` are divided by `s` to come out in pixels */
-    const inMm = (it: VectorItem, f: (p: Path2D) => void) => {
-      const d = drawnPath(it.paths);
+    const inMm = (d: Drawn, f: (p: Path2D) => void) => {
       ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (view.ox + d.dx * s), dpr * (view.oy + d.dy * s));
       f(d.path);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.setLineDash([]);
       ctx.lineWidth = 1.25;
     };
-    const outline = (l: Layer | undefined, it: VectorItem) => inMm(it, (p) => {
+    const outline = (l: Layer | undefined, it: VectorItem) => inMm(drawnPath(it.paths), (p) => {
       ctx.strokeStyle = l?.color ?? "#888";
       ctx.lineWidth = 1.25 / s;
       // what never runs draws dashed, so it reads as a guide: tool layers, and a text's path being edited
@@ -523,12 +522,20 @@ export function DesignCanvas() {
     const boxed = new Set(sel.filter((id) => !grouped.has(id)));
     // a picture hides what's under it: outlines that burn before one are drawn again over it
     const lastImage = ordered.map((it) => it.kind === "image" && !layers.get(it.layerId)?.hidden).lastIndexOf(true);
+    const fills = (it: Item): it is VectorItem => {
+      const l = layers.get(it.layerId);
+      return it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id);
+    };
+    const faint = (it: Item) => fading.has(it.id) || outside.has(it.id);
+    // a layer's shapes fill as one, as they engrave: with the first of them, so every outline is on top
+    const together = fillsTogether(ordered.filter(fills), itemBox);
+    const filled = new Set<string>();
     for (const it of ordered) {
       const l = layers.get(it.layerId);
       if (l?.hidden) continue;
       const color = l?.color ?? "#888";
       const off = l && !l.enabled;
-      ctx.globalAlpha = (off ? 0.3 : 1) * (fading.has(it.id) || outside.has(it.id) ? 0.25 : 1);
+      ctx.globalAlpha = (off ? 0.3 : 1) * (faint(it) ? 0.25 : 1);
       if (it.kind === "image") {
         const img = imageCache.get(it.imageId)?.el;
         const c = toPx({ x: it.x + it.w / 2, y: it.y + it.h / 2 });
@@ -571,11 +578,14 @@ export function DesignCanvas() {
         }
         ctx.restore();
       } else {
-        if ((l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id))
-          inMm(it, (p) => {
+        if (fills(it) && !filled.has(it.id)) {
+          const group = together.get(it.id)?.filter((x) => faint(x) === faint(it)) ?? [it];
+          for (const x of group) filled.add(x.id);
+          inMm(group.length > 1 ? drawnTogether(group.map((x) => x.paths)) : drawnPath(it.paths), (p) => {
             ctx.fillStyle = color + "55";
             ctx.fill(p, "evenodd");
           });
+        }
         outline(l, it);
       }
     }
@@ -621,7 +631,7 @@ export function DesignCanvas() {
           imageCorners(it).map(toPx).forEach((v, i) => (i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)));
           ctx.closePath();
           ctx.stroke();
-        } else inMm(it, (p) => { ctx.lineWidth = 5 / s; ctx.stroke(p); });
+        } else inMm(drawnPath(it.paths), (p) => { ctx.lineWidth = 5 / s; ctx.stroke(p); });
         ctx.globalAlpha = l && !l.enabled ? 0.3 : 1;
         if (it.kind === "vector") outline(l, it);
       }

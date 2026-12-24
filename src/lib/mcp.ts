@@ -4,6 +4,7 @@
 // Every change is a normal edit: on the canvas straight away, and undoable.
 // Assistants never start the laser: there's no tool for it, and Rust refuses anything that
 // could fire the beam while a tool runs (moving the head only if the user allows it).
+import { fillsTogether } from "./drawPath";
 import { withoutShownPaths } from "./pathText";
 import { simulating } from "./connKinds";
 import { workArea } from "./workArea";
@@ -28,7 +29,7 @@ import {
   offsetSelection, pictureItem, pictureType, rotaryLine, rotaryTest, saveProject, textToPaths, withGroups,
 } from "./actions";
 import { popGroup, pushGroup } from "./groups";
-import type { BBox, Item, Layer, ShapeSpec, SubLayer, TextSpec, VectorItem } from "./types";
+import type { BBox, Item, Layer, Path, ShapeSpec, SubLayer, TextSpec, VectorItem } from "./types";
 
 type Args = Record<string, any>;
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
@@ -285,8 +286,17 @@ async function renderDesign(a: Args): Promise<Result> {
   g.strokeRect(0.5, 0.5, W - 1, H - 1);
   const sel = new Set(s.selection);
   const { items } = withoutShownPaths(s.doc);
+  const drawn = items.filter((it) => !a.selected_only || sel.has(it.id));
+  const together = fillsTogether(drawn.filter((it) => it.kind === "vector"), itemBox);
+  const trace = (paths: Path[]) => {
+    for (const p of paths) {
+      p.pts.forEach((q, i) => (i ? g.lineTo(q.x * k, q.y * k) : g.moveTo(q.x * k, q.y * k)));
+      if (p.closed) g.closePath();
+    }
+  };
   for (const l of s.doc.layers) {
     if (l.hidden) continue;
+    const filled = new Set<string>();
     for (const it of items) {
       if (it.layerId !== l.id || (a.selected_only && !sel.has(it.id))) continue;
       if (it.kind === "image") {
@@ -301,17 +311,18 @@ async function renderDesign(a: Args): Promise<Result> {
         g.restore();
         continue;
       }
-      g.beginPath();
-      for (const p of it.paths) {
-        p.pts.forEach((q, i) => (i ? g.lineTo(q.x * k, q.y * k) : g.moveTo(q.x * k, q.y * k)));
-        if (p.closed) g.closePath();
-      }
-      if (l.mode === "fill") {
+      if (l.mode === "fill" && !filled.has(it.id)) {
+        // as the canvas does: a layer's shapes fill as one
+        const group = together.get(it.id) ?? [it];
+        g.beginPath();
+        for (const x of group) { filled.add(x.id); trace(x.paths); }
         g.globalAlpha = 0.35;
         g.fillStyle = l.color;
         g.fill("evenodd");
         g.globalAlpha = 1;
       }
+      g.beginPath();
+      trace(it.paths);
       g.strokeStyle = l.color;
       g.lineWidth = 1.5;
       g.stroke();

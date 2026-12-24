@@ -1289,6 +1289,18 @@ function check(ok: unknown, what: string) {
     check(D.baseOf(it.paths).base === it.paths && D.baseOf(it.paths).dx === 0, "an object that wasn't moved is its own");
   }
 
+  // a letter's hole that is an object of its own is filled with the letter, so it stays empty (the user, 2026-12-24)
+  {
+    const { fillsTogether } = await import("../src/lib/drawPath"), { itemBox } = await import("../src/lib/geom");
+    const sq = (id: string, layerId: string, x: number, y: number, w: number, h = w, closed = true) => ({ kind: "vector", id, layerId, name: id, paths: [{ closed, pts: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }] }] }) as any;
+    const of = (...items: any[]) => { const g = fillsTogether(items, itemBox); return items.map((i) => `${i.id}:${(g.get(i.id) ?? []).map((x: any) => x.id).join("")}`).join(" "); };
+    check(of(sq("a", "l", 0, 0, 10), sq("b", "l", 2, 2, 4), sq("c", "l", 50, 0, 5)) === "a:ab b:ab c:", "a hole goes with its letter, a shape by itself doesn't");
+    check(of(sq("a", "l", 0, 0, 10), sq("b", "m", 2, 2, 4)) === "a: b:", "not with another layer's");
+    check(of(sq("a", "l", 0, 0, 10), sq("b", "l", 2, 2, 4, 4, false)) === "a: b:", "an open line isn't filled");
+    check(of(sq("a", "l", 0, 0, 10, 2), sq("b", "l", 1, 8, 10, 2), sq("c", "l", 5, 0, 2, 10)) === "a:abc b:abc c:abc", "a shape joins two that didn't meet");
+    check(of(sq("a", "l", 0, 0, 30, 2), sq("b", "l", 1, 20, 30, 2), sq("c", "l", 2, 10, 30, 11), sq("d", "l", 3, 1, 5, 10)) === "a:abcd b:abcd c:abcd d:abcd", "…and what the joined ones meet");
+  }
+
   // centers line up on the first object selected, which stays put (PiLight#183); edges on the whole selection's
   {
     const S = await import("../src/lib/store");
