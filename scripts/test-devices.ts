@@ -33,7 +33,7 @@ import { parseLbdev } from "../src/lib/lbdev";
 import { parseLbrn } from "../src/lib/lbrn";
 import { expandSubLayers, findLayer, fullName, moveSub, pictureOutline } from "../src/lib/subLayers";
 import { DEFAULT_SETTINGS, normalizeEntry } from "../src/lib/library";
-import { PARAM_INFO, cutLayerSettings, defaultAxis, freshCut, fromPreset, labelWidth, planTest, testShades, axesFor, withAxis, type TestParam } from "../src/lib/materialTest";
+import { PARAM_INFO, cutLayerSettings, defaultAxis, defaultsKey, freshBase, freshCut, fromPreset, labelBase, labelWidth, leftParams, settingTexts, testParams, planTest, testShades, axesFor, withAxis, type TestParam } from "../src/lib/materialTest";
 
 let failed = 0;
 const ok = (cond: boolean, what: string) => {
@@ -1119,7 +1119,28 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
     ok(moved.rows.param === "speed" && moved.cols.param === "power" && moved2.cols.param === "power", "material test: rows and columns move off settings the laser doesn't have");
     const older = { ...two, base: { ...two.base, interval: 0.08, passes: 3 } };
     const g = fromPreset(older, { x: 0, y: 0 }, true).base, d = fromPreset(older, { x: 0, y: 0 }, false).base;
-    ok(g.passes === 1 && g.interval === 0.03 && d.interval === 0.1 && g.speed === two.base.speed, "material test: an older preset's own passes and interval go back to the fixed ones");
+    const plainer = fromPreset({ ...two, base: { speed: 7 } as never }, { x: 0, y: 0 }, false).base;
+    ok(g.passes === 3 && d.interval === 0.08 && plainer.speed === 7 && plainer.passes === 1 && plainer.interval === 0.1 && plainer.power === 50, "material test: a preset keeps its squares' settings, and gets the usual ones for what it leaves out");
+    const quiet = fromPreset({ ...two, air: false }, { x: 0, y: 0 }, false);
+    ok(quiet.base.air === false && planTest(quiet).cells.every((c) => c.settings.airAssist === false) && planTest(fromPreset(two, { x: 0, y: 0 }, false)).cells.every((c) => c.settings.airAssist), "material test: an older preset's air assist is read with the squares' settings");
+    // the labels: light and quick, with the test's frequency and air until they have their own
+    const lb = labelBase({ base: { ...two.base, frequency: 55, air: false } }, true), own = labelBase({ base: two.base, source: "ir", label: { power: 12, air: false, passes: 2 } }, false);
+    ok(lb.speed === 1000 && lb.power === 30 && lb.frequency === 55 && lb.air === false && own.power === 12 && own.passes === 2 && own.air === false && own.speed === 100 && labelBase({ base: two.base, source: "ir" }, true).power === 80 && defaultsKey("labels", "ir") === "labels:ir", "material test: the labels' settings");
+    // from the lower-left corner: rows go up, columns to the right (the design's Y runs down)
+    const first = plain.cells[0], last = plain.cells.at(-1)!, at = (t: string) => plain.labels.find((l) => l.text === t)!;
+    ok(first.y > last.y && first.x < last.x && first.settings.frequencyKhz === 20 && first.x === two.x && last.y === two.y && at("20").y > first.y && at("20").y < first.y + 8 && at("100").y < at("20").y, "material test: the first values are at the lower left");
+    // under the grid: what every square has, not what the rows and columns vary
+    const f = (...no: string[]) => ({ has: (k: string) => !no.includes(k), range: () => ({ max: 150 }) });
+    const texts = settingTexts({ ...two.base, air: false }, leftParams(two, testParams(f())), f(), "mm/s", "mm");
+    ok(texts.join("; ") === "Power 100%; Line interval 0.03 mm; Passes 1; Q-Pulse 150 ns; Air assist off", `material test: the other settings in words (${texts.join("; ")})`);
+    ok(testParams(f(), "diode").join() === "speed,power,interval,passes" && testParams(f("power", "qPulse")).join() === "speed,interval,passes,frequency" && !leftParams({ ...two, mode: "line" }, testParams(f())).includes("interval"), "material test: only settings the laser and the test type have");
+    const noted = planTest(two, "mm/s", "mm", texts), under = noted.labels.slice(plain.labels.length);
+    ok(under.map((l) => l.text).join(" · ") === texts.join(" · ") && under.length > 1 && under.every((l) => l.x + labelWidth(l.text, 2) <= two.x + noted.width + 1e-9) && noted.fullHeight > plain.fullHeight && planTest({ ...two, labels: false }, "mm/s", "mm", texts).labels.length === 0, "material test: engraved under the grid in lines no wider than the test, with the labels only");
+    // what the squares get, Cut and Engrave apart; the rows and columns win over it
+    const cb = freshBase("line", false), eb = freshBase("fill", true, false, { min: 40, max: 80 });
+    ok(cb.speed === 10 && cb.power === 80 && cb.passes === 1 && eb.speed === 1000 && eb.frequency === 40 && freshBase("fill", true, true).power === 100 && [defaultsKey("line"), defaultsKey("fill"), defaultsKey("fill", "ir")].join() === "cut,engrave,engrave:ir", "material test: starting settings for Cut and Engrave");
+    const over = planTest({ ...two, rows: ax("speed"), cols: ax("passes"), base: { ...two.base, speed: 1, passes: 9, power: 33 } }).cells;
+    ok(over.every((c) => c.settings.powerMax === 33) && over[0].settings.speed === 50 && over[0].settings.passes === 1 && !over.some((c) => c.settings.passes === 9), "material test: rows and columns win over the squares' settings");
     ok(back.cut === undefined && back.air === undefined && back.source === undefined && back.x === 1, "material test: a preset that says nothing of them turns the cut, air and source back");
   }
   const bad: string[] = [];
@@ -1130,7 +1151,7 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
         if (r === c) continue;
         const h = galvo ? 2 : 3;
         const spec = { name: "t", rows: defaultAxis(r, galvo), cols: defaultAxis(c, galvo), mode: "fill" as const, base: { speed: 100, power: 50, interval: 0.1, passes: 1, frequency: 30 }, cell: galvo ? 8 : 10, gap: galvo ? 3 : 4, x: 30, y: 30, labels: true, labelSize: h };
-        const p = planTest(spec);
+        const p = planTest(spec, "mm/s", "mm", ["Line interval 0.03 mm", "Passes 1", "Frequency 30 kHz", "Q-Pulse 200 ns", "Air assist on"]);
         // the full size covers every label and square (what the dialog's fit check and size line use)
         const minX = Math.min(spec.x, ...p.labels.map((l) => l.x)), minY = Math.min(spec.y, ...p.labels.map((l) => l.y));
         const maxX = Math.max(spec.x + p.width, ...p.labels.map((l) => l.x + labelWidth(l.text, h))), maxY = Math.max(spec.y + p.height, ...p.labels.map((l) => l.y + h));

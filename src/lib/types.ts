@@ -424,6 +424,10 @@ export interface Machine {
   macros?: import("./macros").Macro[];
   /** the user's saved material test presets for this laser (Material Test dialog), by name */
   testPresets?: import("./materialTest").TestSpec[];
+  /** the outline round a material test, as last set on this laser */
+  testOutline?: import("./materialTest").TestCut;
+  /** what the user set for a material test's Cut and Engrave squares and its labels on this laser, by `defaultsKey` */
+  testDefaults?: Record<string, Partial<import("./materialTest").TestBase>>;
   /** values from the manufacturer's own Device Settings pages (deviceTabs.ts), by page id then field key */
   /** G-code from the manufacturer's Device Settings pages, filled in just before a job (deviceTabs.ts `pageSendsFor`);
    *  never saved with the laser */

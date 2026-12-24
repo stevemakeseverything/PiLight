@@ -144,7 +144,7 @@ const check = (ok: unknown, what: string) => { checks++; if (!ok) { failed++; co
   const A = await import("../src/lib/actions/backup");
   const entry = (id: string, more: any = {}): any => ({ id, material: "Slate", thickness: null, name: "", machineId: "", machineName: "", settings: { mode: "fill", speed: 100, power: 20, passes: 1 }, notes: "", tested: true, source: "user", created: "", updated: "", ...more });
   const calib: any = { machineId: "cox", source: "xtool-field", h: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
-  const cox = { ...old, id: "cox", name: "My COX", address: "here", offsetX: 0, testPresets: [{ name: "p" }] };
+  const cox = { ...old, id: "cox", name: "My COX", address: "here", offsetX: 0, testPresets: [{ name: "p" }], testDefaults: { cut: { speed: 4 } } };
   const lib = [
     entry("mine", { machineId: "cox", favoriteFor: ["cox", "p3"] }),
     entry("model", { maker: cox.maker, model: cox.model }),

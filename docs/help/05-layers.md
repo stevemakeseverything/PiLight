@@ -560,25 +560,29 @@ looks best on your material. Then you copy that square's settings into a layer a
 > **Warning:** Run tests on a scrap of the material you'll use, and stay with the laser while it runs.
 
 1. Choose **Tools ▸ Material Test…**, or press the {{tools.materialTest}} button on the **Settings** toolbar.
-2. Under **Vertical/Rows**, pick the **Setting** that changes from row to row, with **From**, **To** and **Count**
-   (up to 20). The picture on the left shows the values.
-3. Under **Horizontal/Columns**, do the same for a second setting. You can vary **Speed**, **Power**, **Line
+2. Under **Test type**, choose **Cut** (each square is an outline) or **Engrave** (each square is filled in).
+3. Under **Vertical/Rows**, pick the **Setting** that changes from row to row, with **From**, **To** and **Count**
+   (up to 20). The first value is at the bottom and they go up. The picture on the left shows the values.
+4. Under **Horizontal/Columns**, do the same for a second setting. You can vary **Speed**, **Power**, **Line
    interval**, **Passes** and, on lasers that have them, **Frequency** and
    **Q-Pulse** (the pulse width). If you pick the setting the other one has, the
    other one changes to the first setting in its list that's free.
-4. Under **Test type**, choose **Cut** (each square is an outline) or **Engrave** (each square is filled in). If a
-   setting such as **Speed** or **Power** isn't on the rows or columns, set the value every square uses. Unless you
-   test them, every square gets one pass, and engraved ones a line interval of 0.1 mm (0.03 mm on galvo lasers).
-   Turn **Air assist** off if you engrave without it.
 5. Under **Layout**, set the **Square** size, the **Gap** between squares and the **Label height**.
-6. Leave **Engrave labels** on to burn the row and column values beside the grid.
-7. To get the test as a card you can keep, turn on **Cut it out**. After the squares and labels, the laser cuts round the
-   whole test. Set the **Margin** and the cut's own **Speed**, **Power** and **Passes**, or pick a Cut setting from your
-   Material Library under **Material**. Use settings you know go through this material.
-8. Choose where it goes under **Place it**: **Middle of the work area**, or **At position**, then set **X** and **Y**
-   for the test's lower-left corner (labels and cut included). Like the rulers, they count from the lower-left corner of the
+6. Click **Test Settings…** to set what every square gets: speed, power, passes, the line interval of an Engrave test, air
+   assist and, on lasers that have them, frequency and Q-Pulse. The rows and columns take over the settings they vary; the
+   line beside the button shows the rest. Cut and Engrave tests each have their own. They start at one pass, a line
+   interval of 0.1 mm (0.03 mm on galvo lasers) and air assist on.
+7. Leave **Show labels** on to engrave the row values beside the grid, the column values below it and, under those, the
+   settings every square has, so the card says how it was made. **Label Settings…** has their speed, power and so on. Until you change them there, the labels use the test's frequency, Q-Pulse and air assist.
+8. Turn on **Show outline** for a line round the whole test, made after the squares and labels. Cut through the material,
+   it leaves the test as a card you can keep. In **Outline Settings…**, set the **Margin** and the line's own **Speed**,
+   **Power** and **Passes**. Use settings you know go through this material.
+9. Choose where it goes under **Place it**: **Middle of the work area**, or **At position**, then set **X** and **Y**
+   for the test's lower-left corner (labels and outline included). Like the rulers, they count from the lower-left corner of the
    work area, Y going up. The dialog warns you if the test would run off the work area.
-9. Click **Frame** to see where it will burn, then **Start**.
+10. Click **Frame** to see where it will burn, then **Start**.
+
+Each laser remembers its own Test, Label and Outline settings for the next test.
 
 The picture on the left shows the test as you set it up, with each square shaded by how much its settings put into
 the material: darker for slower, stronger or more passes. It's a guide only; your material decides the real result.
@@ -590,13 +594,13 @@ up afterwards. While the dialog is open the test is shown on a page of its own; 
 
 To move or change the test before burning it, click **Add to Project** instead. The test is then added to your
 design: each square on its own layer, named with its values (for example "Material test: S100 · P50%"), and the
-labels on a layer of their own ("Material test labels"). The cut, if there is one, is on the last layer.
+labels on a layer of their own ("Material test labels"). The outline, if there is one, is on the last layer.
 
 Click a field's unit, such as **mm** or **mm/s**, to see it in another one. **Speed** and **Line interval** show, and
 their labels are engraved, in the same units as in the **Layers** pane, so you can copy the best square's values straight
 into a layer.
 
-A sensible first test on a diode or CO2 laser is the one the dialog starts with: speed down the rows (50 to
+A sensible first test on a diode or CO2 laser is the one the dialog starts with: speed up the rows (50 to
 400 mm/s) and power across the columns (20 to 100%), five of each, on an Engrave test. Galvo lasers start with their own
 faster speeds and finer line interval.
 
@@ -606,7 +610,7 @@ save them to the library (see [Saving a layer's settings](#saving-a-layers-setti
 ### Test presets
 
 Give a test a **Name** and click **Save as Preset** to keep its settings for this laser, the
-cut included. Pick it again from
+outline included. Pick it again from
 **Preset** next time. Change a preset and click **Update Preset**, or click **Delete Preset** (and **Really
 Delete?**) to remove it.
 

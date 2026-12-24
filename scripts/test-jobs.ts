@@ -356,6 +356,8 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
     sp({ ...was, fieldUnits: { "layer.speed": "mm/min" } });
     check((await buildTest(spec, 0)).layers[0].name === "Ply: S3000 · P20%", "the test is labeled in the unit picked for a layer's speed");
     sp(was);
+    const labeled = (await buildTest({ ...spec, labels: true, label: { power: 44, passes: 2 } }, 0)).layers.at(-1)!;
+    check(labeled.mode === "fill" && labeled.powerMax === 44 && labeled.passes === 2 && labeled.speed === 100 && labeled.airAssist, "the labels are engraved with their own settings");
     check((await buildTest({ ...spec, cut: { on: false, margin: 5, set: {} } }, 0)).layers.length === plain.layers.length, "none when it's off");
   }
 

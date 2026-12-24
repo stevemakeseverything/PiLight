@@ -684,8 +684,13 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .test-axis { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; box-sizing: border-box; }
 .test-body > .test-name-row { margin-bottom: 10px; }
 .test-axis { min-width: 0; }
+/* the squares, the labels and the outline: a switch, a settings button and what's set, in columns */
+.test-axis.test-parts { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 6px 12px; padding: 10px; }
+.test-parts .muted-text { line-height: 1.35; }
+.test-settings { width: 420px; }
 /* From and To hold up to 24000 mm/min; Count two digits */
 .test-axis .grid3 { grid-template-columns: 1.25fr 1.25fr 0.75fr; }
+.test-axis .grid3.even { grid-template-columns: repeat(3, 1fr); }
 .test-values { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .test-name-row { display: flex; gap: 8px; align-items: flex-end; }
 .test-name-row .test-name { flex: 1.2; min-width: 0; }
