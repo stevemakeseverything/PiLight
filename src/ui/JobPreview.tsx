@@ -16,6 +16,7 @@ import type { Doc, Machine, Output } from "../lib/types";
 import { themeColor, useThemeSeq } from "../lib/themes";
 import { fmtTime } from "./LaserPanel";
 import { getPrefs } from "../lib/prefs";
+import { patchMachine } from "../lib/machineSettings";
 
 const SPEEDS: [number, string][] = [[0, tr("Auto")], [1, "1×"], [10, "10×"], [50, "50×"], [200, "200×"]];
 
@@ -272,11 +273,21 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
     return () => cancelAnimationFrame(raf);
   }, [playing, speed, total]);
 
+  // not where it's drawn: say so, or it looks like a mistake (PiLight#179)
+  const movedTo = !out.moved || Math.hypot(...out.moved) < 0.01 ? null
+    : machine.startFrom?.mode === "current" ? tr("Shown at the laser's head, not where it's drawn (Start from: Current position).")
+    : machine.startFrom?.mode === "user" ? tr("Shown at the origin you set, not where it's drawn (Start from: User origin).") : null;
   const idx = Math.min(segAt(segs, t), segs.length - 1);
   const layerName = idx >= 0 && segs[idx] ? fullName(doc.layers, out.layerIds[segs[idx][5]]) : undefined;
   const pct = total > 0 ? Math.round((t / total) * 100) : 100;
   return (
     <div className="job-preview">
+      {movedTo && (
+        <div className="job-preview-moved">
+          <span>{movedTo}</span>
+          <button className="btn small" onClick={() => patchMachine({ startFrom: { ...machine.startFrom, mode: "absolute" } })}>{tr("Use Absolute")}</button>
+        </div>
+      )}
       <div className="job-preview-canvas" ref={wrap} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)} onDoubleClick={fitAll}
         title={tr("Pinch or ⌘ / Ctrl + scroll to zoom, drag to move around, double-click to see it all")}>

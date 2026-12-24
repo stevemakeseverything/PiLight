@@ -181,15 +181,16 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
         && ((!round_x && (stats.bbox.min_x < -0.01 || stats.bbox.max_x > machine.bed_w + 0.01))
             || (!round_y && (stats.bbox.min_y < -0.01 || stats.bbox.max_y > machine.bed_h + 0.01)))
     {
-        off_bed = Some("Part of the job is outside the machine's work area.".to_string());
+        off_bed = Some(format!("Part of the job is outside the machine's work area. {}.", machine.how_to_move_in()));
     } else if !stats.bbox.is_empty() && machine.motion == machine::Motion::Gantry {
         // what burns fits, but the head's run-up past it (overscan) doesn't: it would hit the end of the rail
         let over = (if round_x { 0.0 } else { ox }).max(if round_y { 0.0 } else { oy });
         if over > 0.01 && plasma::is_plasma(machine) {
-            off_bed = Some(format!("A lead-in starts {over:.1} mm outside the work area. Move the design in from the edge."));
+            off_bed = Some(format!("A lead-in starts {over:.1} mm outside the work area. {}.", machine.how_to_move_in()));
         } else if over > 0.01 {
             off_bed = Some(format!(
-                "The head runs {over:.1} mm past the edge of the work area (overscan). Move the design in from the edge, or turn overscan down."
+                "The head runs {over:.1} mm past the edge of the work area (overscan). {}, or turn overscan down.",
+                machine.how_to_move_in()
             ));
         }
     }

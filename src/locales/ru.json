@@ -2744,6 +2744,8 @@
  "Show travel moves": "Показывать холостые ходы",
  "Showing inches.": "Показаны дюймы.",
  "Showing millimeters.": "Показаны миллиметры.",
+ "Shown at the laser's head, not where it's drawn (Start from: Current position).": "Показано у головки лазера, а не там, где нарисовано (Начать с: Текущая позиция).",
+ "Shown at the origin you set, not where it's drawn (Start from: User origin).": "Показано у заданного вами начала координат, а не там, где нарисовано (Начать с: Начало координат пользователя).",
  "Shown on the design (guides, jigs, notes) but never engraved": "Отображается в дизайне (направляющие, шаблоны, заметки), но никогда не гравируется",
  "shows its jobs burning in the Virtual Laser window, a safe way to try everything first.": "показывает выполнение заданий в окне виртуального лазера — безопасный способ сначала всё попробовать.",
  "Shrink large imports to fit the work area": "Уменьшать крупные импорты до размеров рабочей области",

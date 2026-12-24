@@ -2744,6 +2744,8 @@
  "Show travel moves": "Mostra gli spostamenti",
  "Showing inches.": "Misure in pollici.",
  "Showing millimeters.": "Misure in millimetri.",
+ "Shown at the laser's head, not where it's drawn (Start from: Current position).": "Mostrato alla testa del laser, non dove è disegnato (Parti da: Posizione attuale).",
+ "Shown at the origin you set, not where it's drawn (Start from: User origin).": "Mostrato all'origine impostata, non dove è disegnato (Parti da: Origine utente).",
  "Shown on the design (guides, jigs, notes) but never engraved": "Visibile sul disegno (guide, dime, note) ma mai inciso",
  "shows its jobs burning in the Virtual Laser window, a safe way to try everything first.": "mostra i suoi lavori nella finestra Laser virtuale, un modo sicuro per provare tutto prima.",
  "Shrink large imports to fit the work area": "Riduci le importazioni grandi per farle stare nell'area di lavoro",

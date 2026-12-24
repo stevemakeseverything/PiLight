@@ -747,7 +747,7 @@ impl<R: Runtime> Session<R> for RuidaSession {
         }
         let pts: Vec<(f64, f64)> = path.iter().map(|&(x, y)| m.to_machine(x, y)).collect();
         if pts.is_empty() || pts.iter().any(|&(x, y)| !(x > -0.01 && y > -0.01 && x < m.bed_w + 0.01 && y < m.bed_h + 0.01)) {
-            return h.alert("The frame runs off the work area, so the laser didn't move. Move the design in from the edge or, if Start From is Current position, move the head.".into());
+            return h.alert(format!("The frame runs off the work area, so the laser didn't move. {}.", m.how_to_move_in()));
         }
         // then back where the head was, or to the finish position (one past the edge is left out)
         let back = m.rest_at(pilight_core::model::Pt::new(0.0, 0.0)).filter(|&(x, y)| x > -0.01 && y > -0.01 && x < m.bed_w + 0.01 && y < m.bed_h + 0.01);
