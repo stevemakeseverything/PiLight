@@ -254,9 +254,16 @@ export type Item = VectorItem | ImageItem;
 /** Where the two registration marks were found on the bed, mm. */
 export interface MarkSpots { m1: Pt; m2: Pt }
 
+/** A guideline (src/lib/guides.ts): upright at x = `at` ("x"), or level at y = `at` ("y"), mm */
+export interface Guideline {
+  axis: "x" | "y";
+  at: number;
+}
+
 export interface Doc {
   layers: Layer[];
   items: Item[];
+  guides?: Guideline[];
   /** variable text state (serial number, CSV row) — saved with the project */
   vars?: import("./variableText").VarText;
   /** Print & Cut: where the two registration marks are in the design */

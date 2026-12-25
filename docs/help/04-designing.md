@@ -20,6 +20,9 @@ bottom of the design area shows where the pointer is.
   set in **Preferences… ▸ General ▸ Mouse wheel**.
 - **Snapping** pulls what you draw or drag onto the grid and onto the edges and centers of other objects. Turn either
   on or off in **Preferences… ▸ Workspace ▸ Grid & snapping**. Hold Alt while dragging to skip snapping for that move.
+  With a drawing tool or Measure, a small square shows where a click will put the point before you click, with a label
+  saying what it snaps to (**Object edge**, **Object center**, **Guideline**, **Work area** or **Grid**). A ring and
+  **Close the shape** show when a click will join the line to its first point.
 
 You can also drop files from your computer straight onto the window to import them (see
 [Importing images](#importing-images)).
@@ -785,6 +788,21 @@ a sign, or different jobs for the same customer. The page controls are at the bo
 
 The page you're on is the one you see, and the one the laser runs.
 
+## Guidelines
+
+Guidelines are lines across the design area that you line things up with. They're never engraved or cut.
+
+- **To add one,** drag from the numbers left of the work area for a vertical line, or from the numbers below it for a
+  horizontal one. Its position shows as you drag. Or right-click an empty spot and choose **Add Vertical Guideline** or
+  **Add Horizontal Guideline**, which also works when you've zoomed in and the rulers are out of sight.
+- **To move one,** drag it with the Select tool. It snaps to the grid and to objects; hold Alt to place it freely.
+- **To remove one,** drag it off the work area, or right-click it and choose **Remove Guideline**. **Remove All
+  Guidelines** is on the right-click menu of an empty spot.
+
+What you draw and move snaps to guidelines, even with the other snapping turned off (Alt skips it). Where a guideline runs
+over an object, clicking selects the object. Each page has its own guidelines, they're saved with the project, and
+Undo works on them.
+
 ## Moving objects to another layer
 
 Each object belongs to one layer, and the layer's settings decide how it burns. To move objects to another layer,
@@ -798,7 +816,7 @@ selection are grayed out. See [Layers](05-layers.md) for setting up layers.
 Right-click the design area for the commands that suit what's under the pointer.
 
 On an empty spot: **Paste**, **Select All**, **Import Image…**, **Insert from Art Library…**, **QR Code /
-Barcode…**, **Zoom to Work Area** and **Zoom to Design**.
+Barcode…**, **Add Vertical Guideline**, **Add Horizontal Guideline**, **Zoom to Work Area** and **Zoom to Design**.
 
 On an object (right-clicking something that isn't selected selects it first):
 

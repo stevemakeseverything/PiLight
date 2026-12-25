@@ -58,6 +58,20 @@ PiLight adds layers as you pick settings, so empty ones can pile up; **Remove un
 - {{layer.air}} **Air assist** (the fan): turns air assist on or off for this layer. Air assist blows air at the spot being
   burned, which keeps flames down and cuts cleaner. It's on for new layers.
 
+### Copying settings to another layer
+
+1. Right-click the layer whose settings you want and choose **Copy Settings**.
+2. Right-click another layer and choose **Paste Settings from “…”**. Paste them on as many layers as you like, also on
+   another page or in another tab.
+
+Everything below the layer's color is copied: its mode, speed, power, passes and the rest. The layer keeps its own name,
+color, objects, sub-layers and output. A sub-layer's settings are copied the same way, by right-clicking its row.
+
+Pasting is grayed out where the mode doesn't suit what's on the layer: an Image layer's settings can't go on a layer with
+shapes, or the other way round.
+
+The same menu has **Select Everything on This Layer**, which Shift-clicking the layer does too.
+
 ### Sub-layers
 
 A sub-layer is another pass over the same objects with its own mode and settings, run right after its layer. For

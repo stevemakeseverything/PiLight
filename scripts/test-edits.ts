@@ -1340,6 +1340,57 @@ function check(ok: unknown, what: string) {
     check(at({ startFrom: { mode: "user", userX: 7, userY: 9 } }) === "7,9", "the user's origin while it's in use");
   }
 
+  // where a click will put a point (PiLight#204)
+  {
+    const { snapPoint, nearestLine, closesAt } = await import("../src/lib/snap");
+    const lines = { x: [{ at: 0, what: "area" }, { at: 50, what: "edge" }, { at: 53, what: "guide" }], y: [{ at: 20, what: "center" }] } as any;
+    const whole = (v: number) => Math.round(v);
+    const s = snapPoint({ x: 52, y: 90.4 }, lines, 3, whole);
+    check(s.at.x === 53 && s.x?.what === "guide" && s.at.y === 90 && !s.y && s.grid, "the nearest line one way, the grid the other");
+    const c = snapPoint({ x: 49, y: 21 }, lines, 3, whole);
+    check(c.at.x === 50 && c.at.y === 20 && c.x?.what === "edge" && c.y?.what === "center" && !c.grid, "lined up both ways: not the grid's");
+    const f = snapPoint({ x: 30.3, y: 90.4 }, lines, 3, null);
+    check(f.at.x === 30.3 && f.at.y === 90.4 && !f.grid, "nothing near and no grid: where the mouse is");
+    check(nearestLine([10, 49], lines.x, 2)?.d === 1 && nearestLine([10], lines.x, 2) === null, "any of a box's lines");
+    const tri = [{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 9 }];
+    check(closesAt(tri, { x: 1, y: 1 }, 2) === tri[0] && !closesAt(tri, { x: 3, y: 1 }, 2) && !closesAt(tri.slice(0, 2), { x: 0, y: 0 }, 2), "closes near the first point, once there are three");
+  }
+
+  // guidelines, and a layer's settings copied to another (PiLight#186)
+  {
+    const S = await import("../src/lib/store");
+    const G = await import("../src/lib/guides");
+    const L = await import("../src/lib/layerSettings");
+    let d: any = { layers: [], items: [] };
+    d = G.placeGuide(d, "x", null, 50);
+    check(G.placeGuide(d, "x", null, 50) === d && G.placeGuide(d, "y", null, null) === d, "no second one in the same place, none let go outside");
+    d = G.placeGuide(d, "y", null, 20);
+    check(JSON.stringify(d.guides) === '[{"axis":"x","at":50},{"axis":"y","at":20}]', "one each way");
+    check(G.guideNear(d, { x: 50.5, y: 90 }, 1) === 0 && G.guideNear(d, { x: 52, y: 20.2 }, 3) === 1 && G.guideNear(d, { x: 60, y: 60 }, 1) === null, "the nearest one is grabbed");
+    check(G.placeGuide(d, "x", 0, 50) === d && G.placeGuide(d, "x", 0, 70).guides![0].at === 70, "moved, or left as it was");
+    const one = G.placeGuide(d, "x", 0, null);
+    check(one.guides!.length === 1 && G.placeGuide(one, "y", 0, null).guides === undefined, "dragged off the work area it's gone");
+    const a = { x: 100, y: 50 }, z = { x: 500, y: 350 };
+    check(G.rulerAt({ x: 80, y: 200 }, a, z) === "x" && G.rulerAt({ x: 300, y: 360 }, a, z) === "y" && !G.rulerAt({ x: 80, y: 360 }, a, z) && !G.rulerAt({ x: 300, y: 200 }, a, z), "the rulers are beside the work area, not its corner");
+
+    const cut = { ...S.makeLayer(0, { id: "a", name: "Cut", color: "#111111", speed: 7, powerMax: 90, passes: 3, mode: "line", cut: true, subs: [{ ...S.makeLayer(1, { id: "s", name: "Sub", mode: "fill", speed: 99 }), runLast: true }] as any }) };
+    const fill = S.makeLayer(1, { id: "b", name: "Fill", color: "#222222", mode: "fill", enabled: false, locked: true, laserSource: "diode" });
+    const pic = S.makeLayer(2, { id: "c", name: "Photo", mode: "image" });
+    const doc: any = { layers: [cut, fill, pic], items: [{ id: "p", kind: "image", layerId: "c" }, { id: "v", kind: "vector", layerId: "b" }] };
+    check(!L.canPaste(doc, "b") && L.pasteSettings(doc, "b") === doc, "nothing copied yet");
+    L.copySettings(doc.layers, "a");
+    const b = L.pasteSettings(doc, "b").layers[1];
+    check(b.speed === 7 && b.powerMax === 90 && b.passes === 3 && b.mode === "line" && b.cut && b.laserSource === undefined, "every setting comes along, and what the copied layer doesn't have goes");
+    check(b.id === "b" && b.name === "Fill" && b.color === "#222222" && b.enabled === false && b.locked && !b.subs, "it stays its own layer");
+    check(!L.canPaste(doc, "c") && L.canPaste({ ...doc, items: [] }, "c"), "pictures keep an Image layer");
+    const s = L.pasteSettings(doc, "a~s").layers[0].subs![0] as any;
+    check(s.speed === 7 && s.id === "s" && s.runLast && !("color" in s && s.color === "#111111"), "onto a sub-layer, which still runs last");
+    L.copySettings(doc.layers, "a~s");
+    check(L.pasteSettings(doc, "b").layers[1].speed === 99 && !("runLast" in L.pasteSettings(doc, "b").layers[1]), "and from one");
+    L.copySettings(doc.layers, "c");
+    check(!L.canPaste(doc, "b") && L.canPaste(doc, "a"), "an Image layer's settings don't go on shapes");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

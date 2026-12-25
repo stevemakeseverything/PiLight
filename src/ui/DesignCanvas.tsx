@@ -2,7 +2,7 @@ import { pixelRatio } from "../lib/uiScale";
 import { CROSS_CURSOR, SCISSORS_CURSOR } from "./cursors";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { onPanelsPage, panelsWin } from "../lib/panelsWindow";
-import { fmtLenU, fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
+import { fmtLen, fmtLenU, fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
 import { isMac, LB_ALT_ARROWS, accelFromEvent, commandForKey } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { rotaryArea, workArea } from "../lib/workArea";
@@ -14,7 +14,9 @@ const boxTouches = (a: Pt, b: Pt) => { const m = getPrefs().boxSelect; return m 
 
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 import { useThemeSeq } from "../lib/themes";
-import { showCanvasMenu, showNodeMenu } from "./contextMenu";
+import { closesAt, nearestLine, snapPoint, type SnapLines, type Snapped } from "../lib/snap";
+import { showCanvasMenu, showGuideMenu, showNodeMenu } from "./contextMenu";
+import { guideNear, guidesOf, placeGuide, rulerAt } from "../lib/guides";
 import { TextInPlace } from "./TextInPlace";
 import { PathBadge, TextBadge } from "./TextBadge";
 import { ShapeBadge } from "./ShapeBadge";
@@ -69,6 +71,8 @@ type Drag =
   | { kind: "handleMove"; before: Doc; id: string; pi: number; ki: number; which: "in" | "out"; moved: boolean }
   | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "measure" }
+  /** a guideline: number `i` on the page, or a new one from a ruler (null); `at` null: off the work area, so it goes */
+  | { kind: "guide"; axis: "x" | "y"; i: number | null; at: number | null; sx: number; sy: number; moved: boolean }
   /** with a plugin's tool */
   | { kind: "plugin"; tool: Tool; from: Pt; to: Pt; shift: boolean }
   | { kind: "corner"; before: Doc; it: VectorItem; corner: Corner; at: Pt; last: Pt; r: number; moved: boolean; cove?: boolean }
@@ -137,9 +141,18 @@ export function DesignCanvas() {
   const spaceDown = useRef(false);
   // a trackpad pinch arrives as a scroll with Ctrl: this tells the real key from it
   const ctrlDown = useRef(false);
+  // Alt doesn't snap, Shift draws square or straight: what's shown before a click follows them
+  const altDown = useRef(false);
+  const shiftDown = useRef(false);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { ctrlDown.current = e.ctrlKey; };
-    const off = () => { ctrlDown.current = false; };
+    const mods = (alt: boolean, shift: boolean) => {
+      if (altDown.current === alt && shiftDown.current === shift) return;
+      altDown.current = alt;
+      shiftDown.current = shift;
+      force((n) => n + 1);
+    };
+    const key = (e: KeyboardEvent) => { ctrlDown.current = e.ctrlKey; mods(e.altKey, e.shiftKey); };
+    const off = () => { ctrlDown.current = false; mods(false, false); };
     window.addEventListener("keydown", key, true);
     window.addEventListener("keyup", key, true);
     window.addEventListener("blur", off);
@@ -200,6 +213,8 @@ export function DesignCanvas() {
   const { w: bedW, h: bedH } = workArea(machine);
   const onRotary = rotaryArea(machine);
   const PAD = 46;
+  // room under the work area when it's fitted: its ruler, above the bar with the pages and the position
+  const FOOT = 66;
 
   // allW, allH: the work area, with the pages nesting would add drawn beside it
   const all = { allW: Math.max(bedW, sheets?.w ?? 0), allH: Math.max(bedH, sheets?.h ?? 0) };
@@ -207,7 +222,7 @@ export function DesignCanvas() {
   geo.current = { w: size.w, h: size.h, bedW, bedH, ...all };
   const fitScale = () => {
     const g = geo.current;
-    return Math.max(0.05, Math.min((g.w - PAD * 2) / g.bedW, (g.h - PAD * 2) / g.bedH));
+    return Math.max(0.05, Math.min((g.w - PAD * 2) / g.bedW, (g.h - PAD - FOOT) / g.bedH));
   };
   const allScale = () => {
     const g = geo.current;
@@ -229,7 +244,7 @@ export function DesignCanvas() {
     userZoomed.current = false;
     const s = fitScale();
     const g = geo.current;
-    setView(() => ({ scale: s, ox: (g.w - g.bedW * s) / 2, oy: (g.h - g.bedH * s) / 2 }));
+    setView(() => ({ scale: s, ox: (g.w - g.bedW * s) / 2, oy: (g.h + PAD - FOOT - g.bedH * s) / 2 }));
   };
 
   useEffect(() => {
@@ -322,6 +337,9 @@ export function DesignCanvas() {
   };
   /** what's outside the group being edited: drawn faint, and a selection box leaves it alone */
   const outside = new Set(inGroup ? doc.items.filter((i) => !isIn(i, inGroup)).map((i) => i.id) : []);
+  // zooming or panning under a mouse that stays put: it's over another place now
+  const mouse = useRef<{ clientX: number; clientY: number } | null>(null);
+  useEffect(() => { if (mouse.current) setCursor(toMm(mouse.current)); }, [view]);
   const toPx = (p: Pt) => ({ x: p.x * view.scale + view.ox, y: p.y * view.scale + view.oy });
 
   // What a click picks: an object only when the pointer is within PICK_PX
@@ -842,11 +860,29 @@ export function DesignCanvas() {
       ctx.strokeRect(a.x + 0.5, a.y + 0.5, z.x - a.x, z.y - a.y);
     }
 
+    // the page's own guidelines, the one being dragged where it is now
+    const dg = drag.current?.kind === "guide" ? drag.current : null;
+    const lines = guidesOf(doc).filter((_, i) => i !== dg?.i);
+    if (dg?.at != null) lines.push({ axis: dg.axis, at: dg.at });
+    ctx.strokeStyle = ctx.fillStyle = col("--accent-2");
+    ctx.lineWidth = 1;
+    for (const g of lines) {
+      const at = Math.round(toPx({ x: g.at, y: g.at })[g.axis]) + 0.5;
+      ctx.beginPath();
+      if (g.axis === "x") { ctx.moveTo(at, 0); ctx.lineTo(at, size.h); } else { ctx.moveTo(0, at); ctx.lineTo(size.w, at); }
+      ctx.stroke();
+    }
+    if (dg?.at != null && dg.moved && cursor) {
+      const p = toPx(cursor);
+      ctx.font = "600 12px ui-sans-serif, system-ui";
+      ctx.fillText(`${dg.axis.toUpperCase()} ${fmtLen(dg.axis === "x" ? dg.at : upY(dg.at), units)}`, p.x + 12, p.y - 10);
+    }
+
     // smart guides
     ctx.strokeStyle = "#ff4fd8";
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 3]);
-    for (const g of guides.current) {
+    for (const g of [...guides.current, ...(aim && !drag.current ? linesOf(aim) : [])]) {
       ctx.beginPath();
       if (g.axis === "x") { const x = Math.round(toPx({ x: g.at, y: 0 }).x) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, size.h); }
       else { const y = Math.round(toPx({ x: 0, y: g.at }).y) + 0.5; ctx.moveTo(0, y); ctx.lineTo(size.w, y); }
@@ -907,7 +943,7 @@ export function DesignCanvas() {
     if (tool === "line" && polyline.current.length) {
       ctx.strokeStyle = col("--accent");
       ctx.beginPath();
-      [...polyline.current, ...(cursor ? [cursor] : [])].forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+      [...polyline.current, ...(aim ? [aim.at] : cursor ? [cursor] : [])].forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
       ctx.stroke();
     }
 
@@ -1010,7 +1046,7 @@ export function DesignCanvas() {
     // pen preview
     if (tool === "pen" && pen.current.length) {
       const ns = pen.current;
-      const live: CurveNode[] = drag.current?.kind === "pen" || !cursor ? ns : [...ns, { x: cursor.x, y: cursor.y }];
+      const live: CurveNode[] = drag.current?.kind === "pen" || !cursor ? ns : [...ns, { ...(aim?.at ?? cursor) }];
       const pts = flattenNodes(live, false);
       ctx.strokeStyle = col("--accent");
       ctx.lineWidth = 1.5;
@@ -1045,6 +1081,29 @@ export function DesignCanvas() {
       ctx.stroke();
       ctx.font = "11px -apple-system, system-ui, sans-serif";
       ctx.fillText(t("Click to measure here"), tp.x + 13, tp.y - 11);
+    }
+
+    // where a click would put the point, and what it's lined up with
+    if (aim && (aim.close || aim.x || aim.y || aim.grid)) {
+      const v = toPx(aim.at);
+      ctx.save();
+      ctx.strokeStyle = ctx.fillStyle = col("--accent");
+      ctx.lineWidth = 2;
+      if (aim.close) {
+        ctx.beginPath(); ctx.arc(v.x, v.y, 8, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(v.x, v.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      } else ctx.strokeRect(v.x - 4, v.y - 4, 8, 8);
+      const label = aimLabel(aim);
+      if (label) {
+        ctx.font = "11px ui-sans-serif, system-ui";
+        const w = ctx.measureText(label).width + 12;
+        // beside the point, on its other side at the canvas's edge
+        const x = v.x + 14 + w > size.w ? v.x - 14 - w : v.x + 14, y = v.y + 32 > size.h ? v.y - 32 : v.y + 12;
+        ctx.fillStyle = col("--panel"); ctx.globalAlpha = 0.92; ctx.fillRect(x, y, w, 20);
+        ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.strokeStyle = col("--line"); ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 19);
+        ctx.fillStyle = col("--text"); ctx.fillText(label, x + 6, y + 14);
+      }
+      ctx.restore();
     }
 
     // Print & Cut: which mark is 1 and which is 2
@@ -1146,23 +1205,18 @@ export function DesignCanvas() {
     return Math.round(v / pitch) * pitch;
   };
   const snapTargets = (exclude: Set<string>) => {
-    const xs: number[] = [0, bedW / 2, bedW], ys: number[] = [0, bedH / 2, bedH];
+    const area = (w: number): SnapLines["x"] => [{ at: 0, what: "area" }, { at: w / 2, what: "area" }, { at: w, what: "area" }];
+    const xs = area(bedW), ys = area(bedH);
+    // the page's guidelines (one being dragged doesn't stick to the others)
+    if (drag.current?.kind !== "guide") for (const g of guidesOf(getState().doc)) (g.axis === "x" ? xs : ys).push({ at: g.at, what: "guide" });
     if (getState().snapObjects)
       for (const it of getState().doc.items) {
         if (exclude.has(it.id) || !shown(it)) continue;
         const b = itemBox(it);
-        xs.push(b.minX, (b.minX + b.maxX) / 2, b.maxX);
-        ys.push(b.minY, (b.minY + b.maxY) / 2, b.maxY);
+        xs.push({ at: b.minX, what: "edge" }, { at: (b.minX + b.maxX) / 2, what: "center" }, { at: b.maxX, what: "edge" });
+        ys.push({ at: b.minY, what: "edge" }, { at: (b.minY + b.maxY) / 2, what: "center" }, { at: b.maxY, what: "edge" });
       }
     return { xs, ys };
-  };
-  const nearest = (vals: number[], targets: number[], tol: number) => {
-    let best: { d: number; at: number } | null = null;
-    for (const v of vals) for (const t of targets) {
-      const d = t - v;
-      if (Math.abs(d) < tol && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at: t };
-    }
-    return best;
   };
   /** Snap a moving box; returns the adjusted delta and sets guides. */
   const snapBox = (b: BBox, dx: number, dy: number, exclude: Set<string>, off: boolean) => {
@@ -1172,25 +1226,48 @@ export function DesignCanvas() {
     const { xs, ys } = snapTargets(exclude);
     const mx = [b.minX + dx, (b.minX + b.maxX) / 2 + dx, b.maxX + dx];
     const my = [b.minY + dy, (b.minY + b.maxY) / 2 + dy, b.maxY + dy];
-    const sx = nearest(mx, xs, tol), sy = nearest(my, ys, tol);
+    const sx = nearestLine(mx, xs, tol), sy = nearestLine(my, ys, tol);
     if (sx) { dx += sx.d; guides.current.push({ axis: "x", at: sx.at }); }
     else if (getState().snapGrid) dx = snapTo(b.minX + dx) - b.minX;
     if (sy) { dy += sy.d; guides.current.push({ axis: "y", at: sy.at }); }
     else if (getState().snapGrid) dy = snapTo(b.minY + dy) - b.minY;
     return { dx, dy };
   };
-  const snapPt = (p: Pt, off: boolean, exclude: Set<string> = new Set()): Pt => {
-    guides.current = [];
-    if (off) return p;
-    const tol = 7 / view.scale;
+  const snapped = (p: Pt, off: boolean, exclude: Set<string> = new Set()): Snapped => {
+    if (off) return { at: p, x: null, y: null, grid: false };
     const { xs, ys } = snapTargets(exclude);
-    const sx = nearest([p.x], xs, tol), sy = nearest([p.y], ys, tol);
-    const g = getState().snapGrid;
-    const x = sx ? sx.at : g ? snapTo(p.x) : p.x;
-    const y = sy ? sy.at : g ? snapTo(p.y) : p.y;
-    if (sx) guides.current.push({ axis: "x", at: sx.at });
-    if (sy) guides.current.push({ axis: "y", at: sy.at });
-    return { x, y };
+    return snapPoint(p, { x: xs, y: ys }, 7 / view.scale, getState().snapGrid ? snapTo : null);
+  };
+  /** The dashed lines that show what a point is lined up with */
+  const linesOf = (s: Snapped): Guide[] => [...(s.x ? [{ axis: "x" as const, at: s.x.at }] : []), ...(s.y ? [{ axis: "y" as const, at: s.y.at }] : [])];
+  const snapPt = (p: Pt, off: boolean, exclude?: Set<string>): Pt => {
+    const s = snapped(p, off, exclude);
+    guides.current = linesOf(s);
+    return s.at;
+  };
+  /** With a drawing tool: where a click at the mouse would put a point (while dragging, where the shape's corner is),
+   *  and whether it would close the outline. Shown before the click, worked out as the click does (PiLight#204). */
+  const aimAt = (): (Snapped & { close: boolean }) | null => {
+    const k = drag.current?.kind;
+    if (!cursor || spaceDown.current || tangentPick || looking || markPicking || (ownFocus && picking)) return null;
+    if (!["line", "pen", "measure", "shape", "rect", "ellipse", "polygon", "star"].includes(tool) && !tool.startsWith("plugin:")) return null;
+    // (Shift while dragging makes a square or a straight line: its corner isn't at the mouse)
+    if (k && ((k !== "create" && k !== "measure" && k !== "plugin") || shiftDown.current)) return null;
+    const first = tool === "line" ? closesAt(polyline.current, cursor, 8 / view.scale) : tool === "pen" ? closesAt(pen.current, cursor, 8 / view.scale) : null;
+    if (first) return { at: { x: first.x, y: first.y }, x: null, y: null, grid: false, close: true };
+    return { ...snapped(cursor, altDown.current), close: false };
+  };
+
+  /** The guideline under the mouse, or the ruler to drag a new one from. Objects, and a selection's box, come first. */
+  const guideAt = (p: Pt): { axis: "x" | "y"; i: number | null } | null => {
+    if (tool !== "select" || packed || getState().tangentPick || looking || markPicking || (ownFocus && picking)) return null;
+    const i = guideNear(doc, p, 4 / view.scale);
+    const ruler = i == null ? rulerAt(toPx(p), toPx({ x: 0, y: 0 }), toPx({ x: bedW, y: bedH })) : null;
+    if (i == null && !ruler) return null;
+    if (handleAt(toPx(p)) >= 0 || pickAt(p)) return null;
+    const sb = sel.length ? unionBox(doc.items.filter((it) => picked.has(it.id))) : null;
+    if (sb && p.x >= sb.minX && p.x <= sb.maxX && p.y >= sb.minY && p.y <= sb.maxY) return null;
+    return i != null ? { axis: guidesOf(doc)[i].axis, i } : { axis: ruler!, i: null };
   };
 
   // nodes and lines under the mouse: of the shape being edited, or of another one (right-click)
@@ -1350,8 +1427,7 @@ export function DesignCanvas() {
     }
     if (tool === "line") {
       const pts = polyline.current;
-      const tol = 8 / view.scale;
-      if (pts.length > 2 && Math.hypot(pts[0].x - p.x, pts[0].y - p.y) < tol) return finishLine(true);
+      if (closesAt(pts, p, 8 / view.scale)) return finishLine(true);
       pts.push(snapPt(p, e.altKey));
       force((n) => n + 1);
       return;
@@ -1369,7 +1445,7 @@ export function DesignCanvas() {
     }
     if (tool === "pen") {
       const ns = pen.current;
-      if (ns.length > 2 && Math.hypot(ns[0].x - p.x, ns[0].y - p.y) < 8 / view.scale) return finishPen(true);
+      if (closesAt(ns, p, 8 / view.scale)) return finishPen(true);
       const sp = snapPt(p, e.altKey);
       ns.push({ x: sp.x, y: sp.y });
       drag.current = { kind: "pen", idx: ns.length - 1 };
@@ -1415,6 +1491,11 @@ export function DesignCanvas() {
       force((n) => n + 1);
       return;
     }
+    const line = e.shiftKey ? null : guideAt(p); // (Shift adds to the selection: a box can start anywhere)
+    if (line) {
+      drag.current = { kind: "guide", ...line, at: line.i == null ? null : guidesOf(doc)[line.i].at, sx: e.clientX, sy: e.clientY, moved: false };
+      return;
+    }
     const hit = pickAt(p);
     if (hit) {
       let ids = sel;
@@ -1444,6 +1525,9 @@ export function DesignCanvas() {
   const onMove = (e: React.PointerEvent) => {
     const p = toMm(e);
     setCursor(p);
+    mouse.current = { clientX: e.clientX, clientY: e.clientY };
+    altDown.current = e.altKey;
+    shiftDown.current = e.shiftKey;
     if (ownFocus && getState().heightPicking) {
       setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) } });
     }
@@ -1452,6 +1536,14 @@ export function DesignCanvas() {
     if (d.kind === "pan") {
       userZoomed.current = true; // a resize of the panel leaves it where it was moved to
       setView((v) => ({ ...v, ox: d.ox + e.clientX - d.sx, oy: d.oy + e.clientY - d.sy }));
+    } else if (d.kind === "guide") {
+      if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return; // a click, not a drag
+      d.moved = true;
+      // off the work area it goes away
+      const max = d.axis === "x" ? bedW : bedH, on = p[d.axis] >= 0 && p[d.axis] <= max;
+      d.at = on ? Math.max(0, Math.min(max, snapPt(p, e.altKey)[d.axis])) : null;
+      guides.current = guides.current.filter((g) => g.axis === d.axis);
+      force((n) => n + 1);
     } else if (d.kind === "measure" && measure.current) {
       let b = snapPt(p, e.altKey);
       // Shift: straight across, up or at 45°
@@ -1564,6 +1656,12 @@ export function DesignCanvas() {
     if ((d.kind === "move" && d.moved) || d.kind === "scale" || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
     if (d.kind === "move" && !d.moved && d.pick) setState({ selection: d.pick });
     if (d.kind === "corner") force((n) => n + 1);
+    if (d.kind === "guide") {
+      const now = getState().doc, next = d.moved ? placeGuide(now, d.axis, d.i, d.at) : now;
+      if (next !== now) commit(next);
+      if (!d.moved) setState({ selection: [] }); // a click on nothing
+      force((n) => n + 1);
+    }
     if (d.kind === "ink") finishInk(d.pts);
     if (d.kind === "plugin") { dropTool(d.tool, d); force((n) => n + 1); }
     if (d.kind === "erase") finishErase(d.pts);
@@ -1738,6 +1836,8 @@ export function DesignCanvas() {
         if (polyline.current.length) { finishLine(false); return; }
         if (drag.current?.kind === "ink") { onUp(); return; }
         if (drag.current?.kind === "plugin") { cancelTool(drag.current.tool); drag.current = null; force((n) => n + 1); return; }
+        // a guideline goes back where it was
+        if (drag.current?.kind === "guide") { drag.current = null; guides.current = []; force((n) => n + 1); return; }
         // nothing is erased until the mouse is let go
         if (drag.current?.kind === "erase") { drag.current = null; force((n) => n + 1); return; }
         if (pen.current.length) { finishPen(false); return; }
@@ -1781,9 +1881,21 @@ export function DesignCanvas() {
     return () => off.forEach((f) => f());
   }, []);
 
+  const aim = aimAt();
+  const at = aim?.at ?? cursor; // the position shown is the one a click gives
+  /** "Edge · Center": what the point snaps to. The grid's name only when its steps are far enough apart to see. */
+  const aimLabel = (a: NonNullable<typeof aim>): string => {
+    if (a.close) return t("Close the shape");
+    const name = { edge: t("Object edge"), center: t("Object center"), guide: t("Guideline"), area: t("Work area") };
+    const on = [...new Set([a.x, a.y].flatMap((l) => (l ? [name[l.what]] : [])))];
+    if (a.grid && (getPrefs().snapStep || snapPitch(units)) * view.scale >= 10) on.push(t("Grid"));
+    return on.join(" · ");
+  };
+
   const editsPath = sel.length === 1 && shownPaths(doc).has(sel[0]);
   const onCorner = drag.current?.kind === "corner" || (tool === "select" && !drag.current && !!cursor && !!cornerAt(cursor));
-  const cursorStyle = onCorner ? "pointer" : (ownFocus && picking) || looking || markPicking ? CROSS_CURSOR : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? "default" : tool === "eraser" ? "none" : tool === "nodeCut" ? SCISSORS_CURSOR : CROSS_CURSOR;
+  const onGuide = drag.current?.kind === "guide" ? drag.current : !drag.current && !onCorner && cursor ? guideAt(cursor) : null;
+  const cursorStyle = onGuide ? (onGuide.axis === "x" ? "col-resize" : "row-resize") : onCorner ? "pointer" : (ownFocus && picking) || looking || markPicking ? CROSS_CURSOR : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? "default" : tool === "eraser" ? "none" : tool === "nodeCut" ? SCISSORS_CURSOR : CROSS_CURSOR;
 
   return (
     <div className="canvas-wrap" ref={wrap}>
@@ -1797,12 +1909,16 @@ export function DesignCanvas() {
           if (tool !== "select" && !nodeTool && tool !== "measure") return;
           const p = toMm(e);
           if (nodeTool && nodeMenuAt(p)) return;
+          const line = guideAt(p);
+          if (line && line.i != null) return void showGuideMenu(line.i).catch(() => {});
           const hit = pickAt(p);
-          showCanvasMenu(hit).catch(() => {});
+          const at = snapPt(p, false); // where Add Guideline puts one
+          guides.current = [];
+          showCanvasMenu(hit, at).catch(() => {});
         }}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onPointerLeave={() => setCursor(null)}
+        onPointerLeave={() => { mouse.current = null; setCursor(null); }}
         onDoubleClick={(e) => {
           if (tool === "line") return finishLine(false);
           if (tool === "pen") return finishPen(false);
@@ -1844,11 +1960,12 @@ export function DesignCanvas() {
       <PagesBar />
       <button className="canvas-units" title={t("Switch mm / inches")} onClick={() => setUnits(units === "mm" ? "in" : "mm")}>{units}</button>
       <div className="canvas-hud">
-        {cursor ? (units === "in" ? t("X {v}  Y {v2} in", { v: String((cursor.x / 25.4).toFixed(3)), v2: String((upY(cursor.y) / 25.4).toFixed(3)) }) : t("X {v}  Y {v2} mm", { v: String(cursor.x.toFixed(1)), v2: String(upY(cursor.y).toFixed(1)) })) : "—"}
+        {at ? (units === "in" ? t("X {v}  Y {v2} in", { v: String((at.x / 25.4).toFixed(3)), v2: String((upY(at.y) / 25.4).toFixed(3)) }) : t("X {v}  Y {v2} mm", { v: String(at.x.toFixed(1)), v2: String(upY(at.y).toFixed(1)) })) : "—"}
 
         {tool === "eraser" && <span> · {t("swipe over shapes to erase them · {size} wide · {key} + scroll = bigger or smaller · Shift = straight · Esc to finish", { size: fmtLenU(eraserPx / view.scale, units), key: isMac ? "⌘" : "Ctrl" })}</span>}
         {inGroup && tool === "select" && !onCorner && <span> · {t("editing a group · Esc to leave")}</span>}
         {tool === "select" && !onCorner && editsPath && <span> · {t("editing a text's path, which isn't engraved · double-click for its nodes · Esc to finish")}</span>}
+        {onGuide && <span> · {onGuide.i == null ? t("drag from the ruler onto the work area for a guideline") : t("drag to move this guideline · off the work area removes it · Alt = don't snap")}</span>}
         {onCorner && <span> · {t("drag inward to round this corner · Alt = fine")}</span>}
         {tool.startsWith("plugin:") && <span> · {[toolHint(tool), getToolView()?.problem || getToolView()?.note].filter(Boolean).join(" · ")}</span>}
         {tool === "freehand" && <span> · {t("press and draw · let go to finish · end on the ring to join or close")}</span>}

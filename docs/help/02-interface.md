@@ -90,6 +90,8 @@ lasers; see [Lasers](03-lasers.md) for ways to start a job from where the head i
 - **Rulers** run along the bottom and left edges of the work area, in millimeters or inches.
 - **The pointer position** is shown at the bottom of the window as **X** and **Y**. PiLight measures from the
   lower-left corner of the work area, with Y going up, as most lasers do.
+- **Guidelines** help you line things up: drag one out of a ruler onto the work area (see
+  [Guidelines](04-designing.md#guidelines)).
 - **A small dot** marks your laser's origin: the corner (or center) it counts its positions from.
 - **The grid** helps you line things up. New and moved objects snap to the grid and to other objects' edges and
   centers. Hold **Alt** while you drag to place something without snapping. You can turn the grid and snapping off

@@ -21,6 +21,7 @@ import { freeLayerColor } from "../lib/layerColors";
 import { LayerColorPicker } from "./LayerColorPicker";
 import { LayerPlugins } from "./PluginPanel";
 import { useKeyTip } from "./keyTip";
+import { showLayerMenu } from "./contextMenu";
 import { t } from "../lib/i18n";
 
 /** Overscan as a % of the speed, as LightBurn (run-out mm = speed × % / 100): of the speed the laser runs the
@@ -274,6 +275,7 @@ export function LayersPanel() {
         className={`layer-row sub ${sl.runLast ? "last" : ""} ${drop} ${key === layer?.id ? "active" : ""} ${out ? "" : "off"}`}
         title={sl.runLast ? t("Sub-layer of “{name}”, set to run last: burns after every layer. Click to show its settings", { name: l.name }) : t("Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order", { name: l.name })}
         onClick={() => { if (!swallowClick.current) setState({ activeLayerId: key }); }}
+        onContextMenu={(e) => { e.preventDefault(); showLayerMenu(key).catch(() => {}); }}
       >
         {/* its own remove button, where a tree's branch would be: plain to see which sub-layer goes */}
         <button
@@ -363,6 +365,7 @@ export function LayersPanel() {
           <div
             data-key={l.id}
             onPointerDown={(e) => rowDown(e, l.id)}
+            onContextMenu={(e) => { e.preventDefault(); showLayerMenu(l.id, () => selectLayer(l)).catch(() => {}); }}
             className={`layer-row ${dropAt === i ? "drop-above" : ""} ${dropAt === layers.length && i === layers.length - 1 ? "drop-below" : ""} ${l.id === layer?.id ? "active" : ""} ${l.enabled ? "" : "off"} ${selLayers.has(l.id) ? "has-sel" : ""} ${pickedShapes.length && !picked.some((it) => fits(it, l)) ? "no-fit" : ""}`}
             title={
               (pickedShapes.length && !picked.some((it) => fits(it, l)) ? t("Only pictures can go on an Image layer")
