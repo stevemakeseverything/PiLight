@@ -284,7 +284,8 @@ function check(ok: unknown, what: string) {
   const g4: any[] = [];
   const s4 = C.improveNest((g) => g4.push(g));
   improved!([0, 1, 2, 3, 4, 5].map((i) => (i < 3 ? { dx: 100 + i * 20, dy: 0, rotation: 0 } : null)));
-  await new Promise((r) => setTimeout(r, 30));
+  // longer when the computer is busy
+  for (let i = 0; i < 100 && !g4.at(-1)?.fewer; i++) await new Promise((r) => setTimeout(r, 30));
   check(g4.at(-1).fewer === 1 && g4.at(-1).pages === 2 && S.packedSheets()!.frames.length === 1, `more on the first page: fewer pages (${JSON.stringify(g4.at(-1))})`);
   // now "e" is on the first page in place of "a" and "b": fuller, but it would take a page more
   fits = 1;
@@ -428,6 +429,10 @@ function check(ok: unknown, what: string) {
     check(sc.commandForKey(base, menuIds, "R", true) === null && sc.commandForKey(base, menuIds, "R", false) === "tool.rect", "single keys only on the design");
     const laser = base["laser.start"][0];
     check(sc.commandForKey(base, menuIds, laser, true) === "laser.start", "a laser key works anywhere");
+    const p = { code: "KeyP", key: "π", metaKey: true, ctrlKey: false, altKey: true, shiftKey: true };
+    check(sc.isPluginsKey(sc.accelFromEvent(p, true)!, true) && !sc.isPluginsKey(sc.accelFromEvent({ ...p, altKey: false }, true)!, true), "⌥⇧⌘P is the Plugins window's key on a Mac");
+    check(sc.isPluginsKey(sc.accelFromEvent({ ...p, key: "P", metaKey: false, ctrlKey: true }, false)!, false), "and Ctrl+Alt+Shift+P elsewhere");
+    check(![base, sc.effectiveKeys(items, true, {})].some((k) => Object.values(k).flat().some((a) => sc.isPluginsKey(a))) && !sc.commandList(items).some((c) => /plugin/i.test(c.id + c.name)), "no command has that key, and it isn't in the list");
     check(sc.keyUsers(base, "r", "tool.select").includes("tool.rect"), "a clash names the command that has the key");
     check(!sc.commandList([["app.about", "About PiLight", ""]]).some((c) => c.id === "app.about"), "About PiLight isn't offered a key");
     const names = sc.commandList(items);

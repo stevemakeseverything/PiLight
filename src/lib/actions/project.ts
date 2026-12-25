@@ -1,4 +1,5 @@
 // Projects: new, open, save, autosave and recovery.
+import { pluginsFine, skipNextTime } from "../plugins/startup";
 import { connectionOf, realLink } from "../connKinds";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -183,6 +184,7 @@ export function clearAutosave() {
 
 /** Leaving PiLight: remember the tabs, not the unsaved work the user chose to leave. */
 async function sessionOnQuit() {
+  await pluginsFine();
   lastAutosave = "";
   await writeSession(false);
 }
@@ -231,8 +233,8 @@ export async function requestClose() {
   await getCurrentWindow().destroy();
 }
 
-/** Restart PiLight (a new language shows from the start), asking first if there's unsaved work. */
-export async function requestRestart() {
+/** Restart PiLight (a new language shows from the start), asking first if there's unsaved work. `last`: done just before. */
+export async function requestRestart(last?: () => Promise<unknown>) {
   if (!(await leaveJobs(tabLabels()))) return;
   const unsaved = tabLabels().filter((l) => l.dirty);
   if (unsaved.length) {
@@ -240,7 +242,18 @@ export async function requestRestart() {
     if (!go) return;
   }
   await sessionOnQuit();
+  await last?.();
   await invoke("restart_app");
+}
+
+/** Help ▸ Start Without Plugins: for when one gets in the way. */
+export async function startWithoutPlugins() {
+  const go = await ask(t("PiLight restarts with every plugin off. Turn them on again in the Plugins window, or by starting PiLight once more."), {
+    title: t("Start Without Plugins"),
+    okLabel: t("Restart now"),
+    cancelLabel: t("Cancel"),
+  });
+  if (go) await requestRestart(skipNextTime);
 }
 
 /** Use another interface language: remembered, ticked in the 🌐 menu, and shown after a restart. */

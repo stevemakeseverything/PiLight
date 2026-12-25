@@ -16,6 +16,7 @@ import {
 import { nodesOf } from "../lib/bezier";
 import type { Item } from "../lib/types";
 import { editKind } from "./EditItemDialog";
+import { buttonsFor, editMade, editorOf, getPlugins } from "../lib/plugins/host";
 import { fmtLen } from "../lib/units";
 import { t } from "../lib/i18n";
 
@@ -45,7 +46,8 @@ let iconDark = true;
 async function loadIcons(dark: boolean) {
   if (iconDark !== dark) iconCache.clear();
   iconDark = dark;
-  const missing = Object.keys(ICONS).filter((id) => !iconCache.has(id));
+  // a plugin's are read again each time: another version may have other ones
+  const missing = [...Object.keys(ICONS).filter((id) => !iconCache.has(id)), ...buttonsFor(getPlugins(), "workspace").filter((b) => b.command.icon).map((b) => b.id)];
   await Promise.all(
     missing.map(async (id) => {
       try {
@@ -91,7 +93,7 @@ export async function showCanvasMenu(hit: Item | null) {
   const grouped = sel.some((i) => unitOf(i));
   const inside = !!getState().inGroup;
   const exit: Entry = { text: t("Exit Group"), action: run("arrange.exitGroup"), ...key("arrange.exitGroup"), ...ic("arrange.exitGroup") };
-  const editable = vectors.some((i) => i.kind === "vector" && (i.shape || i.text || i.barcode));
+  const editable = vectors.some((i) => i.kind === "vector" && (i.shape || i.text || i.barcode || i.made));
 
   const items: Entry[] = [];
   if (!sel.length) {
@@ -165,6 +167,8 @@ export async function showCanvasMenu(hit: Item | null) {
     const onPath = one?.kind === "vector" && !!one.text?.onPath;
     // no Shape Settings… here (the user, 2026-12-08)
     if (ek === "barcode" && one) items.push({ text: t("Edit Barcode…"), action: () => setState({ editItemId: one.id }) });
+    const editor = one && editorOf(getPlugins(), one);
+    if (editor) items.push({ text: t("Edit in {name}…", { name: editor.p.manifest.name }), action: () => editMade(one.id) });
     if (onPath) items.push({ text: t("Edit Path"), action: () => editTextPath(one.id), ...ic("tools.textOnPath") }, { text: t("Remove Path"), action: () => takeTextOffPath(one.id) });
     if (sel.length === 1 && vectors.length === 1 && !isText) items.push({ text: t("Edit Nodes"), action: () => setState({ tool: "node" }), ...ic("tools.node") });
     if (textAndGuide(sel)) items.push({ text: t("Put Text on Path"), action: () => putTextOnPath(), ...ic("tools.textOnPath") });
@@ -213,6 +217,8 @@ export async function showCanvasMenu(hit: Item | null) {
       { text: t("Insert from Art Library…"), action: run("tools.artLibrary"), ...key("tools.artLibrary"), ...ic("tools.artLibrary") },
     );
   }
+  const added = buttonsFor(getPlugins(), "workspace");
+  if (added.length) items.push(SEP, ...added.map((b): Entry => ({ text: b.title, enabled: b.command.needs !== "selection" || sel.length > 0, action: run(b.id), ...ic(b.id) })));
   // a section with nothing in it leaves no doubled separator
   const tidy = items.filter((it, i) => !(it === SEP && (i === 0 || items[i - 1] === SEP)));
   const menu = await Menu.new({ items: tidy });

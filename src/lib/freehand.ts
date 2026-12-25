@@ -94,7 +94,7 @@ export function attach(items: Item[], stroke: Path, start: FreeEnd | null, stop:
   const gone = (e: FreeEnd | null, id: string, pi: number) => !!e && e.id === id && e.pi === pi;
   const out = items.flatMap((i): Item[] => {
     if (i.kind !== "vector" || !(i.id === start?.id || i.id === stop?.id)) return [i];
-    const { shape: _s, text: _t, barcode: _b, ...rest } = i;
+    const { shape: _s, text: _t, barcode: _b, made: _m, ...rest } = i;
     const paths = i.paths.flatMap((p, pi) => (gone(home, i.id, pi) ? [fromNodes(row, same)] : gone(start, i.id, pi) || gone(stop, i.id, pi) ? [] : [p]));
     return paths.length ? [{ ...rest, paths }] : [];
   });

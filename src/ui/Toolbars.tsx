@@ -5,7 +5,7 @@
 import { workArea } from "../lib/workArea";
 import { objectsOf } from "../lib/groups";
 import { anchorOf, DEFAULT_ANCHOR, loadSizeLock, saveSizeLock, type Anchor } from "../lib/anchor";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Menu } from "@tauri-apps/api/menu";
 import { addPage, getState, nextPageNames, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useStore, type View } from "../lib/store";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -21,6 +21,8 @@ import {
 import { inPopList, Num, Toggle } from "./fields";
 import { MenuIcon } from "./MenuIcon";
 import { useKeyTip } from "./keyTip";
+import { buttonsFor, getPlugins, usePlugins } from "../lib/plugins/host";
+import { PluginIcon } from "./PluginsDialog";
 import { usePrefs } from "../lib/prefs";
 import { upY } from "../lib/coords";
 import { fmtLen } from "../lib/units";
@@ -415,7 +417,25 @@ const BODY: Record<ToolbarId, () => ReactNode> = {
   modes: () => <ModesBar />,
   settings: () => <CommandBar id="settings" />,
   props: () => <PropsBar />,
+  plugins: () => null,
 };
+
+/** A toolbar's own buttons, then plugins' (the Plugins window) */
+function Bar({ id }: { id: ToolbarId }) {
+  const added = buttonsFor(usePlugins(), id);
+  const some = useStore((s) => s.selection.length > 0);
+  return (
+    <>
+      {BODY[id]()}
+      {added.length > 0 && id !== "plugins" && <span className="tb-sep" />}
+      {added.map((b, i) => (
+        <button key={b.id + i} className="tb-btn" title={`${b.title} (${b.plugin})`} disabled={b.command.needs === "selection" && !some} onClick={() => handleMenu(b.id)}>
+          <PluginIcon icon={b.command.icon} />
+        </button>
+      ))}
+    </>
+  );
+}
 
 // ---------------------------------------------------------------- layout & dragging
 
@@ -437,11 +457,13 @@ function targetAt(area: HTMLElement, x: number, y: number): Target | null {
   return { row: rows.length, index: 0 };
 }
 
+const hasPluginBar = () => buttonsFor(getPlugins(), "plugins").length > 0;
+
 async function areaMenu() {
   const shown = getToolbars();
   const menu = await Menu.new({
     items: [
-      ...TOOLBAR_IDS.map((id) => ({ text: `${isShown(shown, id) ? "✓ " : "    "}${TOOLBARS[id]}`, action: () => toggleToolbar(id) })),
+      ...TOOLBAR_IDS.filter((id) => id !== "plugins" || hasPluginBar()).map((id) => ({ text: `${isShown(shown, id) ? "✓ " : "    "}${TOOLBARS[id]}`, action: () => toggleToolbar(id) })),
       { item: "Separator" as const },
       { text: t("Reset Toolbars"), action: resetToolbars },
     ],
@@ -548,13 +570,16 @@ function Overflow({ id, from, onClose }: { id: ToolbarId; from: number; onClose:
   }, [onClose]);
   return (
     <div className="tb-overflow" ref={ref}>
-      <div className="tb-body" ref={body}>{BODY[id]()}</div>
+      <div className="tb-body" ref={body}><Bar id={id} /></div>
     </div>
   );
 }
 
 export function Toolbars({ lead, trail }: { lead?: ReactNode; trail?: ReactNode }) {
-  const layout = useToolbars();
+  const saved = useToolbars();
+  const plugged = usePlugins();
+  // the Plugins toolbar keeps its place, but shows only while a plugin has a button on it
+  const layout = useMemo(() => (buttonsFor(plugged, "plugins").length ? saved : { ...saved, rows: saved.rows.map((r) => r.filter((id) => id !== "plugins")).filter((r) => r.length) }), [saved, plugged]);
   const area = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: ToolbarId; x: number; y: number; target: Target | null } | null>(null);
   useEffect(() => () => document.body.classList.remove("dock-dragging"), []);
@@ -610,7 +635,7 @@ export function Toolbars({ lead, trail }: { lead?: ReactNode; trail?: ReactNode 
               {tg && tg.row === r && tg.index === i && <span className="tb-caret" />}
               <div className={`tb ${drag?.id === id ? "dragging" : ""}`} data-id={id}>
                 <span className="tb-grip" title={t("{name} — drag to move · right-click to show or hide toolbars", { name: TOOLBARS[id] })} onMouseDown={(e) => gripDown(e, id)} />
-                <div className="tb-body">{BODY[id]()}</div>
+                <div className="tb-body"><Bar id={id} /></div>
                 {fit[id] != null && (
                   <button
                     className={`tb-overbtn ${over === id ? "on" : ""}`}

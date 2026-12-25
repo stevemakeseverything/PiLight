@@ -27,7 +27,7 @@ const turns = (tanHalf: number) => Math.PI - 2 * Math.atan(tanHalf) >= MIN_TURN;
 const holds = (it: VectorItem) => !!it.shape && radiusCapable(it.shape.type);
 
 function find(it: VectorItem): Corner[] {
-  if (it.text || it.barcode) return [];
+  if (it.text || it.barcode || it.made) return [];
   const out: Corner[] = [];
   if (holds(it)) {
     const s = it.shape!;
@@ -128,7 +128,7 @@ export function roundCorner(it: VectorItem, c: Corner, radius: number): VectorIt
     if (!shape.coves) delete shape.coves;
     return { ...it, shape, paths: shapePaths(shape) };
   }
-  const { shape: _s, ...rest } = it;
+  const { shape: _s, made: _m, ...rest } = it;
   const p = it.paths[c.pi], ns = nodesOf(p), n = ns.length;
   const now: CurveNode[] = r < 0.01 ? [{ x: c.at.x, y: c.at.y }] : c.cove ? coveArc(c.at, c, r) : cornerArc(c.at, c, r / c.tanHalf);
   const row = c.nodes === 2 && c.i === n - 1 ? [...ns.slice(1, -1), ...now] : [...ns.slice(0, c.i), ...now, ...ns.slice(c.i + c.nodes)];

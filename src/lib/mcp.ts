@@ -89,6 +89,9 @@ export async function runTool(name: string, a: Args): Promise<Result> {
   return f(a);
 }
 
+/** One of the tools' work on the design, for plugins (plugins/gate.ts, which checks what they ask first). */
+export const designOp = async (name: "update_items" | "delete_items" | "group_items" | "combine_shapes" | "offset_shapes" | "add_layer", a: Args): Promise<Result> => HANDLERS[name](a);
+
 // ------------------------------------------------------------------ helpers
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -127,7 +130,7 @@ function noOwnLook(a: Args) {
 }
 
 /** The layer for new artwork: the one asked for, or PiLight's usual choice. */
-function layerForNew(id: unknown, mode: "line" | "fill"): string {
+export function layerForNew(id: unknown, mode: "line" | "fill"): string {
   if (id == null) return layerFor(mode);
   const l = findLayer(id);
   if (l.mode === "image") throw new Error(`Layer ${l.name} is for pictures; pick a line or engrave layer.`);
@@ -157,7 +160,7 @@ async function readPicture(a: Args): Promise<{ name: string; b64: string; mime: 
 }
 
 /** Moves so the box's top-left (or center) is at x, y; a missing coordinate stays. */
-function placeDelta(b: BBox, a: Args): [number, number] {
+export function placeDelta(b: BBox, a: Args): [number, number] {
   const c = a.anchor === "center";
   const dx = typeof a.x === "number" ? a.x - (c ? (b.minX + b.maxX) / 2 : b.minX) : 0;
   const dy = typeof a.y === "number" ? a.y - (c ? (b.minY + b.maxY) / 2 : b.minY) : 0;
@@ -167,7 +170,7 @@ function placeDelta(b: BBox, a: Args): [number, number] {
 const kindOf = (it: Item) =>
   it.kind === "image" ? "image" : it.text ? "text" : it.barcode ? "barcode" : it.shape ? `shape (${it.shape.type})` : "vector";
 
-function itemSummary(it: Item) {
+export function itemSummary(it: Item) {
   return {
     id: it.id, name: it.name, kind: kindOf(it), layer_id: it.layerId,
     ...(it.groupId ? { group: it.groupId } : {}),
@@ -176,7 +179,7 @@ function itemSummary(it: Item) {
   };
 }
 
-function svgPathData(it: VectorItem, limit = 40000) {
+export function svgPathData(it: VectorItem, limit = 40000) {
   let d = "";
   for (const p of it.paths) {
     if (!p.pts.length) continue;
@@ -337,6 +340,39 @@ async function renderDesign(a: Args): Promise<Result> {
   };
 }
 
+/** A new shape, not in the design yet */
+export function makeShape(a: Args): VectorItem {
+  const w = num(a.width, "width"), h = num(a.height, "height");
+  if (w <= 0 || h <= 0) throw new Error("width and height must be above 0.");
+  const c = a.anchor === "center";
+  const type = a.type as ShapeSpec["type"];
+  if (!["rect", "ellipse", "polygon", "star"].includes(type)) throw new Error("type is rect, ellipse, polygon or star.");
+  const spec: ShapeSpec = {
+    type, x: num(a.x, "x") - (c ? w / 2 : 0), y: num(a.y, "y") - (c ? h / 2 : 0), w, h,
+    radius: Math.max(0, a.corner_radius ?? 0), sides: Math.max(3, Math.min(type === "polygon" ? 10 : 64, Math.round(a.sides ?? (type === "star" ? 5 : 6)))),
+    inner: Math.max(0.1, Math.min(0.95, a.inner ?? 0.45)),
+  };
+  const names: Record<string, string> = { rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", star: "Star" };
+  return { kind: "vector", id: newId(), layerId: layerForNew(a.layer_id, "line"), name: a.name || names[type], paths: shapePaths(spec), shape: spec };
+}
+
+/** A new text, not in the design yet */
+export async function makeText(a: Args): Promise<VectorItem> {
+  const pf = getPrefs();
+  const content = String(a.text ?? "");
+  if (!content.trim()) throw new Error("text is empty.");
+  const spec: TextSpec = {
+    content, font: a.font || pf.textFont, size: a.size ?? pf.textSize, bold: a.bold ?? pf.textBold, italic: a.italic ?? pf.textItalic,
+    ...(a.align ? { align: a.align } : {}),
+    ...(a.orientation === "vertical" ? { orientation: "vertical" as const } : {}),
+  };
+  const paths = await textToPaths(spec, 0, 0);
+  let it: Item = { kind: "vector", id: newId(), layerId: layerForNew(a.layer_id, "fill"), name: `Text “${content.slice(0, 16)}”`, paths, text: spec };
+  const [dx, dy] = placeDelta(itemBox(it), { x: num(a.x, "x"), y: num(a.y, "y"), anchor: a.anchor });
+  it = translate(it, dx, dy);
+  return it as VectorItem;
+}
+
 // ------------------------------------------------------------------ the tools
 
 const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
@@ -459,35 +495,13 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   },
 
   add_shape: (a) => {
-    const w = num(a.width, "width"), h = num(a.height, "height");
-    if (w <= 0 || h <= 0) throw new Error("width and height must be above 0.");
-    const c = a.anchor === "center";
-    const type = a.type as ShapeSpec["type"];
-    if (!["rect", "ellipse", "polygon", "star"].includes(type)) throw new Error("type is rect, ellipse, polygon or star.");
-    const spec: ShapeSpec = {
-      type, x: num(a.x, "x") - (c ? w / 2 : 0), y: num(a.y, "y") - (c ? h / 2 : 0), w, h,
-      radius: Math.max(0, a.corner_radius ?? 0), sides: Math.max(3, Math.min(type === "polygon" ? 10 : 64, Math.round(a.sides ?? (type === "star" ? 5 : 6)))),
-      inner: Math.max(0.1, Math.min(0.95, a.inner ?? 0.45)),
-    };
-    const names: Record<string, string> = { rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon", star: "Star" };
-    const it: VectorItem = { kind: "vector", id: newId(), layerId: layerForNew(a.layer_id, "line"), name: a.name || names[type], paths: shapePaths(spec), shape: spec };
+    const it = makeShape(a);
     addItems([it]);
     return { id: it.id, box: boxOut(itemBox(it)) };
   },
 
   add_text: async (a) => {
-    const pf = getPrefs();
-    const content = String(a.text ?? "");
-    if (!content.trim()) throw new Error("text is empty.");
-    const spec: TextSpec = {
-      content, font: a.font || pf.textFont, size: a.size ?? pf.textSize, bold: a.bold ?? pf.textBold, italic: a.italic ?? pf.textItalic,
-      ...(a.align ? { align: a.align } : {}),
-      ...(a.orientation === "vertical" ? { orientation: "vertical" as const } : {}),
-    };
-    const paths = await textToPaths(spec, 0, 0);
-    let it: Item = { kind: "vector", id: newId(), layerId: layerForNew(a.layer_id, "fill"), name: `Text “${content.slice(0, 16)}”`, paths, text: spec };
-    const [dx, dy] = placeDelta(itemBox(it), { x: num(a.x, "x"), y: num(a.y, "y"), anchor: a.anchor });
-    it = translate(it, dx, dy);
+    const it = await makeText(a);
     addItems([it]);
     return { id: it.id, box: boxOut(itemBox(it)) };
   },

@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { t } from "./i18n";
 
-export type ToolbarId = "file" | "edit" | "view" | "arrange" | "shape" | "modes" | "settings" | "props";
+export type ToolbarId = "file" | "edit" | "view" | "arrange" | "shape" | "modes" | "settings" | "props" | "plugins";
 export const TOOLBARS: Record<ToolbarId, string> = {
   file: t("File"),
   edit: t("Edit"),
@@ -13,6 +13,8 @@ export const TOOLBARS: Record<ToolbarId, string> = {
   modes: t("Design / Preview"),
   settings: t("Settings"),
   props: t("Position & Size"),
+  /** only plugins' buttons: not there while no plugin has one */
+  plugins: t("Plugins"),
 };
 export const TOOLBAR_IDS = Object.keys(TOOLBARS) as ToolbarId[];
 /** not added by themselves to a saved layout that never had them (right-click the toolbar area to show
@@ -26,7 +28,7 @@ export type ToolbarLayout = { rows: ToolbarId[][]; known?: ToolbarId[] };
 export const DEFAULT_TOOLBARS: ToolbarLayout = {
   rows: [
     ["file", "edit", "settings", "modes", "shape"],
-    ["props", "arrange"],
+    ["props", "arrange", "plugins"],
   ],
 };
 

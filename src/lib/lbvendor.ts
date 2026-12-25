@@ -25,8 +25,8 @@ export interface Vendor {
 
 // ---------------------------------------------------------------- zip
 
-/** Every file in a zip archive (stored or deflated entries), by name. */
-export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+/** Every file in a zip archive (stored or deflated entries), by name. `most`: refuse one that unpacks to more bytes. */
+export async function unzip(bytes: Uint8Array, most = Infinity): Promise<Map<string, Uint8Array>> {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   // end of central directory: last 22+ bytes, signature PK\5\6
   let eocd = -1;
@@ -36,6 +36,7 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
   const count = v.getUint16(eocd + 10, true);
   let p = v.getUint32(eocd + 16, true);
   const files = new Map<string, Uint8Array>();
+  let left = most;
   for (let n = 0; n < count; n++) {
     if (v.getUint32(p, true) !== 0x02014b50) throw new Error(t("damaged zip file"));
     const method = v.getUint16(p + 10, true);
@@ -49,15 +50,29 @@ export async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>>
     const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
     const data = bytes.subarray(start, start + size);
     if (method === 0) files.set(name, data);
-    else if (method === 8) files.set(name, await inflate(data));
+    else if (method === 8) files.set(name, await inflate(data, left));
     else throw new Error(t("“{name}” uses a compression PiLight can't read", { name: String(name) }));
+    left -= files.get(name)!.length;
+    if (left < 0) throw new Error(t("it unpacks to too much"));
   }
   return files;
 }
 
-async function inflate(data: Uint8Array): Promise<Uint8Array> {
+async function inflate(data: Uint8Array, most: number): Promise<Uint8Array> {
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  if (most === Infinity) return new Uint8Array(await new Response(stream).arrayBuffer());
+  // piece by piece, so a small file that unpacks to gigabytes is given up early
+  const parts: Uint8Array[] = [], r = stream.getReader();
+  let n = 0;
+  for (let x = await r.read(); !x.done; x = await r.read()) {
+    n += x.value.length;
+    if (n > most) { await r.cancel().catch(() => {}); throw new Error(t("it unpacks to too much")); }
+    parts.push(x.value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
 }
 
 // ---------------------------------------------------------------- reading

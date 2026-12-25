@@ -19,6 +19,7 @@ import { fitsLayer } from "../lib/actions";
 import { api } from "../lib/api";
 import { freeLayerColor } from "../lib/layerColors";
 import { LayerColorPicker } from "./LayerColorPicker";
+import { LayerPlugins } from "./PluginPanel";
 import { useKeyTip } from "./keyTip";
 import { t } from "../lib/i18n";
 
@@ -763,6 +764,7 @@ export function LayersPanel() {
               })}
             </div>
           )}
+          <LayerPlugins layer={layer} up={up} />
           {has("airLevel") && layer.airAssist && (
             <Num label={t("Air strength")} unit="%" value={layer.airLevel ?? 100} min={1} max={100} step={5} onChange={(airLevel) => up({ airLevel: Math.max(1, Math.min(100, airLevel)) })} hint={t("How hard the air assist blows for this layer. Lower it if light pieces get blown around")} />
           )}

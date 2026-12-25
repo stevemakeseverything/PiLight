@@ -16,14 +16,14 @@ import { ungroupSelection, withGroups } from "./arrange";
 
 // ---------------------------------------------------------------- break apart / combine / convert
 
-/** A vector item as plain paths: text, barcode and shape settings dropped. */
+/** A vector item as plain paths: text, barcode, shape and plugin settings dropped. */
 export const plain = (it: VectorItem): VectorItem => {
-  const { shape: _s, text: _t, barcode: _b, ...rest } = it;
+  const { shape: _s, text: _t, barcode: _b, made: _m, ...rest } = it;
   return rest;
 };
 
-/** An object of several outlines that isn't text, a barcode or an editable shape: artwork Ungroup can take apart. */
-export const isCompound = (it: Item): it is VectorItem => it.kind === "vector" && it.paths.length > 1 && !it.text && !it.barcode && !it.shape;
+/** An object of several outlines that isn't text, a barcode, an editable shape or a plugin's: artwork Ungroup can take apart. */
+export const isCompound = (it: Item): it is VectorItem => it.kind === "vector" && it.paths.length > 1 && !it.text && !it.barcode && !it.shape && !it.made;
 
 /**
  * Split each selected object into one object per shape (holes stay with the shape they're in). When that splits nothing,
@@ -78,7 +78,7 @@ export function convertToPath() {
   const sel = new Set(st.selection);
   let n = 0;
   const items = st.doc.items.map((it) => {
-    if (!sel.has(it.id) || it.kind !== "vector" || !(it.shape || it.text || it.barcode)) return it;
+    if (!sel.has(it.id) || it.kind !== "vector" || !(it.shape || it.text || it.barcode || it.made)) return it;
     n++;
     return plain(it);
   });
@@ -201,7 +201,7 @@ export async function cleanUp(op: "join" | "dedupe", tolerance = op === "join" ?
       if (unchanged || (op === "join" && r.pathsAfter === r.pathsBefore && r.openAfter === r.openBefore)) continue;
       // one shape per layer from here on (editable text / shape settings no longer apply)
       const first = items[0];
-      const { shape: _s, text: _t, ...rest } = first;
+      const { shape: _s, text: _t, made: _m, ...rest } = first;
       replace.set(first.id, { ...rest, layerId, paths, name: items.length > 1 ? `${first.name} (cleaned)` : first.name });
       for (const it of items.slice(1)) replace.set(it.id, null);
     }

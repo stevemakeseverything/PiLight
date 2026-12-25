@@ -1,3 +1,4 @@
+import { moveMade } from "./plugins/made";
 import type { BBox, ImageItem, Item, Path, Pt, ShapeSpec, ShapeType, VectorItem } from "./types";
 import { ellipseNodes, filletNodes, mapNode, roundPath, withNodes } from "./bezier";
 import { libInfo, libraryPaths } from "./shapeLibrary";
@@ -106,6 +107,7 @@ export function mapItem(it: Item, f: (p: Pt) => Pt): Item {
     const { shape } = rest.text.onPath;
     rest.text = { ...rest.text, onPath: { ...rest.text.onPath, ...(shape ? { shape: mapItem(shape, f) as VectorItem } : {}), guide: { ...g, pts: g.pts.map(f), ...(g.nodes ? { nodes: g.nodes.map((n) => mapNode(n, f)) } : {}) } } };
   }
+  if (rest.made) rest.made = moveMade(rest.made, f);
   return { ...rest, paths: it.paths.map((p) => ({ ...p, pts: p.pts.map(f), ...(p.nodes ? { nodes: p.nodes.map((n) => mapNode(n, f)) } : {}) })) };
 }
 

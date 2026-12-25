@@ -2,7 +2,7 @@
 import { clearRecent, recentFiles } from "../recent";
 import { activeDoc } from "../panelsWindow";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { PANES, closePane, getLayout, placeOf, setDetached, showPane, type PaneId } from "../dock";
+import { closePane, getLayout, paneInfo, placeOf, setDetached, showPane, type PaneId } from "../dock";
 import { pickable, getState, redo, setState, toast, undo, type Tool } from "../store";
 import { closeTabAsking, newLaserTab } from "../tabs";
 import { isIn } from "../groups";
@@ -15,7 +15,7 @@ import { openSimWindow } from "../simLink";
 import { simulating } from "../connKinds";
 import { connectOrOffer, simulateLaser, disconnectLaser, exportMachineFile, frameJob, home, materialTest, pauseResume, startJob, stopLaser } from "./laser";
 import { exportArtworkSvg } from "./printAndCut";
-import { chooseLanguage, importLightBurnDialog, newProject, openProject, openRecent, requestClose, saveProject } from "./project";
+import { chooseLanguage, importLightBurnDialog, newProject, openProject, openRecent, requestClose, saveProject, startWithoutPlugins } from "./project";
 import { startTangentCircles } from "./tangent";
 import { breakApart, cleanUp, combineSelection, convertToPath, maskImage, ungroupOrBreakApart } from "./shapes";
 
@@ -47,7 +47,11 @@ export function runCommand(id: string) {
   handleMenu(id);
 }
 
+/** What runs a plugin's command (plugins/host.ts puts it in, so this file doesn't need the sandbox) */
+export const pluginMenu = { run: (_id: string) => {} };
+
 export function handleMenu(id: string) {
+  if (id.startsWith("plugin:")) return pluginMenu.run(id);
   if (id.startsWith("lang.")) return void chooseLanguage(id.slice(5));
   if (id === "file.clearRecent") return clearRecent();
   if (id.startsWith("file.recent.")) {
@@ -109,6 +113,7 @@ export function handleMenu(id: string) {
       getState().doc.items.some((i) => i.kind === "vector" && getState().selection.includes(i.id))
         ? setState({ offsetOpen: true })
         : toast(t("Select the shapes to offset first.")),
+    "tools.plugins": () => setState({ pluginsOpen: true }),
     "tools.shortcuts": () => setState({ shortcutsOpen: true }),
     "tools.tangent": startTangentCircles,
     "tools.array": () => (getState().selection.length ? setState({ view: "design", arrayAsk: "array" }) : toast(t("Select the objects to copy first."))),
@@ -168,6 +173,7 @@ export function handleMenu(id: string) {
     "help.report": () => reportIssue("bug"),
     "help.connection": () => openLaserTest(),
     "help.setup": openSetupChecklist,
+    "help.noPlugins": () => void startWithoutPlugins(),
     "help.suggest": () => reportIssue("feature"),
     "help.feedback": () => setState({ helpOpen: "feedback" }),
     "help.virtualLaser": () => toast(t("Choose View ▸ Virtual Laser with any laser: its jobs burn in the Virtual Laser window. To test other software, run `npm run virtual-laser` and connect to TCP port 2323.")),
@@ -177,7 +183,7 @@ export function handleMenu(id: string) {
   if (id === "view.panel.window") return setDetached(!getLayout().detached);
   if (id.startsWith("view.panel.")) {
     const pane = id.slice("view.panel.".length) as PaneId;
-    if (!(pane in PANES)) return; // a pane that's gone (an old menu): adding it would break the dock
+    if (!paneInfo(pane)) return; // a pane that's gone (an old menu): adding it would break the dock
     return placeOf(getLayout(), pane) ? closePane(pane) : showPane(pane);
   }
   map[id]?.();

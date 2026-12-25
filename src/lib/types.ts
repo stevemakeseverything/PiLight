@@ -36,6 +36,9 @@ export interface Layer {
   airLevel?: number;
   /** values of the laser's own layer fields (`Machine.customFields`), by key */
   custom?: Record<string, number>;
+  /** feature plugins' settings for this layer, by the plugin's id (lib/plugins/layerShapes.ts); `name`: the plugin's, to
+   *  say which one is missing */
+  plugins?: Record<string, { on: boolean; name: string; values: Record<string, number | string | boolean> }>;
   enabled: boolean;
   frequencyKhz: number;
   pulseNs: number;
@@ -201,6 +204,8 @@ export interface VectorItem {
   text?: TextSpec;
   barcode?: BarcodeSpec;
   shape?: ShapeSpec;
+  /** made by a plugin that can edit it (lib/plugins/made.ts) */
+  made?: import("./plugins/made").Made;
   /** outermost group (see lib/groups.ts) */
   groupId?: string;
   /** groups it was in before groupId, innermost first; Ungroup brings the last back */

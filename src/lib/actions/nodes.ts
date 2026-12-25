@@ -29,7 +29,7 @@ export function setPaths(id: string, paths: Path[], extra: Partial<import("../st
       ...doc,
       items: doc.items.map((it) => {
         if (it.id !== id || it.kind !== "vector") return it;
-        const { shape: _s, text: _t, ...rest } = it;
+        const { shape: _s, text: _t, made: _m, ...rest } = it;
         return { ...rest, paths };
       }),
     },
@@ -303,7 +303,7 @@ export async function smoothSelection(tolerance: number, cornerAngle = 50) {
     items: doc.items.map((it) => {
       const p = done.get(it.id);
       if (!p || it.kind !== "vector") return it;
-      const { shape: _s, ...rest } = it;
+      const { shape: _s, made: _m, ...rest } = it;
       return { ...rest, paths: p };
     }),
   });

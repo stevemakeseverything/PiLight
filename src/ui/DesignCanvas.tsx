@@ -19,6 +19,7 @@ import { TextInPlace } from "./TextInPlace";
 import { PathBadge, TextBadge } from "./TextBadge";
 import { ShapeBadge } from "./ShapeBadge";
 import { ImageBadge } from "./ImageBadge";
+import { PluginBadge } from "./PluginBadge";
 import { t } from "../lib/i18n";
 
 /** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are counterclockwise from →, as on paper. */
@@ -28,7 +29,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
-import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, packedSheets, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore } from "../lib/store";
+import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, packedSheets, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore, type Tool } from "../lib/store";
 import { headOnDesign, jobOrigin } from "../lib/frame";
 import { placeOf, useDock } from "../lib/dock";
 import { marksOf, runFor } from "../lib/printCut";
@@ -47,6 +48,7 @@ import { asStyle, cornersOf, handleOf, radiusAt, roundCorner, type Corner } from
 import { attach, freeEnds, mergesWith, pullTo, strokePath } from "../lib/freehand";
 import { eraseAlong, erasedItems, resizeEraser } from "../lib/actions/erase";
 import { libInfo } from "../lib/shapeLibrary";
+import { cancelTool, dragTool, dropTool, getToolView, grabTool, onToolView, toolHint } from "../lib/plugins/host";
 import * as cam from "../lib/cameraRuntime";
 import { PagesBar } from "./Toolbars";
 import type { BBox, CurveNode, Doc, Item, Layer, Machine, Pt, ShapeSpec, ShapeType, VectorItem } from "../lib/types";
@@ -67,6 +69,8 @@ type Drag =
   | { kind: "handleMove"; before: Doc; id: string; pi: number; ki: number; which: "in" | "out"; moved: boolean }
   | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "measure" }
+  /** with a plugin's tool */
+  | { kind: "plugin"; tool: Tool; from: Pt; to: Pt; shift: boolean }
   | { kind: "corner"; before: Doc; it: VectorItem; corner: Corner; at: Pt; last: Pt; r: number; moved: boolean; cove?: boolean }
 
 type Guide = { axis: "x" | "y"; at: number };
@@ -119,6 +123,8 @@ export function DesignCanvas() {
   useEffect(() => { if (tool !== "measure") measure.current = null; }, [tool]);
   // picking a tool stops offering tangent circles
   useEffect(() => { stopTangentCircles(); }, [tool]);
+  // what a plugin's tool shows while it's dragged
+  useEffect(() => onToolView(() => force((n) => n + 1)), []);
   const pen = useRef<CurveNode[]>([]);
   // swipes of the eraser let go of, still being worked out
   const rubbed = useRef<Pt[][]>([]);
@@ -877,6 +883,27 @@ export function DesignCanvas() {
         ctx.closePath(); ctx.stroke();
       }
     }
+    const pv = tool.startsWith("plugin:") ? getToolView() : null;
+    if (pv?.shapes.length) {
+      ctx.save();
+      ctx.translate(view.ox, view.oy);
+      ctx.scale(s, s);
+      ctx.strokeStyle = ctx.fillStyle = col("--accent");
+      ctx.lineWidth /= s;
+      for (const { d: path, look } of pv.shapes) {
+        const p2 = new Path2D(path);
+        ctx.globalAlpha = look === "faint" ? 0.45 : look === "fill" ? 0.25 : 1;
+        if (look === "fill") ctx.fill(p2, "evenodd"); else ctx.stroke(p2);
+      }
+      ctx.restore();
+    } else if (d?.kind === "plugin") {
+      // nothing from the plugin (yet): where the mouse has gone
+      const a = toPx(d.from), z = toPx(d.to);
+      ctx.save();
+      ctx.strokeStyle = col("--accent"); ctx.globalAlpha = 0.45; ctx.setLineDash([5, 3]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(z.x, z.y); ctx.stroke();
+      ctx.restore();
+    }
     if (tool === "line" && polyline.current.length) {
       ctx.strokeStyle = col("--accent");
       ctx.beginPath();
@@ -1271,7 +1298,7 @@ export function DesignCanvas() {
       ...before,
       items: before.items.map((it) => {
         if (it.id !== id || it.kind !== "vector") return it;
-        const { shape: _s, text: _t, ...rest } = it;
+        const { shape: _s, text: _t, made: _m, ...rest } = it;
         return { ...rest, paths: it.paths.map((path, pi) => fromNodes(edit(pi, nodesOf(path)), path.closed)) };
       }),
     });
@@ -1311,6 +1338,13 @@ export function DesignCanvas() {
       const a = snapPt(p, e.altKey);
       measure.current = { a, b: a };
       drag.current = { kind: "measure" };
+      force((n) => n + 1);
+      return;
+    }
+    if (tool.startsWith("plugin:")) {
+      if (!grabTool(tool)) return;
+      const from = snapPt(p, e.altKey);
+      drag.current = { kind: "plugin", tool, from, to: from, shift: e.shiftKey };
       force((n) => n + 1);
       return;
     }
@@ -1510,6 +1544,11 @@ export function DesignCanvas() {
       d.deg = deg;
       const ids = new Set(d.ids);
       preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? rotateAbout(it, d.center.x, d.center.y, deg) : it)) });
+    } else if (d.kind === "plugin") {
+      d.to = snapPt(p, e.altKey);
+      d.shift = e.shiftKey;
+      dragTool(d.tool, d);
+      force((n) => n + 1);
     } else if (d.kind === "marquee" || d.kind === "create") {
       d.cur = d.kind === "create" ? snapPt(p, e.altKey) : p;
       if (d.kind === "create") d.square = e.shiftKey;
@@ -1526,6 +1565,7 @@ export function DesignCanvas() {
     if (d.kind === "move" && !d.moved && d.pick) setState({ selection: d.pick });
     if (d.kind === "corner") force((n) => n + 1);
     if (d.kind === "ink") finishInk(d.pts);
+    if (d.kind === "plugin") { dropTool(d.tool, d); force((n) => n + 1); }
     if (d.kind === "erase") finishErase(d.pts);
     if (d.kind === "nodeMarquee" && editItem) {
       const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
@@ -1697,6 +1737,7 @@ export function DesignCanvas() {
         // Esc finishes a path being drawn and keeps it (as in most drawing apps; the user, 2026-12-08); Undo takes it away
         if (polyline.current.length) { finishLine(false); return; }
         if (drag.current?.kind === "ink") { onUp(); return; }
+        if (drag.current?.kind === "plugin") { cancelTool(drag.current.tool); drag.current = null; force((n) => n + 1); return; }
         // nothing is erased until the mouse is let go
         if (drag.current?.kind === "erase") { drag.current = null; force((n) => n + 1); return; }
         if (pen.current.length) { finishPen(false); return; }
@@ -1798,6 +1839,7 @@ export function DesignCanvas() {
       {!packed && <PathBadge view={view} />}
       {!packed && <ShapeBadge view={view} />}
       {!packed && <ImageBadge view={view} />}
+      {!packed && <PluginBadge view={view} />}
       <div className="canvas-foot">
       <PagesBar />
       <button className="canvas-units" title={t("Switch mm / inches")} onClick={() => setUnits(units === "mm" ? "in" : "mm")}>{units}</button>
@@ -1808,6 +1850,7 @@ export function DesignCanvas() {
         {inGroup && tool === "select" && !onCorner && <span> · {t("editing a group · Esc to leave")}</span>}
         {tool === "select" && !onCorner && editsPath && <span> · {t("editing a text's path, which isn't engraved · double-click for its nodes · Esc to finish")}</span>}
         {onCorner && <span> · {t("drag inward to round this corner · Alt = fine")}</span>}
+        {tool.startsWith("plugin:") && <span> · {[toolHint(tool), getToolView()?.problem || getToolView()?.note].filter(Boolean).join(" · ")}</span>}
         {tool === "freehand" && <span> · {t("press and draw · let go to finish · end on the ring to join or close")}</span>}
         {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}

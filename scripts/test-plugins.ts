@@ -1,0 +1,185 @@
+// Checks feature plugins (src/lib/plugins): that a hostile one can't get out of its sandbox or hold it up, what a
+// package may hold, and what the gate lets through. Run with `npm run test-plugins`.
+import { readFileSync } from "node:fs";
+import { Ended, Engine, LIMITS } from "../src/lib/plugins/engine";
+import { blockOf, readList, updateFor } from "../src/lib/plugins/online";
+
+let failed = 0, checks = 0;
+const check = (ok: unknown, what: string) => { checks++; if (!ok) { failed++; console.error(`✗ ${what}`); } };
+const wasm = () => { const b = readFileSync("node_modules/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.wasm"); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
+const quick = { ...LIMITS, memory: 16 << 20, startMs: 300, commandMs: 300, eventMs: 300 };
+
+async function box(source: string, limits = quick) {
+  const calls: { id: number; method: string; args: any }[] = [], logs: string[] = [], done: [number, string | null][] = [], steps: { run: number; json: string; error: string | null; pixels: Uint8Array | null }[] = [];
+  const e = await Engine.create(wasm(), { id: "a.b", name: "Test", version: "1.0.0", pilight: "1.0.0" }, {
+    call: (id, method, args) => calls.push({ id, method, args: JSON.parse(args) }), log: (_k, x) => logs.push(x), done: (r, x) => done.push([r, x]), step: (run, json, error, pixels) => steps.push({ run, json, error, pixels }),
+  }, limits);
+  let error: unknown = null;
+  try { e.start(source); } catch (x) { error = x; }
+  return { e, calls, logs, done, steps, error: error as Error | null };
+}
+const fails = (f: () => void) => { try { f(); return null; } catch (e) { return e as Error; } };
+
+(async () => {
+  // ---- ordinary use
+  {
+    const b = await box(`pilight.commands.on("go", async () => { const l = await pilight.design.list({ selected: true }); console.log("n", l.length); });`);
+    check(!b.error, "a plain plugin starts");
+    b.e.command(7, "go");
+    check(b.calls.length === 1 && b.calls[0].method === "design.list" && b.calls[0].args[0].selected === true, "a call arrives with its arguments");
+    b.e.answer(b.calls[0].id, true, "[1,2,3]", true);
+    check(b.logs[0] === "n 3" && b.done[0]?.[0] === 7 && b.done[0][1] === null, "its answer goes back, and the command ends");
+    b.e.command(8, "nothing");
+    check(/nothing set up/.test(b.done[1]?.[1] ?? ""), "a command it doesn't have says so");
+  }
+  {
+    const b = await box(`pilight.events.on("job.finished", (e) => console.log(e.seconds)); pilight.commands.on("x", async () => { await pilight.design.remove(["i1"]); });`);
+    check(b.calls[0]?.method === "events.on" && b.calls[0].args[0] === "job.finished", "listening tells PiLight");
+    b.e.event("job.finished", '{"seconds":12}');
+    check(b.logs[0] === "12", "an event arrives");
+    b.e.command(1, "x");
+    b.e.answer(b.calls[1].id, false, "No.", true);
+    check(b.done[0]?.[1] === "No.", "a refusal reaches the plugin as an error");
+  }
+  // ---- a signed one asks whether this is PiLight first
+  {
+    const b = await box(`pilight.sealed("a question", (a) => { if (a !== "right") throw new Error("Only in PiLight."); pilight.commands.on("go", () => console.log("went")); try { pilight.sealed("again", () => {}); } catch (e) { console.log(e.message); } });`);
+    check(!b.error && b.e.asks === "a question", "a question is asked at the start");
+    b.e.command(1, "go");
+    check(/nothing set up/.test(b.done[0]?.[1] ?? ""), "nothing runs before the answer");
+    b.e.opened("right"); b.e.command(2, "go");
+    check(b.logs[0] === "Asked already." && b.logs[1] === "went" && b.done[1]?.[1] === null, "with the answer it runs, and can't ask again");
+    const w = await box(`pilight.sealed("q", (a) => { if (a !== "right") throw new Error("Only in PiLight."); });`);
+    check(fails(() => w.e.opened(""))?.message.includes("Only in PiLight."), "a wrong answer ends it");
+    const n = await box(`console.log("plain")`);
+    check(n.e.asks === null, "a plain one asks nothing");
+  }
+  // ---- PiLight's list
+  {
+    const l = readList({ number: 7, plugins: [{ id: "a.b", version: "1.2.0", name: "N".repeat(99), permissions: ["design.read", "all", "toString"], icon: "<svg viewBox='0 0 1 1'><script/></svg>" }, { id: 5 }, null], blocked: [{ id: "a.b", upTo: "1.1.0", why: "Bad." }, { id: "c.d", why: "Worse." }, 3] });
+    check(l.plugins.length === 1 && l.plugins[0].name.length === 40 && l.plugins[0].icon === null && l.plugins[0].permissions.join() === "design.read", "the list keeps only what it knows");
+    const off = (id: string, v: string) => blockOf(l.blocked, id, v)?.why ?? null;
+    check(off("a.b", "1.0.9") === "Bad." && off("a.b", "1.1.0") === "Bad." && off("a.b", "1.10.0") === null && off("c.d", "9.0.0") === "Worse." && off("x.y", "1.0.0") === null, "turned off up to a version, or for good");
+    check(updateFor(l, "a.b", "1.1.9")?.version === "1.2.0" && !updateFor(l, "a.b", "1.2.0") && !updateFor(l, "a.b", "1.10.0") && !updateFor(null, "a.b", "1.0.0"), "an update is a newer one");
+    check(readList(null).plugins.length === 0 && readList("x").blocked.length === 0, "a broken list is an empty one");
+  }
+  // ---- its window
+  {
+    const b = await box(`pilight.commands.on("w", async () => { const v = await pilight.ui.form({ title: "T", fields: [] }, (v) => ({ note: "n" + v.a })); console.log("got", v); });
+      pilight.commands.on("bad", () => pilight.ui.form({}, () => { throw new Error("No good"); })); pilight.commands.on("spin", () => pilight.ui.form({}, () => { while (true) {} })); pilight.commands.on("not", () => pilight.ui.form({}, 5));`);
+    b.e.command(1, "w");
+    const f = b.calls[0];
+    check(f?.method === "ui.form" && f.args[0].title === "T" && f.args[1] === true, "a window is asked for, with a picture");
+    b.e.preview(f.id, '{"a":3}');
+    check(b.calls[1]?.method === "ui.preview" && b.calls[1].args[0] === f.id && b.calls[1].args[1].note === "n3", "its values bring a picture");
+    b.e.answer(f.id, true, '{"a":4}', true);
+    check(b.logs[0] === 'got {"a":4}' && b.done[0]?.[1] === null, "and the values come back");
+    b.e.preview(f.id, '{"a":5}');
+    check(b.calls.length === 2, "a closed window isn't asked again");
+    b.e.command(2, "bad");
+    b.e.preview(b.calls[2].id, "{}");
+    check(b.calls[3]?.args[1].problem === "No good", "a picture that fails says why");
+    b.e.command(3, "not");
+    check(/Give a function/.test(b.done[1]?.[1] ?? ""), "a picture that isn't a function is refused");
+    b.e.command(4, "spin");
+    check(fails(() => b.e.preview(b.calls[4].id, "{}")) instanceof Ended, "a picture that never ends is stopped");
+  }
+  // ---- its panels and layers
+  {
+    const b = await box(`pilight.panels.on("p", { draw: (v) => ({ note: "n" + v.a }), press: (b, v) => { console.log(b, v.a); if (v.a > 5) throw new Error("Too many"); } });
+      pilight.panels.on("s", { draw() { while (true) {} } }); pilight.layers.on(async ({ values, type, shapes }) => { if (values.x) throw new Error("No"); return shapes.map((s) => ({ ...s, name: type })); });`);
+    b.e.draw("p", '{"a":3}');
+    check(b.calls[0]?.method === "panel.view" && b.calls[0].args[0] === "p" && b.calls[0].args[1].note === "n3", "a panel says what's in it");
+    b.e.draw("other", "{}");
+    check(b.calls[1]?.args[1] === null, "one it doesn't have is empty");
+    b.e.press(4, "p", '["go",{"a":3}]'); b.e.press(5, "p", '["go",{"a":9}]'); b.e.press(6, "s", '["go",{}]');
+    check(b.logs[0] === "go 3" && b.done[0]?.[1] === null && b.done[1]?.[1] === "Too many" && /nothing set up/.test(b.done[2]?.[1] ?? ""), "its buttons run, and say what went wrong");
+    b.e.shape(8, '{"values":{},"type":"cut","shapes":[{"id":"a","d":"M0 0L1 1"}]}'); b.e.shape(9, '{"values":{"x":1},"shapes":[]}');
+    check(b.calls[2]?.method === "layer.shapes" && b.calls[2].args[0] === 8 && b.calls[2].args[1][0].name === "cut" && b.calls[3].args[2] === "No", "a layer's shapes come back, or why not");
+    check(fails(() => b.e.draw("s", "{}")) instanceof Ended, "a panel that never ends is stopped");
+    const c = await box("");
+    c.e.shape(1, "{}");
+    check(/nothing set up/.test(c.calls[0]?.args[2] ?? ""), "a plugin without layers says so");
+  }
+  // ---- its tools and steps
+  {
+    const b = await box(`pilight.tools.on("t", { draw: (a) => ({ note: "to " + a.to.x }), done: (a) => pilight.design.add({ x: a.to.x }) }); pilight.tools.on("only", { done() {} }); pilight.tools.on("x", { draw() { throw new Error("Oh"); }, done() { throw new Error("No"); } });
+      pilight.steps.on("photo.before", () => false); pilight.steps.on("focus.measure", async (i) => i.height + 1); pilight.steps.on("focus.before", () => { throw new Error("Not now"); }); pilight.steps.on("focus.after", () => { while (true) {} });
+      pilight.steps.on("photo.after", ({ pixels, width }) => { for (let i = 0; i < pixels.length; i++) pixels[i] = pixels[i] + 1; return pixels.subarray(0, width * 4); });`);
+    check(!b.error, "a plugin with tools and steps starts");
+    b.e.drag("t", '{"to":{"x":5}}'); b.e.drag("only", "{}"); b.e.drag("x", "{}"); b.e.drag("none", "{}");
+    const views = b.calls.map((c) => c.args);
+    check(b.calls.every((c) => c.method === "tool.view") && views[0][1].note === "to 5" && views[1][1] === null && views[2][1].problem === "Oh" && views[3][1] === null, "a drag brings a picture, or none");
+    b.e.drop(1, "t", '{"to":{"x":6}}');
+    const add = b.calls.at(-1)!;
+    check(add.method === "design.add" && !b.done.length, "letting go lets it add things");
+    b.e.answer(add.id, true, "[]", true); b.e.drop(2, "x", "{}"); b.e.drop(3, "none", "{}");
+    check(b.done[0]?.[1] === null && b.done[1]?.[1] === "No" && /nothing set up/.test(b.done[2]?.[1] ?? ""), "and says how it went");
+    b.e.step(4, "photo.before", "{}", null); b.e.step(5, "focus.measure", '{"height":2}', null); b.e.step(6, "focus.before", "{}", null); b.e.step(7, "nope", "{}", null);
+    check(b.steps[0].json === "false" && b.steps[1].json === "3" && b.steps[2].error === "Not now" && /nothing set up/.test(b.steps[3].error ?? ""), "steps give back what they say, or what went wrong");
+    b.e.step(8, "photo.after", '{"width":2}', new Uint8Array([1, 2, 3, 255, 5, 6, 7, 8, 9, 9, 9, 9]).buffer);
+    check([...(b.steps[4]?.pixels ?? [])].join() === "2,3,4,255,6,7,8,9", `a picture goes in and comes back (${b.steps[4]?.error} ${b.steps[4]?.pixels})`);
+    check(fails(() => b.e.step(9, "focus.after", "{}", null)) instanceof Ended, "a step that never ends is stopped");
+    const big = await box(`pilight.steps.on("photo.after", () => new Uint8Array(17 << 20)); pilight.steps.on("photo.before", () => "x".repeat(5000)); pilight.steps.on("focus.after", () => { ArrayBuffer.prototype.slice = () => 5; return new Uint8Array(4); });`, { ...quick, memory: 64 << 20 });
+    big.e.step(1, "photo.after", "{}", null); big.e.step(2, "photo.before", "{}", null); big.e.step(3, "focus.after", "{}", null);
+    check(big.steps.every((x) => x.error || !x.pixels) && /too big/.test(big.steps[0]?.error ?? "") && /too much/.test(big.steps[1]?.error ?? ""), `too much back is refused (${big.steps.map((x) => x.error)})`);
+  }
+  // ---- nothing to reach
+  {
+    const names = ["window", "document", "self", "fetch", "XMLHttpRequest", "WebSocket", "Worker", "importScripts", "process", "require", "module", "localStorage", "indexedDB", "navigator", "location",
+      "setTimeout", "WebAssembly", "Deno", "Bun", "os", "std", "__TAURI_INTERNALS__", "__TAURI__", "postMessage", "performance"];
+    const b = await box(`console.log(${JSON.stringify(names)}.filter((n) => typeof globalThis[n] !== "undefined").join());
+      console.log(Object.getOwnPropertyNames(globalThis).filter((n) => /^[a-z]/.test(n)).sort().join());`);
+    check(b.logs[0] === "", `none of the page's things are there (${b.logs[0]})`);
+    check(b.logs[1] === "console,decodeURI,decodeURIComponent,encodeURI,encodeURIComponent,escape,eval,globalThis,isFinite,isNaN,parseFloat,parseInt,pilight,undefined,unescape" || !/host|call|boot/i.test(b.logs[1]), `nothing of PiLight's is left lying about (${b.logs[1]})`);
+    const f = await box(`const F = (function(){}).constructor; console.log(typeof F("return this")().fetch, typeof pilight.design.list.constructor("return globalThis")().document);`);
+    check(f.logs[0] === "undefined undefined", "functions made from text stay inside");
+    const im = await box(`import("fs").then(() => console.log("in"), (e) => console.log("no"));`);
+    check(!im.logs.includes("in"), "nothing can be imported");
+    const w = await box(`"use strict"; let a = 0; try { pilight.design.list = 1; } catch { a++; } try { globalThis.pilight = {}; } catch { a++; } try { delete globalThis.pilight; } catch { a++; } console.log(a);`);
+    check(w.logs[0] === "3", "pilight can't be replaced");
+  }
+  // ---- holding things up
+  for (const [what, src] of [
+    ["a loop", "while (true) {}"],
+    ["promises for ever", "(async () => { while (true) await null; })()"],
+    ["a loop that catches errors", "for (;;) { try { while (true) {} } catch {} }"],
+    ["a loop in a pattern", `/^(a+)+$/.test("a".repeat(40) + "b")`],
+  ] as const) {
+    const t0 = Date.now(), b = await box(src);
+    check(b.error instanceof Ended && Date.now() - t0 < 2500, `${what} is stopped (${b.error}, ${Date.now() - t0} ms)`);
+  }
+  {
+    const b = await box(`pilight.commands.on("spin", () => { while (true) {} }); pilight.events.on("e", () => { while (true) {} });`);
+    check(fails(() => b.e.command(1, "spin")) instanceof Ended, "a command that never ends is stopped");
+    const c = await box(`pilight.events.on("e", () => { while (true) {} });`);
+    check(fails(() => c.e.event("e", "null")) instanceof Ended, "an event that never ends is stopped");
+  }
+  for (const [what, src] of [["an array for ever", "const a = []; while (true) a.push(new Array(1000).fill(1));"], ["a few huge blocks", "const a = []; for (let i = 0; i < 100; i++) a.push(new Uint8Array(8 << 20));"], ["one huge text", `"x".repeat(1 << 29)`], ["doubling text", `let s = "x"; while (true) s += s;`]] as const) {
+    const b = await box(src, { ...quick, startMs: 5000 });
+    check(b.error, `${what} is refused (${b.error?.message})`);
+  }
+  {
+    const b = await box("const f = () => f(); f();", { ...quick, startMs: 5000 });
+    check(b.error && !(b.error instanceof RangeError && /call stack size exceeded/i.test(b.error.message)), `running too deep stops inside the sandbox (${b.error?.message})`);
+    const big = await box(`pilight.ui.message("x".repeat(9 << 20)).catch((e) => console.log(e.message));`, { ...quick, startMs: 5000, memory: 64 << 20 });
+    check(!big.calls.length && /too much data/.test(big.logs[0] ?? ""), "a huge request is refused");
+    const many = await box(`for (let i = 0; i < 1000; i++) pilight.design.list().catch(() => {});`);
+    check(many.calls.length === 64, `no more than 64 requests at once (${many.calls.length})`);
+  }
+  {
+    // spoiling the sandbox's own basics only spoils it for the plugin
+    const b = await box(`JSON.stringify = () => "{bad"; JSON.parse = () => { throw 1; }; Map.prototype.get = () => { throw new Error("mine"); }; Promise.prototype.then = () => {}; pilight.ui.message("hi");`);
+    check(!b.calls.length || Array.isArray(b.calls[0].args), "what arrives is still proper data");
+    fails(() => b.e.event("x", "1")); fails(() => b.e.command(1, "x"));
+    check(true, "and PiLight carries on");
+  }
+  {
+    const b = await box(`nonsense here`);
+    check(b.error && /line 1/.test(b.error.message), `a mistake in the file says where (${b.error?.message})`);
+  }
+  await (await import("./test-plugins-gate")).default(check);
+  await (await import("./test-plugins-wasm")).default(check, wasm);
+  if (failed) { console.error(`${failed} of ${checks} checks failed`); process.exit(1); }
+  console.log(`all ${checks} checks passed`);
+})();

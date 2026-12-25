@@ -40,7 +40,7 @@ export async function erasedItems(doc: Doc, line: Pt[], width: number): Promise<
     const e = now.get(i.id);
     if (!e || i.kind !== "vector") return [i];
     // no longer a rectangle, text or barcode with settings: just its outlines
-    const { shape: _s, text: _t, barcode: _b, ...rest } = i;
+    const { shape: _s, text: _t, barcode: _b, made: _m, ...rest } = i;
     // each piece that came off is an object of its own (the user, 2026-12-16)
     if (e.pieces.length) apart.add(i.id);
     return [e.rest, ...e.pieces].filter((p) => p.length).map((paths, k) => ({ ...rest, id: k ? newId() : i.id, paths }));

@@ -26,6 +26,7 @@ mod mcp;
 mod updater;
 mod store_app;
 mod device_index;
+mod plugin_key;
 mod net_camera;
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -359,6 +360,26 @@ fn set_recent_files(app: tauri::AppHandle, names: Vec<String>) {
     }
 }
 
+/// Feature plugins' menu items and their icons (id → SVG file); rebuilds the menus if they changed.
+#[tauri::command]
+fn set_plugin_menu(app: tauri::AppHandle, items: Vec<menu::PluginItem>, icons: std::collections::HashMap<String, String>, any: bool) {
+    {
+        let mut now = menu::PLUGINS.lock().unwrap();
+        let mut pics = icons::PLUGINS.lock().unwrap();
+        let same = menu::ANY_PLUGINS.swap(any, std::sync::atomic::Ordering::Relaxed) == any;
+        if same && *now == items && pics.as_ref().is_none_or(|p| *p == icons) && (pics.is_some() || icons.is_empty()) {
+            return;
+        }
+        *now = items;
+        *pics = Some(icons);
+    }
+    if let Ok(m) = menu::build(&app) {
+        let _ = app.set_menu(m);
+        let _ = app.run_on_main_thread(menu_images::show_in_menu_bar);
+        let _ = app.run_on_main_thread(menu_images::tidy_edit_menu);
+    }
+}
+
 /// The interface language's text (English → translation) for the native menus and the View ▸ Language
 /// choices (id, label, ticked; id "-" is a separator); rebuilds the menus.
 #[tauri::command]
@@ -652,6 +673,15 @@ fn os_version() -> String {
     laserlink::os_version()
 }
 
+/// Remove a plugin's file from the app data folder (nothing else there can be removed this way).
+#[tauri::command]
+fn appdata_remove(app: AppHandle, name: String) -> R<()> {
+    if !name.starts_with("plugin-") || !name.ends_with(".json") {
+        return Err(format!("{name} isn't a plugin's file"));
+    }
+    std::fs::remove_file(appdata_file(&app, &name)?).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn appdata_save(app: AppHandle, name: String, json: String) -> R<()> {
     let p = appdata_file(&app, &name)?;
@@ -900,11 +930,14 @@ async fn open_sim_window(app: AppHandle) -> R<()> {
         return Ok(());
     }
     let b = tauri::WebviewWindowBuilder::new(&app, "sim", tauri::WebviewUrl::App("index.html".into()))
+        .on_navigation(own_page)
         .title("Virtual Laser") // then the laser's name (SimWindow.tsx)
         .inner_size(960.0, 720.0)
         .min_inner_size(480.0, 360.0)
         // hidden while its tab is in the back, it must go on taking the burns
         .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+    #[cfg(windows)]
+    let b = b.additional_browser_args(BROWSER_ARGS);
     // it stays in front of the main window (the main window owns it; macOS: `keep_in_front`)
     #[cfg(not(target_os = "macos"))]
     let b = match app.get_webview_window("main") {
@@ -919,6 +952,25 @@ async fn open_sim_window(app: AppHandle) -> R<()> {
     Ok(())
 }
 
+/// PiLight's windows show PiLight's own page and no other: a link or script that would lead one to a web site, taking
+/// what's on the page along, goes nowhere. (What the page itself may load is the `csp` in tauri.conf.json.)
+fn own_page(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "tauri" => true,
+        "http" | "https" => url.host_str() == Some("tauri.localhost") || (tauri::is_dev() && url.host_str() == Some("localhost") && url.port() == Some(1420)),
+        _ => url.as_str() == "about:blank",
+    }
+}
+
+/// Windows: Edge's web view asks a site for its page before `own_page` can say no, and the address could carry something
+/// along. So it can't find any site: PiLight's own addresses are answered inside the app. (The first line is what Tauri
+/// sets by itself; setting any replaces them. Every window needs the same ones.)
+#[cfg(windows)]
+const BROWSER_ARGS: &str = concat!(
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required",
+    " --no-proxy-server --host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE *.localhost\"",
+);
+
 /// Whether the panels' window has a place to come back to: it was open before.
 static PANELS_PLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -928,6 +980,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     let Some(conf) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() else { return Ok(()) };
     let handle = app.clone();
     let main = tauri::WebviewWindowBuilder::from_config(app, &conf)?
+        .on_navigation(own_page)
         .on_new_window(move |url, features| {
             use tauri::webview::NewWindowResponse;
             if url.as_str() != "about:blank" || handle.get_webview_window("panels").is_some() {
@@ -940,6 +993,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
             #[cfg(not(windows))]
             {
             let b = tauri::WebviewWindowBuilder::new(&handle, "panels", tauri::WebviewUrl::External(url))
+                .on_navigation(own_page)
                 .title("PiLight Panels")
                 .inner_size(380.0, 900.0)
                 .window_features(features)
@@ -975,6 +1029,8 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
             }
             }
         });
+    #[cfg(windows)]
+    let main = main.additional_browser_args(BROWSER_ARGS);
     let main = main.build()?;
     // WebKitGTK lets a page open windows only right after a click, unless told: not at start or from the View menu
     #[cfg(target_os = "linux")]
@@ -1911,6 +1967,13 @@ fn main() {
             menu_items,
             pause_menu_keys,
             set_recent_files,
+            set_plugin_menu,
+            appdata_remove,
+            plugin_key::plugin_open,
+            plugin_key::plugin_answer,
+            plugin_key::plugin_has_list,
+            plugin_key::plugin_list,
+            plugin_key::plugin_fetch,
             set_custom_keys,
             set_shortcut_style,
             set_language,
@@ -2012,6 +2075,15 @@ fn main() {
 #[cfg(test)]
 mod tab_tests {
     use super::*;
+
+    #[test]
+    fn windows_stay_on_pilights_page() {
+        let own = |u: &str| own_page(&tauri::Url::parse(u).unwrap());
+        assert!(own("tauri://localhost") && own("http://tauri.localhost/index.html") && own("https://tauri.localhost/") && own("about:blank"));
+        for u in ["https://example.com/", "http://127.0.0.1/", "https://tauri.localhost.example.com/", "https://tauri.localhost@example.com/", "file:///etc/passwd", "data:text/html,x", "about:srcdoc"] {
+            assert!(!own(u), "{u}");
+        }
+    }
 
     fn live(machine_id: &str, kind: &str, address: &str) -> Live {
         let (tx, _) = channel();

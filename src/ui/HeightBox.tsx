@@ -4,6 +4,8 @@ import { capsFor, linkCaps } from "../lib/caps";
 import { t } from "../lib/i18n";
 import { useStore } from "../lib/store";
 import { Num } from "./fields";
+import { usePlugins } from "../lib/plugins/host";
+import { measureWith, stepping } from "../lib/plugins/steps";
 
 /** Material height for lasers that focus themselves (xTool X1 …): typed in, or measured with the red dot. */
 export function MaterialHeightBox() {
@@ -13,6 +15,11 @@ export function MaterialHeightBox() {
   const hasMeasure = useStore((s) => canMeasureHeight(s));
   const galvoMeasure = useStore((s) => capsFor(s.machine).measure === "center");
   const canMeasure = useStore((s) => s.connected && linkCaps(s).tools && !s.progress?.running);
+  // plugins' own ways to measure: a button each, so the laser's stays what it was
+  usePlugins();
+  useStore((s) => s.machine);
+  const ways = stepping.at("focus.measure");
+  const busy = useStore((s) => measuring || !!s.progress?.running);
   return (
     <div className="material-height">
       <div className="material-height-row">
@@ -24,6 +31,7 @@ export function MaterialHeightBox() {
             {t("Measure")}
           </button>
         )}
+        {ways.map((w) => <button key={w.plugin} className="btn small" disabled={busy} onClick={() => void measureWith(w)} title={t("{name} plugin", { name: w.name })}>{w.title}</button>)}
       </div>
     </div>
   );

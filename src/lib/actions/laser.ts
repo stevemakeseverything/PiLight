@@ -26,6 +26,8 @@ import { frameEnd, frameModeOn, frameMoves, galvoRotaryLoop, galvoRotaryShapes, 
 import { takesGcode } from "../macros";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
 import { heldToRanges } from "../pidev/layerFields";
+import { withPluginShapes } from "../plugins/layerShapes";
+import { before as pluginsFirst } from "../plugins/steps";
 import { runDoc, runKey, runsSelected } from "../runOnly";
 
 // ---------------------------------------------------------------- output
@@ -81,9 +83,17 @@ function withinRanges<D extends Pick<import("../types").Doc, "layers" | "items">
   return layers === doc.layers || layers.every((l, i) => l === doc.layers[i]) ? doc : { ...doc, layers };
 }
 
+/** The same, with what plugins make of the layers they have settings on. Throws if one of them isn't there or fails: the
+ *  job isn't what the user asked for without it. */
+const laserDoc = <D extends Pick<import("../types").Doc, "layers" | "items">>(d: D, m: Machine, auto = false): Promise<D> => withPluginShapes(withinRanges(d, m), auto);
+/** the error the last preview made by itself ended with: said once, not at every change of the design */
+let saidAuto = "";
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 const headKey = (m: Machine) => (m.startFrom?.headKnown ? `${m.startFrom.mode}:${m.startFrom.headX.toFixed(2)},${m.startFrom.headY.toFixed(2)}` : "") + (flatJobs ? ":flat" : "") + (jobsOnBed ? ":bed" : "");
 
-export async function generateNow() {
+/** `auto`: PiLight brings the preview up to date, nobody pressed anything */
+export async function generateNow(auto = false) {
   const s = getState();
   if (!s.machine) return null;
   const placed = placedMachine(s.machine);
@@ -91,12 +101,13 @@ export async function generateNow() {
   const key = runKey(s);
   if (s.output && s.outputFor === s.doc && s.outputKey === key && outputMachine === s.machine && outputHead === hk) return s.output;
   const seq = ++genSeq;
-  const doc = withinRanges(runDoc(s.doc, s), s.machine);
+  const run = runDoc(s.doc, s), machine = s.machine;
   setState({ generating: true, genError: null });
   // the preview is its tab's, even if another tab is in front by the time it's ready
   const tab = s.tabId;
   try {
-    const out = await api.generate(doc, placed);
+    const out = await api.generate(await laserDoc(run, machine, auto), placed);
+    saidAuto = "";
     inTab(tab, () => {
       if (seq === genSeq) {
         outputMachine = s.machine;
@@ -106,8 +117,9 @@ export async function generateNow() {
     });
     return out;
   } catch (e) {
-    inTab(tab, () => { if (seq === genSeq) setState({ generating: false, genError: String(e) }); });
-    toast(String(e), "error");
+    inTab(tab, () => { if (seq === genSeq) setState({ generating: false, genError: errorText(e) }); });
+    if (!auto || saidAuto !== errorText(e)) toast(errorText(e), "error");
+    if (auto) saidAuto = errorText(e);
     return null;
   }
 }
@@ -123,7 +135,7 @@ export async function exportMachineFile() {
     const path = await save({ filters: [{ name: t("Laser job file"), extensions: [ext] }], defaultPath: `job.${ext}` });
     if (!path) return;
     try {
-      await api.saveMachineFile(path, withinRanges(runDoc(s.doc, s), s.machine), placedMachine(s.machine));
+      await api.saveMachineFile(path, await laserDoc(runDoc(s.doc, s), s.machine), placedMachine(s.machine));
       toast(t("Saved {file}.", { file: path.split(/[\\/]/).pop()! }));
     } catch (e) {
       toast(String(e), "error");
@@ -501,7 +513,7 @@ async function startJobNow() {
   if (simulating(s)) {
     await openSimWindow(); // watch it burn, from the first move
     // what the simulation can play (the laser's own code stays in the preview)
-    if (s.machine) gcode = await api.simulatedGcode(withinRanges(doc, s.machine), placedMachine(s.machine));
+    if (s.machine) gcode = await api.simulatedGcode(await laserDoc(doc, s.machine), placedMachine(s.machine));
   }
   if (stopped()) return;
   // "Sending the job to the laser…" from here until the laser has the file (or it fails)
@@ -511,7 +523,7 @@ async function startJobNow() {
   if (s.machine && linkCaps(s).plannedJob) {
     // xTool V2 (X1, M2, …): send the prepared job file; the machine pairs and runs it on a button press.
     // Galvo cards on USB (BSL): the same planned job; the session turns it into the card's moves.
-    const jobDoc = withinRanges(doc, s.machine);
+    const jobDoc = await laserDoc(doc, s.machine);
     await api.sendXtoolV2Job(s.session, jobDoc, placedMachine(s.machine), s.materialHeight);
   } else {
     await api.startJob(s.session, gcode);
@@ -582,9 +594,9 @@ async function frameOutput() {
     layers: s.doc.layers.map((l) => (l.mode === "tool" ? { ...l, mode: "line" as const, passes: 1, guide: true } : l)),
   }, s);
   try {
-    return await api.generate(withinRanges(doc, s.machine), placedMachine(s.machine));
+    return await api.generate(await laserDoc(doc, s.machine), placedMachine(s.machine));
   } catch (e) {
-    toast(String(e), "error");
+    toast(errorText(e), "error");
     return null;
   }
 }
@@ -593,7 +605,7 @@ async function frameOutput() {
 async function silhouetteShapes(out: Output, s: AppState): Promise<[number, number][][] | null> {
   const m = s.machine!;
   const doc = runDoc({ ...s.doc, layers: s.doc.layers.map((l) => (l.mode === "tool" ? { ...l, mode: "line" as const, passes: 1, guide: true } : l)) }, s);
-  const shapes = await api.silhouette(withinRanges(doc, m), placedMachine(m), out.moved ?? [0, 0]).catch((e) => { log({ dir: "error", text: String(e) }); return []; });
+  const shapes = await laserDoc(doc, m).then((d) => api.silhouette(d, placedMachine(m), out.moved ?? [0, 0])).catch((e) => { log({ dir: "error", text: errorText(e) }); return []; });
   if (shapes.length) return shapes;
   toast(t("There are too many shapes to outline one by one, so this frames the rubber band round them."), "info");
   return null;
@@ -763,10 +775,24 @@ export async function pauseResume() {
 /** Lasers with auto focus on a link that has it (ComMarker COX on USB): the head finds the best height with its sensor. */
 export const canAutoFocus = (s = getState()) => linkCaps(s).autoFocus;
 
+/** Plugins' part before the laser measures or focuses. False: it isn't to go on, and the user has been told why. */
+async function pluginsReady(): Promise<boolean> {
+  try {
+    await pluginsFirst("focus.before");
+    if (getState().connected) return true;
+    toast(t("Connect to the device first."), "error");
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), "error");
+  }
+  setState({ measuring: false, heightPicking: false });
+  return false;
+}
+
 export async function focusLaser() {
   const s = getState();
   if (!s.connected || !s.machine) return toast(t("Connect to the device first."), "error");
   setState({ measuring: true });
+  if (!(await pluginsReady())) return;
   try {
     await api.measureHeight(s.session, { x: 0, y: 0 }, placedMachine(s.machine), { kind: "sensor" });
   } catch (e) {
@@ -986,6 +1012,7 @@ export async function measureMaterial() {
   const s = getState();
   if (!s.machine || !s.connected || !linkCaps(s).tools) return toast(t("Connect to the laser over the network first."), "error");
   setState({ measuring: true });
+  if (!(await pluginsReady())) return;
   try {
     const m = s.machine;
     const how = measureHow(capsFor(m));

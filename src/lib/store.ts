@@ -27,7 +27,7 @@ try {
 /** Node editing's tools: edit (move, select, handles), and a click to add or delete a node or cut a segment out. */
 export type NodeTool = "node" | "nodeAdd" | "nodeDelete" | "nodeCut";
 export const isNodeTool = (t: Tool): t is NodeTool => t === "node" || t === "nodeAdd" || t === "nodeDelete" || t === "nodeCut";
-export type Tool = "select" | NodeTool | "eraser" | "freehand" | "pen" | "shape" | "rect" | "ellipse" | "polygon" | "star" | "line" | "text" | "pan" | "measure";
+export type Tool = "select" | NodeTool | "eraser" | "freehand" | "pen" | "shape" | "rect" | "ellipse" | "polygon" | "star" | "line" | "text" | "pan" | "measure" | `plugin:${string}`;
 export type View = "design" | "sim" | "gcode";
 /** usb-galvo: a galvo card on raw USB (BSL, EZCAD), found by PiLight — no port to pick */
 export type ConnKind = "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "wecreat" | "ruida" | "usb-galvo" | "file";
@@ -87,6 +87,8 @@ export interface AppState {
   selectedOnly: boolean;
   /** the part of the design `output` is of (`runKey`) */
   outputKey: string;
+  /** the plugins that may change layers' shapes for a job, as far as `output` depends on them (plugins/host.ts) */
+  pluginJob: string;
   /** what Frame traces; "outline" on galvo lasers only (`frameModeOn`, frame.ts) */
   frameMode: FrameMode;
   /** a frame that loops until stopped is running (galvo lasers): the Frame button reads "Framing…" and stops it */
@@ -132,6 +134,8 @@ export interface AppState {
   cornerRadius: number;
   boxMakerOpen: boolean;
   barcodeOpen: boolean;
+  /** The Plugins window */
+  pluginsOpen: boolean;
   /** the main menu's keys by command id, for the current shortcut style (App sets it after set_shortcut_style) */
   menuKeys: Record<string, string>;
   /** every command's keyboard shortcuts (the style's, then the user's own; lib/shortcuts `effectiveKeys`) */
@@ -359,6 +363,7 @@ let state: AppState = {
   simSpeed: 10,
   selectedOnly: false,
   outputKey: "",
+  pluginJob: "",
   frameMode: "box",
   framing: false,
   dotOn: false,
@@ -396,6 +401,7 @@ let state: AppState = {
   cornerRadius: 0,
   boxMakerOpen: false,
   barcodeOpen: false,
+  pluginsOpen: false,
   menuKeys: {},
   keyMap: {},
   menuItems: [],

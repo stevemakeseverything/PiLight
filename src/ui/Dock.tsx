@@ -14,7 +14,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { useThemeSeq } from "../lib/themes";
 import { uiScale } from "../lib/uiScale";
 import {
-  ALWAYS, PANES, PANE_IDS, paneTitle, activate, closePane, dockPane, dockWidth, setTabsWidth, floatPane, getLayout, moveFloat, openPanes, placeOf, raiseFloat, resetLayout, saveLayout,
+  ALWAYS, paneIds, paneInfo, paneTitle, activate, closePane, dockPane, dockWidth, setTabsWidth, floatPane, getLayout, moveFloat, openPanes, placeOf, raiseFloat, resetLayout, saveLayout,
   setDetached, setDrag, setSplit, setWidth, useDock, useDrag, type Drag, type Float, type PaneId, type Where,
 } from "../lib/dock";
 import { WinContext, learnPlaces, onScreen, openPanels, panelsWin, placeIn, popupMenu, useWin, type PageWindow } from "../lib/panelsWindow";
@@ -23,9 +23,10 @@ import { t } from "../lib/i18n";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { LayersPanel } from "./LayersPanel";
 import { ConsolePane, HistoryPane, JobPane, LaserPane, MovePane, RotaryPane } from "./LaserPanel";
+import { PluginPanel } from "./PluginPanel";
 import { PrintCutPane } from "./PrintCut";
 
-const CONTENT: Record<PaneId, () => ReactNode> = {
+const CONTENT: Record<string, () => ReactNode> = {
   layers: () => <LayersPanel />,
   laser: () => <LaserPane />,
   console: () => <ConsolePane />,
@@ -35,6 +36,7 @@ const CONTENT: Record<PaneId, () => ReactNode> = {
   printcut: () => <PrintCutPane />,
   rotary: () => <RotaryPane />,
 };
+const content = (id: PaneId) => (CONTENT[id] ? CONTENT[id]() : <PluginPanel id={id} />);
 
 /** The × on a panel: it asks first, as it's easily hit when going to a tab (PiLight#177). */
 async function closeAsking(id: PaneId, title: string) {
@@ -135,7 +137,7 @@ let openAt: { x: number; y: number } | null = null;
 
 async function addMenu(where: Where) {
   const d = getLayout();
-  const hidden = PANE_IDS.filter((id) => !placeOf(d, id));
+  const hidden = paneIds().filter((id) => !placeOf(d, id));
   const menu = await Menu.new({
     items: [
       ...(hidden.length
@@ -165,7 +167,7 @@ function DockGroup({ where, grow, minHeight, first }: { where: Where; grow: numb
             {dropping && drag?.index === i && <span className="dock-caret" />}
             <div
               className={`dock-tab ${g.active === id ? "on" : ""} ${drag?.id === id ? "dragging" : ""}`}
-              title={`${PANES[id].hint}\n${t("Drag to move, or out over the design to float it")}`}
+              title={`${paneInfo(id)?.hint}\n${t("Drag to move, or out over the design to float it")}`}
               onMouseDown={(e) => tabDown(e, id, where)}
             >
               <span>{paneTitle(id, kind)}</span>
@@ -199,7 +201,7 @@ function DockGroup({ where, grow, minHeight, first }: { where: Where; grow: numb
           // inactive tabs stay mounted (hidden) so they keep their state
           // (in the bottom half they're laid out invisibly instead, so the half can be sized to the tallest)
           <div key={id} className={`dock-body${where === "bottom" && g.active !== id ? " offstage" : ""}`} hidden={where !== "bottom" && g.active !== id} data-pane={id}>
-            {CONTENT[id]()}
+            {content(id)}
           </div>
         ))
       ) : (
@@ -235,7 +237,7 @@ export function DockSidebar() {
       // the showing tab fills the half — measuring that made the minimum the current height)
       let tallest = 0;
       bottom.querySelectorAll<HTMLElement>(".dock-body").forEach((b) => {
-        if (GROWS.has(b.dataset.pane as PaneId)) return;
+        if (GROWS.has(b.dataset.pane as PaneId) || b.dataset.pane?.startsWith("plugin:")) return;
         const top = b.getBoundingClientRect().top - b.scrollTop;
         let end = 0;
         for (const c of Array.from(b.children)) end = Math.max(end, c.getBoundingClientRect().bottom - top);
@@ -331,7 +333,7 @@ function FloatingPane({ f, z }: { f: Float; z: number }) {
         <button className="dock-btn" title={t("Dock at the bottom")} onMouseDown={(e) => e.stopPropagation()} onClick={() => dockPane(f.id, "bottom")}>⬓</button>
         {!ALWAYS.includes(f.id) && <button className="dock-btn" title={t("Close (bring it back with + in the panel)")} onMouseDown={(e) => e.stopPropagation()} onClick={() => void closeAsking(f.id, paneTitle(f.id))}>×</button>}
       </header>
-      <div className="dock-body">{CONTENT[f.id]()}</div>
+      <div className="dock-body">{content(f.id)}</div>
       <div className="float-size" onMouseDown={sizeDown} />
     </div>
   );

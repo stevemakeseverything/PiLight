@@ -4,10 +4,12 @@
 import { useSyncExternalStore } from "react";
 import { t } from "./i18n";
 
-export type PaneId = "layers" | "laser" | "console" | "move" | "job" | "history" | "printcut" | "rotary";
+type OwnPane = "layers" | "laser" | "console" | "move" | "job" | "history" | "printcut" | "rotary";
+/** PiLight's own, or a feature plugin's panel ("plugin:<its id>:<panel>") */
+export type PaneId = OwnPane | `plugin:${string}`;
 export type Where = "top" | "bottom";
 
-export const PANES: Record<PaneId, { title: string; hint: string }> = {
+export const PANES: Record<OwnPane, { title: string; hint: string }> = {
   layers: { title: t("Layers"), hint: t("Layers and their cut / engrave settings") },
   laser: { title: t("Laser"), hint: t("Machine and connection") },
   console: { title: t("Console"), hint: t("Machine messages, commands and macros") },
@@ -17,10 +19,14 @@ export const PANES: Record<PaneId, { title: string; hint: string }> = {
   printcut: { title: t("Print & Cut"), hint: t("Line up cuts with printed artwork") },
   rotary: { title: t("Rotary"), hint: t("Rotary attachment for cylinders") },
 };
-export const PANE_IDS = Object.keys(PANES) as PaneId[];
+/** the panels of the plugins that are on (plugins/host.ts) */
+let pluginPanes: { id: PaneId; title: string; hint: string }[] = [];
+const isPlugin = (id: PaneId): id is `plugin:${string}` => id.startsWith("plugin:");
+export const paneIds = (): PaneId[] => [...(Object.keys(PANES) as PaneId[]), ...pluginPanes.map((p) => p.id)];
+export const paneInfo = (id: PaneId): { title: string; hint: string } | undefined => (isPlugin(id) ? pluginPanes.find((p) => p.id === id) : Object.prototype.hasOwnProperty.call(PANES, id) ? PANES[id] : undefined);
 
 /** A pane's title for the machine on the open tab: a plasma cutter's Laser pane is its Cutter pane (the user, 2026-12-21). */
-export const paneTitle = (id: PaneId, kind?: string): string => (id === "laser" && (kind === "plasma" || kind === "blade") ? t("Cutter") : PANES[id].title);
+export const paneTitle = (id: PaneId, kind?: string): string => (id === "laser" && (kind === "plasma" || kind === "blade") ? t("Cutter") : paneInfo(id)?.title ?? "");
 
 export type Group = { tabs: PaneId[]; active: PaneId | null };
 export type Float = { id: PaneId; x: number; y: number; w: number; h: number };
@@ -64,7 +70,7 @@ export function sanitize(raw: unknown): DockLayout {
   if (!raw || typeof raw !== "object") return d;
   const r = raw as Partial<DockLayout>;
   const seen = new Set<PaneId>();
-  const ok = (id: unknown): id is PaneId => typeof id === "string" && id in PANES && !seen.has(id as PaneId) && !!seen.add(id as PaneId);
+  const ok = (id: unknown): id is PaneId => typeof id === "string" && (id in PANES || /^plugin:[a-z0-9.-]{3,250}:[a-zA-Z0-9-]{1,41}$/.test(id)) && !seen.has(id as PaneId) && !!seen.add(id as PaneId);
   for (const w of ["top", "bottom"] as const) {
     const g = r[w];
     const tabs = Array.isArray(g?.tabs) ? g!.tabs.filter(ok) : [];
@@ -94,7 +100,16 @@ function load(): DockLayout {
   }
 }
 
+/** as it's kept: also with the panels of plugins that are off, so they come back where they were */
 let layout = load();
+/** as it's shown */
+let view = shown(layout);
+function shown(d: DockLayout): DockLayout {
+  const all = [...d.top.tabs, ...d.bottom.tabs, ...d.floating.map((f) => f.id)];
+  if (all.every((id) => paneInfo(id))) return d;
+  const group = (g: Group): Group => { const tabs = g.tabs.filter((id) => paneInfo(id)); return { tabs, active: g.active && tabs.includes(g.active) ? g.active : tabs[0] ?? null }; };
+  return { ...d, top: group(d.top), bottom: group(d.bottom), floating: d.floating.filter((f) => paneInfo(f.id)) };
+}
 let drag: Drag | null = null;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
@@ -102,8 +117,8 @@ const subscribe = (f: () => void) => {
   subs.add(f);
   return () => subs.delete(f);
 };
-export const getLayout = () => layout;
-export const useDock = () => useSyncExternalStore(subscribe, () => layout);
+export const getLayout = () => view;
+export const useDock = () => useSyncExternalStore(subscribe, () => view);
 export const useDrag = () => useSyncExternalStore(subscribe, () => drag);
 export function setDrag(d: Drag | null) {
   drag = d;
@@ -112,6 +127,7 @@ export function setDrag(d: Drag | null) {
 
 function set(next: DockLayout, persist = true) {
   layout = next;
+  view = shown(layout);
   if (persist) {
     try {
       localStorage.setItem(KEY, JSON.stringify(layout));
@@ -132,7 +148,7 @@ export const saveLayout = () => set(layout);
 // ---------------------------------------------------------------- pure operations (tested)
 
 /** Panes that are open (docked as a tab or floating), for the View menu ticks. */
-export const openPanes = (d: DockLayout): PaneId[] => PANE_IDS.filter((id) => placeOf(d, id) != null);
+export const openPanes = (d: DockLayout): PaneId[] => paneIds().filter((id) => placeOf(d, id) != null);
 
 /** Where a pane is now. */
 export function placeOf(d: DockLayout, id: PaneId): Where | "float" | null {
@@ -170,7 +186,20 @@ export function floatAt(d: DockLayout, id: PaneId, x: number, y: number, w = 320
 
 // ---------------------------------------------------------------- actions
 
-export const dockPane = (id: PaneId, where: Where, index?: number | null) => update((d) => dockIn(d, id, where, index));
+/** `index`: among the tabs that show */
+export const dockPane = (id: PaneId, where: Where, index?: number | null) => update((d) => {
+  const next = index == null ? undefined : view[where].tabs.filter((x) => x !== id)[index], at = next ? d[where].tabs.filter((x) => x !== id).indexOf(next) : null;
+  dockIn(d, id, where, at);
+});
+/** The panels of the plugins that are on now. */
+export function setPluginPanes(l: typeof pluginPanes) {
+  if (JSON.stringify(l) === JSON.stringify(pluginPanes)) return;
+  pluginPanes = l;
+  view = shown({ ...layout });
+  emit();
+}
+/** A plugin is removed: its panels go too. */
+export const dropPluginPanes = (plugin: string) => update((d) => { for (const id of [...d.top.tabs, ...d.bottom.tabs, ...d.floating.map((f) => f.id)]) if (id.startsWith(`plugin:${plugin}:`)) detach(d, id); });
 export const floatPane = (id: PaneId, x: number, y: number) => update((d) => floatAt(d, id, x, y));
 export const closePane = (id: PaneId) => { if (!ALWAYS.includes(id)) update((d) => void detach(d, id)); };
 export const activate = (where: Where, id: PaneId) => update((d) => void (d[where].active = id));
@@ -195,7 +224,7 @@ export const raiseFloat = (id: PaneId) => {
 
 /** Where a pane sits in the starting layout: the Console and Layers at the top, the laser's panels below (the user, 2026-12-20).
  *  Print & Cut, closed to begin with, opens at the top, where its steps have room (the user, 2026-12-22). */
-const homeOf = (id: PaneId): Where => (id === "printcut" || DEFAULT_LAYOUT.top.tabs.includes(id) ? "top" : "bottom");
+const homeOf = (id: PaneId): Where => (id === "printcut" || isPlugin(id) || DEFAULT_LAYOUT.top.tabs.includes(id) ? "top" : "bottom");
 
 /** Show a pane: bring it forward where it is, or put a hidden one in `where`. */
 export function showPane(id: PaneId, where: Where = homeOf(id)) {

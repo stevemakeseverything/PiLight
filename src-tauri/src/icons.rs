@@ -23,6 +23,8 @@ struct Spec {
 
 /// Icons from the icon set in use (Preferences ▸ Icons): id → a whole SVG file, `currentColor` for the text color.
 static CUSTOM: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+/// Plugins' icons (`set_plugin_menu`): command id → a whole SVG file, as the interface cleaned it (plugins/icon.ts).
+pub static PLUGINS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 /// PiLight's own icons' line weight: 1 = as drawn (Thin, Regular, Bold in Preferences).
 static WEIGHT: Mutex<f32> = Mutex::new(1.0);
 
@@ -71,7 +73,8 @@ pub fn dark() -> bool {
 /// Straight (not premultiplied) RGBA, `px` × `px`, or None if `id` has no icon.
 pub fn rgba(id: &str, dark: bool, px: u32) -> Option<(Vec<u8>, u32, u32)> {
     let col = if dark { "#e6e6e6" } else { "#2a2a2a" };
-    let custom = CUSTOM.lock().unwrap().as_ref().and_then(|m| m.get(id).cloned());
+    let of = |from: &Mutex<Option<HashMap<String, String>>>| from.lock().unwrap().as_ref().and_then(|m| m.get(id).cloned());
+    let custom = if id.starts_with("plugin:") { of(&PLUGINS) } else { of(&CUSTOM) };
     let svg = match custom {
         Some(file) => file.replace("currentColor", col),
         None => {

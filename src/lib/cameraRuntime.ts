@@ -11,6 +11,7 @@ import type { Pt } from "./types";
 import { getState, inTab, setState, tabLocal, toast } from "./store";
 import { fmtLen } from "./units";
 import { capsFor, linkCaps } from "./caps";
+import { before as pluginsFirst, retouched, stepping } from "./plugins/steps";
 
 export const PHOTO = "photo";
 /** the xTool X1's workspace camera (in the lid): a photo the laser takes on request */
@@ -465,6 +466,38 @@ export function cameraReady(s: ReturnType<typeof getState>): boolean {
 /** Take a new picture with the laser's camera (its own straightened photo, the X1's, or the camera over the bed) and
  *  lay it under the design. A short note on what happened. */
 export async function takePhoto(): Promise<string> {
+  await pluginsFirst("photo.before");
+  const { tabId } = getState(), said = await photoNow();
+  if (getState().tabId === tabId) await retouch(false);
+  return said;
+}
+
+/** plugins changed the photo being shown: drawn again (another material height), it goes to them again */
+let touched = false;
+let touchTimer: ReturnType<typeof setTimeout> | undefined;
+/** Plugins' part after a photo: they change how it looks under the design. What PiLight looks for in a photo (marks,
+ *  targets) and where it lies always come from the photo as it was taken. */
+function retouch(quiet: boolean): Promise<void> {
+  clearTimeout(touchTimer);
+  const next = touching.catch(() => {}).then(() => retouchNow(quiet));
+  touching = next;
+  return next.catch((e) => { touched = false; throw e; });
+}
+let touching: Promise<void> = Promise.resolve();
+async function retouchNow(quiet: boolean) {
+  touched = false;
+  const c = overlay, { cameraFrameSeq, tabId, cameraLive, machine } = getState();
+  if (!c || cameraLive || !machine || !stepping.at("photo.after").length) return;
+  touched = true;
+  const g = c.getContext("2d")!, img = g.getImageData(0, 0, c.width, c.height), now = await retouched(img, machine.bedW / c.width, quiet);
+  const s = getState();
+  // another photo, or another tab's, came meanwhile
+  if (!now || overlay !== c || s.tabId !== tabId || s.cameraFrameSeq !== cameraFrameSeq) return;
+  g.putImageData(new ImageData(now, img.width, img.height), 0, 0);
+  setState({ cameraFrameSeq: s.cameraFrameSeq + 1 });
+}
+
+async function photoNow(): Promise<string> {
   const s = getState();
   if (capsFor(s.machine).camera === "field") return refreshXtoolField();
   const calib = currentCalib();
@@ -512,6 +545,8 @@ export function updateOverlay(): boolean {
   c.getContext("2d")!.putImageData(new ImageData(w.data, w.width, w.height), 0, 0);
   overlay = c;
   setState((st) => ({ cameraFrameSeq: st.cameraFrameSeq + 1 }));
+  clearTimeout(touchTimer);
+  if (touched && !s.cameraLive) touchTimer = setTimeout(() => void retouch(true).catch(() => {}), 300);
   return true;
 }
 

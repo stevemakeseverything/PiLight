@@ -4,8 +4,9 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { api, events, inTauri } from "./lib/api";
-import { accelFromEvent, commandForKey, effectiveKeys, isWindows, oncePerPress, tipKey, toolKeyLabel } from "./lib/shortcuts";
+import { accelFromEvent, commandForKey, effectiveKeys, isPluginsKey, isWindows, oncePerPress, tipKey, toolKeyLabel } from "./lib/shortcuts";
 import { runKey } from "./lib/runOnly";
+import "./lib/plugins/jobShapes";
 import { getState, inBackground, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
 import {
   copySelection, cutSelection, generateNow, refreshVariableText, initSeries, watchCutLine, autosaveTick, offerRecovery, openWaitingFiles, requestClose, handleMenu, runCommand, importFile, pasteClipboard,
@@ -25,6 +26,9 @@ import { AboutDialog } from "./ui/AboutDialog";
 import { IconsDialog } from "./ui/IconsDialog";
 import { UpdateDialog, checkAtStart } from "./ui/UpdateDialog";
 import { initMcp } from "./lib/mcp";
+import { loadPlugins } from "./lib/plugins/host";
+import { PluginForm } from "./ui/PluginForm";
+import { PluginsDialog } from "./ui/PluginsDialog";
 import { AddLaserWizard } from "./ui/AddLaserWizard";
 import { usePrefs } from "./lib/prefs";
 import { ArrayButton } from "./ui/ArrayTool";
@@ -67,6 +71,9 @@ import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
 import { initSimLink } from "./lib/simLink";
 import { watchFirstJobs } from "./lib/verifyLaser";
 import { autoConnect, connectionClosed, setMaterialHeight } from "./lib/actions";
+import { measured as pluginsMeasured } from "./lib/plugins/steps";
+import { toolsFrom, usePlugins } from "./lib/plugins/host";
+import { PluginIcon } from "./ui/PluginsDialog";
 import { showFieldMenu } from "./ui/contextMenu";
 
 /** Select: the classic Windows arrow pointer, white with a dark outline. */
@@ -137,6 +144,7 @@ export default function App() {
       api.presets().then((list) => {
         const ms = machineList(list);
         setState({ machines: ms, machine: getState().machine ?? ms.find((m) => m.id === lastMachineId()) ?? ms[0] ?? null });
+        import("@tauri-apps/api/app").then((a) => a.getVersion()).then(loadPlugins).catch((e) => console.warn("plugins", e));
         // laser devices the user installed join the list; then lasers set up from devices take newer versions' values
         import("./lib/pidev/installed").then(async (d) => { await d.loadInstalledDevices(); d.updateLasersFromDevices(); }).catch(() => {});
         // machines are known now, so a recovered project can pick its own
@@ -259,7 +267,10 @@ export default function App() {
         route(sid, () => {
           // the target is only shown while measuring
           setState({ measuring: false, heightPicking: false });
-          if (height != null) setMaterialHeight(height, "measured");
+          if (height != null) {
+            setMaterialHeight(height, "measured");
+            if (tabOfSession(sid) === getState().tabId) void pluginsMeasured();
+          }
           // xTool galvos (F2 Ultra): the camera rides on the lift, so its photo is right for the surface
           // it just focused on: take a fresh one, as xTool Studio does after measuring (in front only: it waits)
           const st = getState();
@@ -298,7 +309,11 @@ export default function App() {
       // panels' own window, which has no menu bar on Windows and Linux
       const noMenu = isWindows || (!!e.view && e.view === panelsWin() && !/Mac/.test(navigator.platform));
       const id = commandForKey(st.keyMap, new Set(noMenu ? [] : st.menuItems.map(([i]) => i)), a, true);
-      if (!id) return;
+      if (!id) {
+        if (!isPluginsKey(a) || Object.values(st.keyMap).some((ks) => ks.some((k) => isPluginsKey(k)))) return;
+        e.preventDefault();
+        return setState({ pluginsOpen: true });
+      }
       e.preventDefault();
       if (first(id, "key", performance.now())) runCommand(id);
     };
@@ -387,7 +402,7 @@ export default function App() {
   useEffect(() => {
     if (!machine) return;
     if (outFor === doc && getState().outputKey === key) return;
-    const t = setTimeout(() => generateNow(), 600);
+    const t = setTimeout(() => generateNow(true), 600);
     return () => clearTimeout(t);
   }, [doc, machine, key]);
 
@@ -432,6 +447,7 @@ export default function App() {
             })}
             <ArrayButton />
             <AppsButton />
+            <PluginTools />
           </aside>
         )}
         {/* a tab per laser: the work area and the right-hand panels are the tab's; the toolbars and the tool rail
@@ -451,6 +467,8 @@ export default function App() {
       <PanelsWindow />
       <BoxMaker />
       <BarcodeDialog />
+      <PluginsDialog />
+      <PluginForm />
       <ShortcutsEditor />
       <MachineDialog />
       <SetupChecklist />
@@ -488,6 +506,12 @@ export default function App() {
 
 
 type ShapeTool = "rect" | "ellipse" | "polygon" | "star";
+/** Plugins' drawing tools, under PiLight's own */
+function PluginTools() {
+  const tools = toolsFrom(usePlugins()), tool = useStore((s) => s.tool);
+  return <>{tools.map((x) => <button key={x.tool} className={tool === x.tool ? "on" : ""} title={`${x.title} (${x.plugin})`} onClick={() => setState({ tool: x.tool })}><PluginIcon icon={x.icon} size={27} /></button>)}</>;
+}
+
 const BASIC_SHAPES: { tool: ShapeTool; name: string; d: string }[] = [
   { tool: "rect", name: t("Rectangle"), d: "M4 6.5h16v11H4z" },
   { tool: "ellipse", name: t("Ellipse"), d: "M3 12a9 7 0 1 0 18 0a9 7 0 1 0 -18 0z" },

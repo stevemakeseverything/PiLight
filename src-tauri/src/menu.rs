@@ -101,6 +101,33 @@ fn recent_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     sub.build()
 }
 
+/// Feature plugins' menu items, sent by the interface (`set_plugin_menu`): at the end of a menu.
+#[derive(Clone, PartialEq, serde::Deserialize)]
+pub struct PluginItem {
+    pub menu: String,
+    pub id: String,
+    pub title: String,
+}
+pub static PLUGINS: std::sync::Mutex<Vec<PluginItem>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether any plugin is installed, on or off: Help ▸ Start Without Plugins… is there only then
+pub static ANY_PLUGINS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `sub` with the plugins' items for this menu, after a line.
+fn with_plugins<'m, R: Runtime>(app: &'m AppHandle<R>, menu: &str, mut sub: SubmenuBuilder<'m, R, AppHandle<R>>) -> tauri::Result<SubmenuBuilder<'m, R, AppHandle<R>>> {
+    let list: Vec<PluginItem> = PLUGINS.lock().unwrap().iter().filter(|i| i.menu == menu).cloned().collect();
+    if !list.is_empty() {
+        sub = sub.separator();
+    }
+    for i in list {
+        // a single & would mark the next letter as a menu key
+        let title = i.title.replace('&', "&&");
+        // a plugin's panel, ticked while it's open
+        sub = sub.item(&if i.id.starts_with("view.panel.") { panel_item(app, &i.id, &title)? } else { item(app, &i.id, &title, None)? });
+    }
+    Ok(sub)
+}
+
 pub fn tr(en: &str) -> String {
     STRINGS.lock().unwrap().as_ref().and_then(|m| m.get(en)).filter(|s| !s.is_empty()).cloned().unwrap_or_else(|| en.to_string())
 }
@@ -209,6 +236,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "file.importLb", &tr("Import LightBurn Project…"), None)?)
         .item(&item(app, "file.export", &tr("Export G-Code File…"), Some("CmdOrCtrl+E"))?)
         .item(&item(app, "file.exportSvg", &tr("Export Artwork as SVG…"), None)?);
+    file = with_plugins(app, "file", file)?;
     if !mac {
         file = file
             .separator()
@@ -231,8 +259,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "edit.duplicate", &tr("Duplicate"), Some("CmdOrCtrl+D"))?)
         .item(&item(app, "edit.delete", &tr("Delete"), None)?)
         .separator()
-        .item(&item(app, "edit.selectAll", &tr("Select All"), Some("CmdOrCtrl+A"))?)
-        .build()?;
+        .item(&item(app, "edit.selectAll", &tr("Select All"), Some("CmdOrCtrl+A"))?);
+    let edit = with_plugins(app, "edit", edit)?.build()?;
 
     let arrange = SubmenuBuilder::new(app, tr("Arrange"))
         .item(&item(app, "arrange.group", &tr("Group"), Some("CmdOrCtrl+G"))?)
@@ -261,8 +289,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "arrange.flipV", &tr("Flip Vertical"), None)?)
         .item(&item(app, "arrange.rotate90", &tr("Rotate 90°"), None)?)
         .separator()
-        .item(&item(app, "arrange.nest", &tr("Nest Parts…"), Some("CmdOrCtrl+Alt+N"))?)
-        .build()?;
+        .item(&item(app, "arrange.nest", &tr("Nest Parts…"), Some("CmdOrCtrl+Alt+N"))?);
+    let arrange = with_plugins(app, "arrange", arrange)?.build()?;
 
     let tools = SubmenuBuilder::new(app, tr("Tools"))
         .item(&item(app, "tools.union", &tr("Weld / Union"), None)?)
@@ -288,8 +316,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "tools.materialTest", &tr("Material Test…"), None)?)
         .separator()
         // the keys' editor (Customize Shortcuts); Help ▸ Keyboard Shortcuts lists them
-        .item(&item(app, "tools.shortcuts", &tr("Keyboard Shortcuts…"), None)?)
-        .build()?;
+        // (the Plugins window has no item here yet: PLUGINS_KEY in src/lib/shortcuts.ts)
+        .item(&item(app, "tools.shortcuts", &tr("Keyboard Shortcuts…"), None)?);
+    let tools = with_plugins(app, "tools", tools)?.build()?;
 
     // One toggle per dock pane (show if hidden, close if shown).
     // Keep the ids and titles in step with PANES in src/lib/dock.ts.
@@ -310,8 +339,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(&panel_item(app, "view.panel.window", &tr("Panels in Their Own Window"))?)
         .separator()
-        .fullscreen_with_text(tr("Toggle Full Screen"))
-        .build()?;
+        .fullscreen_with_text(tr("Toggle Full Screen"));
+    let view = with_plugins(app, "view", view)?.build()?;
 
     // A menu of its own at the end of the menu bar, just the globe (the user, 2026-12-07): easy to find, even for
     // someone who can't read the menus' language yet. The menu bar has no separators, so spaces set it apart.
@@ -334,11 +363,16 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "help.assistant", &tr("Using an AI Assistant"), None)?)
         .separator()
         .item(&item(app, "help.connection", &tr("Test My Laser…"), None)?)
-        .item(&item(app, "help.setup", &tr("Setup Checklist…"), None)?)
+        .item(&item(app, "help.setup", &tr("Setup Checklist…"), None)?);
+    if ANY_PLUGINS.load(std::sync::atomic::Ordering::Relaxed) {
+        help = help.item(&item(app, "help.noPlugins", &tr("Start Without Plugins…"), None)?);
+    }
+    help = help
         .separator()
         .item(&item(app, "help.report", &tr("Report a Problem…"), None)?)
         .item(&item(app, "help.suggest", &tr("Suggest a Feature…"), None)?)
         .item(&item(app, "help.feedback", &tr("Send Feedback…"), None)?);
+    help = with_plugins(app, "help", help)?;
     if !mac {
         help = help.separator();
         // the Microsoft Store updates its own version

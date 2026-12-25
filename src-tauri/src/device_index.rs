@@ -23,6 +23,7 @@ const INDEX_KEYS: &[&str] = &[
     "2Uke5WQsN9G/fWJHoBxZ03w4YO1akMz0TrEaEvOmNI0=",
 ];
 
+const WHAT: &str = "device list";
 const MAX_INDEX: u64 = 4 << 20;
 const MAX_PACKAGE: u64 = 32 << 20;
 
@@ -49,14 +50,14 @@ fn keys() -> Vec<Vec<u8>> {
     ks.iter().filter_map(|k| base64::engine::general_purpose::STANDARD.decode(k.trim()).ok()).filter(|k| k.len() == 32).collect()
 }
 
-fn get(rel: &str, max: u64) -> R<Vec<u8>> {
-    let b = base();
+/// The file `rel` of the list at `b` (an address or, for tests, a folder; ends with /). `what`: its name in messages.
+pub fn get(b: &str, what: &str, rel: &str, max: u64) -> R<Vec<u8>> {
     let mut out = Vec::new();
     if b.starts_with("http://") || b.starts_with("https://") {
         let res = ureq::get(&format!("{b}{rel}")).timeout(Duration::from_secs(30)).call().map_err(|e| match e {
-            ureq::Error::Status(404, _) => format!("PiLight's device list has no {rel}"),
-            ureq::Error::Status(c, _) => format!("PiLight's device list answered {c} for {rel}"),
-            e => format!("Couldn't reach PiLight's device list: {e}"),
+            ureq::Error::Status(404, _) => format!("PiLight's {what} has no {rel}"),
+            ureq::Error::Status(c, _) => format!("PiLight's {what} answered {c} for {rel}"),
+            e => format!("Couldn't reach PiLight's {what}: {e}"),
         })?;
         res.into_reader().take(max + 1).read_to_end(&mut out).map_err(|e| e.to_string())?;
     } else {
@@ -93,11 +94,14 @@ pub fn check_package(index: &Value, file: &str, bytes: &[u8]) -> R<()> {
         return Err(format!("{file} isn't the size the device list says"));
     }
     let want = e.get("sha256").and_then(Value::as_str).unwrap_or("");
-    let got: String = ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect();
-    if !want.eq_ignore_ascii_case(&got) {
+    if !want.eq_ignore_ascii_case(&sha256(bytes)) {
         return Err(format!("{file} isn't the file the device list names (its checksum differs), so it wasn't used"));
     }
     Ok(())
+}
+
+pub fn sha256(bytes: &[u8]) -> String {
+    ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn listed<'a>(index: &'a Value, file: &str) -> R<&'a Value> {
@@ -118,8 +122,8 @@ fn listed<'a>(index: &'a Value, file: &str) -> R<&'a Value> {
 #[tauri::command]
 pub async fn device_index_fetch() -> R<Value> {
     tauri::async_runtime::spawn_blocking(|| {
-        let index = get("index.json", MAX_INDEX)?;
-        let sig = get("index.json.sig", 4096)?;
+        let index = get(&base(), WHAT, "index.json", MAX_INDEX)?;
+        let sig = get(&base(), WHAT, "index.json.sig", 4096)?;
         let v = verify_index(&index, &sig, &keys())?;
         *LAST.lock().unwrap() = Some(v.clone());
         Ok(v)
@@ -134,7 +138,7 @@ pub async fn device_package_fetch(file: String) -> R<String> {
     tauri::async_runtime::spawn_blocking(move || {
         let index = LAST.lock().unwrap().clone().ok_or("Read the device list first.")?;
         let size = listed(&index, &file)?.get("size").and_then(Value::as_u64).unwrap_or(MAX_PACKAGE).min(MAX_PACKAGE);
-        let bytes = get(&file, size)?;
+        let bytes = get(&base(), WHAT, &file, size)?;
         check_package(&index, &file, &bytes)?;
         Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
     })

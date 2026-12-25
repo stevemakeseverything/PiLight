@@ -6,17 +6,17 @@ import { withoutShownPaths } from "./pathText";
 import { expandSubLayers } from "./subLayers";
 import type { Doc, Item } from "./types";
 
-type Choice = Pick<AppState, "selectedOnly" | "selection" | "materialTestOpen" | "calibrateOpen" | "laserTest">;
+type Choice = Pick<AppState, "selectedOnly" | "selection" | "materialTestOpen" | "calibrateOpen" | "laserTest"> & { pluginJob?: string };
 
 /** Whether jobs are only the selection now. The tests and calibrations that make their own design run all of it. */
 export const runsSelected = (s: Choice) => s.selectedOnly && !s.materialTestOpen && !s.calibrateOpen && !s.laserTest;
 
 /** Which part of the design a job is of: "" for all of it (the preview is made again when this changes). */
 export function runKey(s: Choice): string {
-  if (!runsSelected(s)) return "";
+  if (!runsSelected(s)) return s.pluginJob ?? "";
   let key = keys.get(s.selection);
   if (key === undefined) keys.set(s.selection, (key = `only:${[...s.selection].sort().join(",")}`));
-  return key;
+  return key + (s.pluginJob ?? "");
 }
 /** read on every change in PiLight, so each selection's is worked out once */
 const keys = new WeakMap<string[], string>();

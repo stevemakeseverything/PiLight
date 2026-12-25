@@ -31,12 +31,15 @@
     "test-sounds": "esbuild scripts/test-sounds.ts --bundle --platform=node --format=esm --outfile=target/test-sounds.mjs --log-level=warning && node target/test-sounds.mjs",
     "test-wheel": "esbuild scripts/test-wheel.ts --bundle --platform=node --format=esm --outfile=target/test-wheel.mjs --log-level=warning && node target/test-wheel.mjs",
     "test-box": "esbuild scripts/test-box.ts --bundle --platform=node --format=esm --outfile=target/test-box.mjs --log-level=warning && node target/test-box.mjs",
+    "test-plugins": "esbuild scripts/test-plugins.ts --bundle --platform=node --format=esm --external:quickjs-emscripten-core --external:@jitl/* --outfile=target/test-plugins.mjs --log-level=warning && node target/test-plugins.mjs",
     "test-scam": "node --test scripts/test-scam-comments.mjs",
     "build-plugins": "cargo build -q --release --target wasm32-unknown-unknown --manifest-path plugins/sample-stream/Cargo.toml && cp plugins/sample-stream/target/wasm32-unknown-unknown/release/sample_stream.wasm plugins/sample-stream/plugin.wasm"
   },
   "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@tauri-apps/api": "~2.12.0",
     "@tauri-apps/plugin-dialog": "^2.8.4",
+    "quickjs-emscripten-core": "0.32.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.170.0"

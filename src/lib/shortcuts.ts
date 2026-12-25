@@ -337,6 +337,11 @@ export function oncePerPress(ms = 300): (id: string, by: "key" | "menu", now: nu
   };
 }
 
+/** Opens the Plugins window (the user, 2026-12-25: no menu item for it in the first version with plugins). It isn't in the
+ *  lists of shortcuts on purpose, and a command the user gave this key comes first. */
+export const PLUGINS_KEY = "CmdOrCtrl+Alt+Shift+P";
+export const isPluginsKey = (accel: string, mac = isMac) => normAccel(accel, mac) === normAccel(PLUGINS_KEY, mac);
+
 /** Which commands already use a key (other than `except`). */
 export function keyUsers(keys: Record<string, string[]>, accel: string, except?: string): string[] {
   const n = normAccel(accel);
