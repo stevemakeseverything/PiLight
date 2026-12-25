@@ -18,6 +18,11 @@ your laser uses decides how it connects and which settings you see.
   area to your own laser's. The firmware has to be made with its laser support. If the laser doesn't come on, try another
   choice under **Device Settings ▸ Machine ▸ How the laser is switched**. When it connects, PiLight tells you in the Console
   if the firmware has no *emergency parser*: **Stop** then takes effect only after the moves the laser already has.
+- **Smoothieware lasers (first version).** Smoothieware runs on upgrade boards for K40 lasers, such as the Smoothieboard and
+  Cohesion3D. PiLight sends them G-code over USB or over the network. **This hasn't been tried on a real laser yet**: start
+  with **Frame** and a small job at low power, and stay with the laser. In the list it's **K40 ▸ CO2 40 W (Smoothieware
+  board)**; for another laser, choose **Smoothieware** as its controller in **Device Settings ▸ Machine**. **Pause** takes
+  about a second, because the laser finishes the moves it already has. After **Stop**, home the laser if you can.
 - **xTool lasers.** PiLight has its own drivers for xTool's D-series, the S1, and the newer network models (such as
   the X1, P2, P3 and F-series). Depending on the model they connect by USB, Wi-Fi or Ethernet. On the X1, PiLight
   runs the CO2 laser only; its fiber laser isn't supported, so it's listed as **X1 CO2**.
@@ -247,12 +252,18 @@ for a laser on USB. Disconnect the laser to change it.
 - **Arcs as G2/G3**: sends curves as arcs. Smaller files and smoother curves on controllers that handle arcs well.
 - **Read from controller ($$)**: while connected, reads the work area, max power, speed and acceleration from the
   controller and fills them in.
-- **Frame with the laser** (GRBL and Marlin): framing traces the outline with a faint beam you can see, rather than with the laser off.
+- **Frame with the laser** (GRBL, Marlin and Smoothieware): framing traces the outline with a faint beam you can see, rather than with the laser off.
   Set the power beside it (5 % at most; 1–2 % is usually enough). It can mark some materials, so keep it as low as
   still shows.
 
 Marlin lasers have **How the laser is switched** and **Frame with the laser** here, and their **Max power value** (under
-**Work Area & Motion**) is usually 255. For other lasers the driver handles its own connection settings.
+**Work Area & Motion**) is usually 255.
+
+Smoothieware lasers have **S value for full power** instead. Leave it at 1 unless the config file on the board's memory card
+has another `laser_module_maximum_s_value`: a number that's too high gives far too much power. If the laser never comes on,
+try **Send M3 and M5** under **Laser on and off codes**.
+
+For other lasers the driver handles its own connection settings.
 
 ### Manufacturer's settings
 

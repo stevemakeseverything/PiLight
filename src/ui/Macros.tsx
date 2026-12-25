@@ -15,8 +15,7 @@ import { api } from "../lib/api";
 import { getState, toast, useStore } from "../lib/store";
 import { catalog, patchMachine } from "../lib/machineSettings";
 import { makerMacros } from "../lib/pidev/deviceUpdates";
-import { capsFor } from "../lib/caps";
-import { MACRO_COLORS, MARLIN_MACROS, startersFor, checkMacro, loadMacros, macroLines, moveMacro, newMacroId, takesGcode, type Macro } from "../lib/macros";
+import { MACRO_COLORS, macrosFor, startersFor, checkMacro, loadMacros, macroLines, moveMacro, newMacroId, takesGcode, type Macro } from "../lib/macros";
 import { Toggle } from "./fields";
 
 /** The list drops down from the button, or pops up when there isn't room below (wherever the pane is). */
@@ -27,8 +26,8 @@ export function MacroButton() {
   // each laser has its own macros; one without any starts from the shared starting list
   const own = useStore((s) => s.machine?.macros);
   const [starting, setStarting] = useState<Macro[]>([]);
-  const marlin = useStore((s) => capsFor(s.machine).typedGcode);
-  const macros = own ?? (marlin ? MARLIN_MACROS : starting);
+  const its = useStore((s) => macrosFor(s.machine));
+  const macros = own ?? its ?? starting;
   // a laser from a manufacturer's device: its macros are marked, and can be put back as the manufacturer gave them
   const machine = useStore((s) => s.machine);
   const mk = useMemo(() => (machine ? makerMacros(catalog(), machine, macros) : undefined), [machine, macros]);

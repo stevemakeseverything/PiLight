@@ -402,6 +402,28 @@ impl LaserPlugin for Marlin {
     }
 }
 
+/// Smoothieware boards (K40 upgrades): `crate::smoothie`. A GRBL-style laser of protocol family "smoothie", with its own
+/// session (`src-tauri/src/session/smoothie.rs`). Not yet run on a real one (2026-12-25).
+struct Smoothie;
+
+impl LaserPlugin for Smoothie {
+    fn id(&self) -> &'static str {
+        "smoothie"
+    }
+    fn name(&self) -> &'static str {
+        "Smoothieware G-code"
+    }
+    fn controller(&self) -> Controller {
+        Controller::Grbl
+    }
+    fn file_ext(&self) -> &'static str {
+        "gcode"
+    }
+    fn emit(&self, job: &Job, m: &Machine) -> Result<Payload, String> {
+        Ok(Payload::Text(crate::smoothie::emit(job, m)))
+    }
+}
+
 /// WeCreat's Lumos lasers: G-code in WeCreat's own form (`crate::wecreat`), streamed over USB; on Wi-Fi a job goes up as a
 /// file (`src-tauri/src/session/wecreat.rs`). Not yet run on a real one (2026-12-24).
 struct Wecreat;
@@ -614,6 +636,7 @@ impl LaserPlugin for Planned {
 static GRBL: Grbl = Grbl;
 static ALIENCELL: Aliencell = Aliencell;
 static MARLIN: Marlin = Marlin;
+static SMOOTHIE: Smoothie = Smoothie;
 static WECREAT: Wecreat = Wecreat;
 static XTOOL_V2: XtoolV2 = XtoolV2;
 // the D-series' own Wi-Fi connection (the S1 is USB only)
@@ -635,8 +658,8 @@ static TROCEN: Trocen = Trocen;
 
 /// Every plug-in PiLight has. Finding lasers on the network tries them in this order (an xTool that answers on
 /// both its connections is the newer one; an Aliencell answers on its own and on GRBL's).
-pub fn plugins() -> [&'static dyn LaserPlugin; 12] {
-    [&XTOOL_V2, &WECREAT, &XTOOL_D, &ALIENCELL, &GRBL, &MARLIN, &XTOOL_S1, &JCZ, &BSL, &RUIDA, &TOPWISDOM, &TROCEN]
+pub fn plugins() -> [&'static dyn LaserPlugin; 13] {
+    [&XTOOL_V2, &WECREAT, &XTOOL_D, &ALIENCELL, &GRBL, &MARLIN, &SMOOTHIE, &XTOOL_S1, &JCZ, &BSL, &RUIDA, &TOPWISDOM, &TROCEN]
 }
 
 /// The plug-in and name for a USB device, if a plug-in drives it.
@@ -662,6 +685,7 @@ pub fn plugin_for(m: &Machine) -> &'static dyn LaserPlugin {
     match m.controller {
         Controller::Grbl if m.family == "aliencell" => &ALIENCELL,
         Controller::Grbl if m.family == "marlin" => &MARLIN,
+        Controller::Grbl if m.family == "smoothie" => &SMOOTHIE,
         Controller::Grbl if m.family == "wecreat" => &WECREAT,
         Controller::Grbl => &GRBL,
         Controller::Bjjcz => &JCZ,

@@ -51,8 +51,8 @@ pub trait Connect: Sync {
 }
 
 /// Every plug-in's session.
-pub fn connectors() -> [&'static dyn Connect; 10] {
-    [&session::GRBL_CONNECT, &session::ALIENCELL_CONNECT, &session::MARLIN_CONNECT, &session::WECREAT_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT, &session::RUIDA_CONNECT]
+pub fn connectors() -> [&'static dyn Connect; 11] {
+    [&session::GRBL_CONNECT, &session::ALIENCELL_CONNECT, &session::MARLIN_CONNECT, &session::SMOOTHIE_CONNECT, &session::WECREAT_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT, &session::RUIDA_CONNECT]
 }
 
 pub fn connector(id: &str) -> Option<&'static dyn Connect> {

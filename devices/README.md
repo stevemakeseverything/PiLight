@@ -117,6 +117,7 @@ same laser as before, for every power. Where the data came from:
   network camera, or as a USB camera when it's rewired to the computer. The rotary is on the A axis. Not tried on a
   laser yet.
 - K40 on a GRBL board (MKS DLC32, FluidNC…): the stock M2 Nano board isn't supported.
+- K40 on a Smoothieware board (2026-12-25): written from Smoothieware's documentation. Not tried.
 
 ## JCZ and BSL galvos
 

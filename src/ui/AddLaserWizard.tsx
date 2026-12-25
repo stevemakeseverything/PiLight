@@ -366,8 +366,9 @@ function FindStep({ onPick: done, onFile, onCustom, base }: { onPick: (m: Machin
       name: cm?.name ?? (f.desc ? `${f.desc}` : `Laser on ${f.port.split("/").pop()}`),
     });
   };
-  const useMarlin = (f: Found) => {
-    const kb = catalog().find((m) => m.id === "marlin") ?? base;
+  /** Marlin and Smoothieware: the profile is called what the controller is */
+  const useOther = (f: Found) => {
+    const kb = catalog().find((m) => m.id === f.controller) ?? base;
     onPick({ ...kb, kind: kind === "co2" || kind === "fiber" ? kind : "diode", baud: f.baud, connKind: "serial", address: f.port, name: f.desc || `Laser on ${f.port.split("/").pop()}` });
   };
   /** What a Ruida says of itself: its work area ("… 900 × 600 mm"). */
@@ -508,6 +509,7 @@ function FindStep({ onPick: done, onFile, onCustom, base }: { onPick: (m: Machin
   }
   const grbl = found?.filter((f) => f.controller === "grbl") ?? [];
   const marlin = found?.filter((f) => f.controller === "marlin") ?? [];
+  const smoothie = found?.filter((f) => f.controller === "smoothie") ?? [];
   const none = found && net && galvos && !found.length && !net.length && !galvos.length;
   return (
     <div className="wiz-form">
@@ -538,9 +540,21 @@ function FindStep({ onPick: done, onFile, onCustom, base }: { onPick: (m: Machin
           <Segmented<LaserKind> value={kind} onChange={setKind} options={[["diode", tr("Diode")], ["co2", tr("CO2")], ["fiber", tr("Fiber")]]} />
           <div className="muted-text">{tr("A Marlin controller can't say what kind of laser it drives, or how big it is: pick the type above, then the laser, and set its work area in Device Settings.")}</div>
           {marlin.map((f) => (
-            <button key={f.port} className="wiz-found" onClick={() => useMarlin(f)}>
+            <button key={f.port} className="wiz-found" onClick={() => useOther(f)}>
               <b>{f.desc || f.port.split("/").pop()}</b>
               <span>{f.firmware}{" "}{tr("· USB")}{" "}{f.port} · {f.baud.toLocaleString()}{" "}{tr("baud")}</span>
+            </button>
+          ))}
+        </>
+      )}
+      {smoothie.length > 0 && (
+        <>
+          <Segmented<LaserKind> value={kind} onChange={setKind} options={[["co2", tr("CO2")], ["diode", tr("Diode")], ["fiber", tr("Fiber")]]} />
+          <div className="muted-text">{tr("A Smoothieware controller can't say what kind of laser it drives, or how big it is: pick the type above, then the laser, and set its work area in Device Settings.")}</div>
+          {smoothie.map((f) => (
+            <button key={f.port} className="wiz-found" onClick={() => useOther(f)}>
+              <b>{f.desc || f.port.split("/").pop()}</b>
+              <span>{f.firmware}{" "}{tr("· USB")}{" "}{f.port}</span>
             </button>
           ))}
         </>
@@ -949,7 +963,7 @@ export function ConnectStep({ m, up, onTested, auto = true }: { m: Machine; up: 
   const brand = makerApp ? driverOf(m)!.label : "";
   const applyFound = (kind: ConnKind) => {
     const ip = (m.address ?? "").split(":")[0];
-    if (kind === "tcp") { up({ controller: "grbl", family: m.family === "marlin" ? "marlin" : "", connKind: "tcp", address: ip }); setPortText("23"); }
+    if (kind === "tcp") { up({ controller: "grbl", family: m.family === "marlin" || m.family === "smoothie" ? m.family : "", connKind: "tcp", address: ip }); setPortText("23"); }
     else up({ controller: "xtool", family: kind === "xtool-v2" ? "xtool-v2" : "xtool-d", connKind: kind, address: ip });
     setTest({ ok: true, text: kind === "tcp" ? tr("Switched to a GRBL laser on the network. Test it again to check.") : tr("Switched to that xTool connection. Test it again to check.") });
   };

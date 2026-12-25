@@ -176,7 +176,7 @@ export function pageProblems(pages: unknown): string[] {
 
 /** Whether the device's driver sends jobs as plain G-code (GRBL, xTool D-series and S1), where page fields' G-code goes. */
 function sendsGcode(j: Json): boolean {
-  return ["grbl", "marlin", "xtool-d", "xtool-s1"].includes(j?.driver?.id);
+  return ["grbl", "marlin", "smoothie", "xtool-d", "xtool-s1"].includes(j?.driver?.id);
 }
 
 /** A device's custom layer fields as a laser keeps them (numbers; yes/no as 1 / 0). */

@@ -3,7 +3,7 @@
 //! fired, and settings are only read. A port on an FTDI chip may be a Ruida's,
 //! which reads GRBL's questions as scrambled commands: it's asked as a Ruida first.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -14,7 +14,7 @@ use crate::serialports::PortInfo;
 #[serde(rename_all = "camelCase")]
 pub struct Found {
     pub port: String,
-    /// "grbl", "marlin" or "ruida"
+    /// "grbl", "marlin", "smoothie" or "ruida"
     pub controller: &'static str,
     /// USB maker / product, when the port says
     pub desc: String,
@@ -49,6 +49,22 @@ pub fn is_marlin(lines: &[String]) -> bool {
     lines.iter().any(|l| l.starts_with("echo:Unknown command") || l.starts_with("echo:Marlin") || l.contains("FIRMWARE_NAME:Marlin") || l.starts_with("Marlin "))
 }
 
+/// It's Smoothieware (K40 upgrade boards): it says so when asked, and greets with its name when it's plugged in.
+pub fn is_smoothie(lines: &[String]) -> bool {
+    lines.iter().any(|l| l.contains("FIRMWARE_NAME:Smoothie") || l == "Smoothie")
+}
+
+/// What runs the laser, by what it said: a protocol family of PiLight's ("" for GRBL), and its name.
+pub fn firmware(lines: &[String]) -> (&'static str, &'static str) {
+    if is_smoothie(lines) {
+        ("smoothie", "Smoothieware")
+    } else if is_marlin(lines) {
+        ("marlin", "Marlin")
+    } else {
+        ("", "GRBL")
+    }
+}
+
 /// Talk to one port at one speed; Some(lines) if a laser controller answered.
 pub fn ask(port: &str, baud: u32) -> Option<Vec<String>> {
     ask_for(port, baud, LISTEN)
@@ -61,6 +77,32 @@ fn ask_for(port: &str, baud: u32, listen: Duration) -> Option<Vec<String>> {
     let _ = sp.write_all(b"\r\n\r\n");
     std::thread::sleep(Duration::from_millis(80));
     let _ = sp.write_all(b"$I\n$$\n");
+    let text = listen_to(sp.as_mut(), listen);
+    // gibberish at the wrong speed: mostly non-text bytes
+    let printable = text.iter().filter(|b| b.is_ascii_graphic() || b.is_ascii_whitespace()).count();
+    if text.is_empty() || printable * 10 < text.len() * 9 {
+        return None;
+    }
+    let mut lines = lines_of(&text);
+    let laserish = lines.iter().any(|l| {
+        let low = l.to_lowercase();
+        low.starts_with("grbl") || low.starts_with("[ver:") || low.starts_with("$13") || low.starts_with("$30=") || low.contains("grblhal") || low.contains("fluidnc")
+    });
+    if laserish || is_marlin(&lines) {
+        return Some(lines);
+    }
+    // it answers, but not as GRBL does: Smoothieware only says its name when asked this way
+    let _ = sp.write_all(b"M115\n");
+    lines.extend(lines_of(&listen_to(sp.as_mut(), LISTEN)));
+    (is_smoothie(&lines) || is_marlin(&lines)).then_some(lines)
+}
+
+fn lines_of(text: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(text).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
+}
+
+/// What it says, until it's quiet again.
+fn listen_to(sp: &mut dyn serialport::SerialPort, listen: Duration) -> Vec<u8> {
     let mut text = Vec::new();
     let start = Instant::now();
     let mut last = Instant::now();
@@ -79,18 +121,7 @@ fn ask_for(port: &str, baud: u32, listen: Duration) -> Option<Vec<String>> {
             }
         }
     }
-    // gibberish at the wrong speed: mostly non-text bytes
-    let printable = text.iter().filter(|b| b.is_ascii_graphic() || b.is_ascii_whitespace()).count();
-    if text.is_empty() || printable * 10 < text.len() * 9 {
-        return None;
-    }
-    let s = String::from_utf8_lossy(&text);
-    let lines: Vec<String> = s.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
-    let laserish = lines.iter().any(|l| {
-        let low = l.to_lowercase();
-        low.starts_with("grbl") || low.starts_with("[ver:") || low.starts_with("$13") || low.starts_with("$30=") || low.contains("grblhal") || low.contains("fluidnc")
-    });
-    (laserish || is_marlin(&lines)).then_some(lines)
+    text
 }
 
 /// FTDI's USB vendor id: the chip Ruida controllers have on their USB socket.
@@ -116,9 +147,9 @@ fn find_on(ports: Vec<PortInfo>, ruida: &dyn Fn(&str) -> Option<String>, ask: &d
                     .iter()
                     .find(|l| l.to_lowercase().starts_with("grbl") || l.starts_with("[VER:"))
                     .cloned();
-                let marlin = firmware.is_none() && is_marlin(&lines);
-                let firmware = firmware.unwrap_or_else(|| if marlin { "Marlin firmware" } else { "GRBL-compatible" }.into());
-                out.push(Found { port: port.clone(), controller: if marlin { "marlin" } else { "grbl" }, desc: desc.clone(), baud, firmware, lines });
+                let family = if firmware.is_none() { self::firmware(&lines).0 } else { "" };
+                let firmware = firmware.unwrap_or_else(|| match family { "marlin" => "Marlin firmware", "smoothie" => "Smoothieware", _ => "GRBL-compatible" }.into());
+                out.push(Found { port: port.clone(), controller: if family.is_empty() { "grbl" } else { family }, desc: desc.clone(), baud, firmware, lines });
                 break;
             }
         }
@@ -160,5 +191,9 @@ mod tests {
         let f = find_on(vec![port("snap", 0x1a86)], &|_| None, &marlin);
         assert_eq!((f[0].controller, f[0].baud), ("marlin", 250_000));
         assert!(!is_marlin(&["Grbl 1.1h".into(), "ok".into()]));
+        // a K40 with a Smoothieware board: it doesn't know $$, and says what it is when asked
+        let smoothie = |_: &str, _: u32| Some(vec!["error:Invalid statement".to_string(), "FIRMWARE_NAME:Smoothieware, FIRMWARE_VERSION:edge".into(), "ok".into()]);
+        let f = find_on(vec![port("k40", 0x1d50)], &|_| None, &smoothie);
+        assert_eq!((f[0].controller, f[0].firmware.as_str()), ("smoothie", "Smoothieware"));
     }
 }

@@ -49,8 +49,11 @@ function readDevice(d: Record<string, unknown>): LbDevice {
     notes.push(t("LightBurn's “{Name}” controller is treated as GRBL G-code.", { Name: String(String(d.Name)) }));
   patch.controller = controller;
   const marlin = controller === "grbl" && kind.includes("marlin");
+  const smoothie = controller === "grbl" && kind.includes("smoothie");
+  // its power scale stays PiLight's own: the driver puts it on the board's
+  if (smoothie) Object.assign(patch, { family: "smoothie", sMax: 1000, dynamicPower: true, arcFitting: false } satisfies Partial<Machine>);
   if (marlin) Object.assign(patch, { family: "marlin", sMax: 255, dynamicPower: false, arcFitting: false } satisfies Partial<Machine>);
-  found.push(`controller: ${controller === "grbl" ? (marlin ? "Marlin" : kind.includes("custom gcode") ? "custom G-code" : "GRBL") : controller === "ruida" ? "Ruida" : controller === "topwisdom" ? "TopWisdom" : controller === "trocen" ? "Trocen" : controller === "bsl" ? t("BSL galvo") : t("EZCAD galvo")}`);
+  found.push(`controller: ${controller === "grbl" ? (marlin ? "Marlin" : smoothie ? "Smoothieware" : kind.includes("custom gcode") ? "custom G-code" : "GRBL") : controller === "ruida" ? "Ruida" : controller === "topwisdom" ? "TopWisdom" : controller === "trocen" ? "Trocen" : controller === "bsl" ? t("BSL galvo") : t("EZCAD galvo")}`);
   if (controller === "bjjcz" || controller === "bsl") Object.assign(patch, { motion: "galvo", origin: "center", kind: "fiber" } satisfies Partial<Machine>);
 
   const w = num(d.Width), h = num(d.Height);
@@ -126,7 +129,7 @@ function readDevice(d: Record<string, unknown>): LbDevice {
   }
 
   const sMax = num(s.S_Scale);
-  if (sMax) {
+  if (sMax && !smoothie) {
     patch.sMax = sMax;
     found.push(t("max power S{sMax}", { sMax: String(sMax) }));
   }

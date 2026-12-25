@@ -230,7 +230,7 @@ function MachinePage({ m, up }: DeviceTabProps) {
           <div className="grid2">
             <Select<LaserKind> label={t("Device type")} value={m.kind} onChange={(kind) => up(kind === "plasma" ? plasmaPatch(m) : kind === "blade" ? bladePatch(m) : isCutter(m) ? { kind, fileOnly: false, connKind: undefined } : { kind })} options={[["diode", t("Diode")], ["co2", t("CO2")], ["fiber", t("Fiber")], ["mopa", t("MOPA fiber")], ["uv", t("UV")], ["plasma", t("Plasma")], ["blade", t("Blade (vinyl)")]]} />
             <Select<Machine["motion"]> label={t(t("Motion"))} value={m.motion} onChange={(motion) => up({ motion })} options={[["gantry", t("Gantry (XY)")], ["galvo", t("Galvo (scan head)")]]} />
-            <Select<Controller | "marlin"> label={t(t("Controller"))} value={capsFor(m).typedGcode ? "marlin" : m.controller} onChange={(c) => up(controllerPatch(m, c))} options={[["grbl", t("GRBL / grblHAL")], ["marlin", "Marlin"], ["xtool", "xTool"], ["ruida", t("Ruida")], ["topwisdom", "TopWisdom"], ["trocen", "Trocen"], ["bjjcz", t("BJJCZ / EZCAD")], ["bsl", t("BSL galvo")]]} />
+            <Select<Controller | "marlin" | "smoothie"> label={t(t("Controller"))} value={m.controller === "grbl" && (m.family === "marlin" || m.family === "smoothie") ? m.family : m.controller} onChange={(c) => up(controllerPatch(m, c))} options={[["grbl", t("GRBL / grblHAL")], ["marlin", "Marlin"], ["smoothie", "Smoothieware"], ["xtool", "xTool"], ["ruida", t("Ruida")], ["topwisdom", "TopWisdom"], ["trocen", "Trocen"], ["bjjcz", t("BJJCZ / EZCAD")], ["bsl", t("BSL galvo")]]} />
             {!isCutter(m) && <Num label={t("Laser power")} unit="W" value={m.watts} min={0.1} step={1} onChange={(watts) => up({ watts })} hint={t("Optical output — used when simulating and for reference")} />}
           </div>
         </section>
@@ -317,7 +317,7 @@ function MotionPage({ m, up }: DeviceTabProps) {
         <section>
           <h3>{t("Motion & power")}</h3>
           <div className="grid2">
-            <Num label={t("Max power value")} value={m.sMax} min={1} step={1} onChange={(sMax) => up({ sMax: Math.round(sMax) })} hint={capsFor(m).typedGcode ? t("The S value that means full power (255 on most Marlin boards)") : t("The S value that means 100 % — GRBL's $30 (often 1000, or 255)")} />
+            {m.family !== "smoothie" && <Num label={t("Max power value")} value={m.sMax} min={1} step={1} onChange={(sMax) => up({ sMax: Math.round(sMax) })} hint={capsFor(m).typedGcode ? t("The S value that means full power (255 on most Marlin boards)") : t("The S value that means 100 % — GRBL's $30 (often 1000, or 255)")} />}
             <Num label={t("Max speed")} unit="mm/s" speedUnit={su} value={m.maxRate / 60} min={0.1} step={1} onChange={(v) => up({ maxRate: v * 60 })} hint={t("Used for travel moves and time estimates (GRBL's $110/$111)")} />
             <Num label={t("Acceleration")} value={m.accel} min={1} step={100} onChange={(accel) => up({ accel })} hint={t("mm/s² — for time estimates ($120/$121)")} />
             <Num label={t("Beam spot")} unit="mm" value={m.spot} min={0.01} step={0.01} onChange={(spot) => up({ spot })} hint={t("Burned line width, for simulating and default line intervals")} />
@@ -500,7 +500,7 @@ function ControllerSection({ m, up }: DeviceTabProps) {
           </div>
         </>
       )}
-      {/* GRBL and Marlin lasers and the virtual laser (a GRBL simulation) */}
+      {/* GRBL, Marlin and Smoothieware lasers and the virtual laser (a GRBL simulation) */}
       {faint && (
         // the checkbox with its power (% of full) right beside it, no label, greyed while off: it's never more than 5 (the user)
         <div className="frame-low">

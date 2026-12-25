@@ -8,6 +8,7 @@
 //! [`Emulator::tick`], and read replies with [`Emulator::take_output`].
 
 pub mod marlin;
+pub mod smoothie;
 
 use std::collections::{BTreeMap, VecDeque};
 

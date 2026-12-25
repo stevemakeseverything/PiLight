@@ -48,10 +48,22 @@ export const MARLIN_STARTERS: Omit<Macro, "id">[] = [
   { name: "Laser settings", gcode: "M503 ; list the laser's settings in the Console" },
 ];
 
+/** And on Smoothieware, where the laser is only ever on during a cut, so there's no code to turn it off. */
+export const SMOOTHIE_STARTERS: Omit<Macro, "id">[] = [
+  { name: "Home", gcode: "$H ; find the home switches" },
+  { name: "Go to origin", gcode: "G90\nG0 X0 Y0 F3000" },
+  { name: "Laser info", gcode: "M115 ; firmware version" },
+  { name: "Laser settings", gcode: "M503 ; list the board's settings in the Console" },
+];
+
 /** What the macro list starts with on a Marlin laser. */
 export const MARLIN_MACROS: Macro[] = MARLIN_STARTERS.map((s, i) => ({ id: `m-marlin-${i}`, ...s }));
 
-export const startersFor = (m: Machine | null) => (m && capsFor(m).typedGcode ? MARLIN_STARTERS : STARTERS);
+const SMOOTHIE_MACROS: Macro[] = SMOOTHIE_STARTERS.map((s, i) => ({ id: `m-smoothie-${i}`, ...s }));
+/** The list's own start on a laser that takes G-code but none of GRBL's $ commands (null: GRBL's) */
+export const macrosFor = (m: Machine | null) => (!m || !capsFor(m).typedGcode ? null : m.family === "smoothie" ? SMOOTHIE_MACROS : MARLIN_MACROS);
+
+export const startersFor = (m: Machine | null) => (m && capsFor(m).typedGcode ? (m.family === "smoothie" ? SMOOTHIE_STARTERS : MARLIN_STARTERS) : STARTERS);
 
 /** The lines a macro sends: comments stripped, blanks dropped. */
 export function macroLines(gcode: string): string[] {
@@ -96,7 +108,7 @@ export function checkMacro(gcode: string): MacroCheck {
   return { fires, leavesRelative: relative, writesSettings: writes, leavesOn: on && fires };
 }
 
-/** Lasers that take G-code a line at a time: GRBL's (USB, network, and the virtual laser, which is GRBL too) and Marlin's.
+/** Lasers that take G-code a line at a time: GRBL's (USB, network, and the virtual laser, which is GRBL too), Marlin's and Smoothieware's.
  *  Macros, moving the head to a place, and framing with a faint beam are for these. */
 export const takesGcode = (m: Machine | null) => !!m && (capsFor(m).grblCommands || capsFor(m).typedGcode || !!m.virtualLaser);
 

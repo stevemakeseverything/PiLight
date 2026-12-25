@@ -78,7 +78,7 @@ export interface DriverCaps {
   /** it takes GRBL commands: its $ settings (read on connect, Machine Settings ▸ Read), $H to home, macros, the
    *  G-code tab, and a USB speed PiLight can find */
   grblCommands?: boolean;
-  /** it takes G-code moves and macros one line at a time, as GRBL does, without GRBL's $ settings (Marlin) */
+  /** it takes G-code moves and macros one line at a time, as GRBL does, without GRBL's $ settings (Marlin, Smoothieware) */
   typedGcode?: boolean;
   /** its jobs are plain G-code PiLight writes, so Device Settings ▸ G-code (start / end of each job, air) applies */
   gcodeJobs?: boolean;
@@ -247,6 +247,37 @@ export const DRIVERS: DriverDescriptor[] = [
     },
     settings: {
       sMax: n(1, 100000, t("The S value that means full power (255 on most Marlin boards)")),
+      maxRate: n(1), accel: n(1), baud: n(1200, 4000000),
+      homeOnConnect: b(), zReverse: b(t("Deeper focus is +Z")),
+      gcode: { type: "object" },
+    },
+  },
+  {
+    // Smoothieware (K40 upgrade boards): crates/core/src/smoothie.rs writes its G-code from the GRBL one and puts its power
+    // on the board's scale, src-tauri/src/session/smoothie.rs runs it. Not tried on a real laser yet.
+    id: "smoothie", version: 1, name: "Smoothieware", controller: "grbl", label: "Smoothieware",
+    motion: ["gantry"], kinds: ["diode", "co2", "fiber"], links: ["usb", "ethernet", "file"],
+    baseByKind: { diode: "smoothie", co2: "smoothie", fiber: "smoothie" },
+    caps: { jog: true, typedGcode: true, gcodeJobs: true, recorder: "grbl" },
+    note: t("PiLight's Smoothieware support is new and hasn't been tried on many lasers. Start with a small job at low power, and stay with the laser."),
+    options: {
+      fullPower: {
+        values: ["1", "100", "255", "1000"], default: "1",
+        hint: t("Leave this at 1 unless the board's config file has another laser_module_maximum_s_value. A number that's too high gives far too much power"),
+        user: { label: t("S value for full power"), values: { 1: "1", 100: "100", 255: "255", 1000: "1000" } },
+      },
+      laserEnable: {
+        values: ["none", "m3"], default: "none",
+        hint: t("Only for boards that switch the laser on with M3 and off with M5. Try it if the laser never comes on"),
+        user: { label: t("Laser on and off codes"), values: { none: t("Not needed"), m3: t("Send M3 and M5") } },
+      },
+    },
+    layerFields: {
+      default: ["speed", "power", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
+      optional: [...Z],
+      limits: { power: { min: 0, max: 100 }, speed: { min: 0 } },
+    },
+    settings: {
       maxRate: n(1), accel: n(1), baud: n(1200, 4000000),
       homeOnConnect: b(), zReverse: b(t("Deeper focus is +Z")),
       gcode: { type: "object" },
@@ -484,7 +515,7 @@ export const driverById = (id: string): DriverDescriptor | undefined => DRIVERS.
 /** The driver a laser runs on (from its controller and protocol family). */
 export function driverOf(m: { controller?: string; family?: string } | null | undefined): DriverDescriptor | undefined {
   switch (m?.controller) {
-    case "grbl": return driverById(m.family === "aliencell" || m.family === "marlin" || m.family === "wecreat" ? m.family : "grbl");
+    case "grbl": return driverById(m.family === "aliencell" || m.family === "marlin" || m.family === "smoothie" || m.family === "wecreat" ? m.family : "grbl");
     case "bjjcz": return driverById("jcz");
     case "bsl": return driverById("bsl");
     case "ruida": return driverById("ruida");

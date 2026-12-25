@@ -809,7 +809,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   let pairs = 0;
   for (const m of ms) {
     if (m.controller === "xtool" && !ownDriver(m)) continue;
-    if (m.family === "aliencell" || m.family === "wecreat" || m.family === "marlin" || m.controller === "ruida" || m.controller === "topwisdom" || m.controller === "trocen") continue; // a driver of its own since 2026-12-08, checked below
+    if (m.family === "aliencell" || m.family === "wecreat" || m.family === "marlin" || m.family === "smoothie" || m.controller === "ruida" || m.controller === "topwisdom" || m.controller === "trocen") continue; // a driver of its own since 2026-12-08, checked below
     const k = capsFor(m);
     const d = driverOf(m);
     const why = (w: string) => differ.push(`${m.name} (${m.kind}, ${m.motion}): ${w}`);
@@ -1395,6 +1395,25 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   ok(!dev.problems.length && dev.json.driver.id === "marlin" && dev.json.driver.settings?.options?.laserPower === "fan" && dev.json.driver.settings?.sMax === undefined, `Marlin: written as a device (${JSON.stringify(dev.json.driver)})`);
   const lb = parseLbdev(JSON.stringify({ DeviceList: [{ Name: "Marlin", DisplayName: "My printer 10W", Width: 220, Height: 220, Settings: { BaudRate: 250000 } }] }))[0].patch;
   ok(lb.family === "marlin" && lb.sMax === 255 && lb.baud === 250000, "a LightBurn file for a Marlin laser sets it up as one");
+}
+
+// Smoothieware: the same, with its power kept on PiLight's own scale (the driver puts it on the board's)
+{
+  const entry = LASER_CATALOG.find((c) => c.maker === "K40")!.models.find((x) => x.model.includes("Smoothieware"))!;
+  const m = fillMachine(fromCatalog(profiles, "K40", entry, 40)!);
+  const k = capsFor(m);
+  ok(driverOf(m)?.id === "smoothie" && m.family === "smoothie" && m.sMax === 1000 && !m.arcFitting && m.options?.fullPower === "1" && m.options?.laserEnable === "none", "Smoothieware: its own driver, full power at S1 unless told otherwise");
+  ok(k.jog && k.typedGcode && k.gcodeJobs && !k.grblCommands && !entry.verified && m.kind === "co2", "Smoothieware: moves and takes macros, no $ settings, not verified");
+  ok(connKindsFor(m).map(([c]) => c).slice(0, 2).join() === "serial,tcp", `Smoothieware: USB and network (${connKindsFor(m).map(([c]) => c)})`);
+  ok(![...catalogOn(profiles, "grbl")].some((c) => c.models.includes(entry)), "a GRBL laser that was found isn't offered as a Smoothieware one");
+  const grbl = { ...profiles.find((p) => p.id === "diode-10w")!, sMax: 255 };
+  for (const from of [grbl, { ...grbl, ...controllerPatch(grbl, "marlin") } as Machine]) {
+    const to = { ...from, ...controllerPatch(from, "smoothie") } as Machine;
+    ok(driverOf(to)?.id === "smoothie" && to.sMax === 1000 && to.options?.fullPower === "1" && !("laserPower" in to.options!), "Device Settings: choosing Smoothieware takes its power scale");
+    ok(driverOf({ ...to, ...controllerPatch(to, "grbl") } as Machine)?.id === "grbl", "and choosing GRBL goes back");
+  }
+  const lb = parseLbdev(JSON.stringify({ DeviceList: [{ Name: "Smoothieware", DisplayName: "My K40 40W", Width: 300, Height: 200, Settings: { S_Scale: 255 } }] }))[0].patch;
+  ok(lb.family === "smoothie" && lb.sMax === 1000, "a LightBurn file for a Smoothieware laser sets it up as one");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

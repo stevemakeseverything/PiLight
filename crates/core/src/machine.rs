@@ -601,6 +601,20 @@ pub fn presets() -> Vec<Machine> {
             arc_fitting: false,
             ..plain.clone()
         },
+        // Smoothieware: PiLight counts power 0-1000 as for GRBL, and `crate::smoothie` puts it on the board's own scale
+        Machine {
+            id: "smoothie".into(),
+            name: "CO2 40 W · 300×200 · Smoothieware".into(),
+            family: "smoothie".into(),
+            kind: LaserKind::Co2,
+            watts: 40.0,
+            spot: 0.15,
+            bed_w: 300.0,
+            bed_h: 200.0,
+            s_max: 1000.0,
+            arc_fitting: false,
+            ..plain.clone()
+        },
         Machine {
             id: "co2-ruida".into(),
             name: "CO2 80 W · 900×600 · Ruida (prototype)".into(),
