@@ -125,9 +125,12 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     box-shadow: 0 40px 90px rgba(0,0,0,.6), 0 0 70px rgba(90,160,255,.35); }
   .shot img { position: absolute; max-width: none; }
   .left { position: absolute; left: 96px; top: 84px; width: ${shot ? 600 : 760}px; }
-  .brand img { width: 52px; height: 52px; vertical-align: -10px; margin-right: 12px; }
+  .brand img { width: 66px; height: 66px; vertical-align: top; margin-right: 12px; }
   .brand { font-size: 46px; font-weight: 800; letter-spacing: .5px; }
   .brand .pi { color: #8ec5ff; } .brand .light { color: #ffd97d; }
+  /* every logo says this, as wide as the name (the user, 2026-12-24) */
+  .brand .name { display: inline-block; vertical-align: top; line-height: 1.05; }
+  .brand .sub { display: block; width: 0; min-width: 100%; white-space: nowrap; font-size: 17.9px; font-weight: 600; letter-spacing: 0; color: #dbe7f7; }
   .ver { font-size: 236px; font-weight: 800; line-height: .95; letter-spacing: -6px; margin: 18px 0 10px;
     background: linear-gradient(180deg, #ffffff 0%, #d6e8ff 55%, #8ec5ff 100%); -webkit-background-clip: text; color: transparent;
     filter: drop-shadow(0 0 28px rgba(120,180,255,.55)); }
@@ -144,7 +147,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   </defs>${beams}<ellipse cx="${cx}" cy="${cy}" rx="420" ry="230" fill="url(#glow)"/></svg>
   ${shot ? shotHtml : `<img class="icon" src="data:image/png;base64,${icon}">`}
   <div class="left">
-    <div class="brand">${shot ? `<img src="data:image/png;base64,${icon}">` : ""}<span class="pi">Pi</span><span class="light">Light</span></div>
+    <div class="brand">${shot ? `<img src="data:image/png;base64,${icon}">` : ""}<span class="name"><span class="pi">Pi</span><span class="light">Light</span><span class="sub">Freedom to Create</span></span></div>
     <div class="ver">${esc(big)}</div>
     <div class="head">${esc(headline)}</div>
     <ul>${shown.map((x) => `<li>${esc(x)}</li>`).join("")}${more > 0 ? `<li>and ${more} more</li>` : ""}</ul>
