@@ -520,7 +520,15 @@ async function startJobNow() {
   if (simulating(s)) {
     await openSimWindow(); // watch it burn, from the first move
     // what the simulation can play (the laser's own code stays in the preview)
-    if (s.machine) gcode = await api.simulatedGcode(await laserDoc(doc, s.machine), placedMachine(s.machine));
+    if (s.machine) {
+      const [code, fewer] = await api.simulatedGcode(await laserDoc(doc, s.machine), placedMachine(s.machine));
+      gcode = code;
+      if (fewer) {
+        const text = t("This is a long job, so the simulation runs fewer passes of each layer. The laser runs them all.");
+        log({ dir: "info", text });
+        toast(text, "info");
+      }
+    }
   }
   if (stopped()) return;
   // "Sending the job to the laser…" from here until the laser has the file (or it fails)

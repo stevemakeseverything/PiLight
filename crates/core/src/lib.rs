@@ -248,16 +248,46 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     Ok(Output { gcode, binary, stats, preview, preview_of, listed_only: listed < total, layer_ids, warnings, off_bed, hull, moved })
 }
 
-/// Moves a simulated job may hold when the laser repeats its passes itself (`Section::repeat`): past it, one pass.
+/// Moves a simulated job may hold with all its passes. Past it, layers whose passes are all the same get fewer
+/// (`fewer_passes`), and one a laser repeats itself (`Section::repeat`) gets one.
 const MAX_SIMULATED: usize = 3_000_000;
+
+/// About how many moves a job past `MAX_SIMULATED` is brought down to.
+const LONG_SIMULATED: usize = 1_000_000;
+
+/// The design with fewer passes on the layers that go over the same lines again each pass, or None when there are none.
+/// Eight layers of 40 passes ran all of the first layer's before the second began, which took minutes (PiLight#200).
+fn fewer_passes(doc: &Doc, moves: usize) -> Option<Doc> {
+    let share = LONG_SIMULATED as f64 / moves as f64;
+    let mut out = doc.clone();
+    let mut fewer = false;
+    for l in &mut out.layers {
+        // these change from pass to pass, or clean between another layer's
+        let same = l.angle_step == 0.0 && l.z_step == 0.0 && l.dither != model::Dither::Slices && l.cleans.is_empty();
+        if same && l.passes > 1 {
+            l.passes = ((l.passes as f64 * share) as u32).max(1);
+            fewer = true;
+        }
+    }
+    fewer.then_some(out)
+}
 
 /// The job for this laser simulated (the Laser pane's Simulate): planned as for the laser itself, but written as plain
 /// GRBL G-code, which is all the simulation takes. No driver's own format (the X1's is a file), none of the
-/// manufacturer's G-code, and full power is the simulation's S1000.
-pub fn simulated_gcode(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<String, String> {
+/// manufacturer's G-code, and full power is the simulation's S1000. True with it when a long job got fewer passes.
+pub fn simulated_gcode(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<(String, bool), String> {
     let mut job = plan::plan(doc, machine, images)?;
+    let count = |job: &plan::Job| job.sections.iter().map(|s| s.moves.len() * s.repeat.max(1) as usize).sum::<usize>();
+    let mut all = count(&job);
+    let mut fewer = false;
+    if all > MAX_SIMULATED {
+        if let Some(d) = fewer_passes(doc, all) {
+            job = plan::plan(&d, machine, images)?;
+            all = count(&job);
+            fewer = true;
+        }
+    }
     // passes the laser would repeat itself: each one written out
-    let all: usize = job.sections.iter().map(|s| s.moves.len() * s.repeat.max(1) as usize).sum();
     // its G-code goes to the window whole (a laser that takes its jobs bit by bit has a higher limit)
     if job.sections.iter().map(|s| s.moves.len()).sum::<usize>() > plan::MAX_MOVES {
         return Err(format!("This job is too big to simulate: it has more than {} million moves.", plan::MAX_MOVES / 1_000_000));
@@ -279,7 +309,7 @@ pub fn simulated_gcode(doc: &Doc, machine: &Machine, images: &ImageStore) -> Res
         page_sends: Vec::new(),
         ..machine.clone()
     };
-    Ok(gcode::emit_grbl(&job, &m))
+    Ok((gcode::emit_grbl(&job, &m), fewer))
 }
 
 #[cfg(test)]
@@ -532,7 +562,8 @@ mod tests {
             doc.layers.push(Layer { id: "b".into(), mode: LayerMode::Fill, interval: 2.0, overscan: 0.0, ..Default::default() });
             doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(30.0, 35.0, 30.0)] }));
             doc.items.push(Item::Vector(VectorItem { id: "2".into(), layer_id: "b".into(), name: "in".into(), paths: vec![square(40.0, 45.0, 10.0)] }));
-            let gcode = simulated_gcode(&doc, &m, &ImageStore::new()).unwrap();
+            let (gcode, fewer) = simulated_gcode(&doc, &m, &ImageStore::new()).unwrap();
+            assert!(!fewer);
             let mut emu = grbl_sim::Emulator::new(m.bed_w, m.bed_h, m.max_rate);
             emu.take_output();
             for line in gcode.lines() {
@@ -552,6 +583,26 @@ mod tests {
             assert!(near(pts.iter().map(|p| p.1).fold(lo, f64::min), 35.0) && near(pts.iter().map(|p| p.1).fold(hi, f64::max), 65.0), "{id}");
             assert!(burns.iter().map(|b| b.power).fold(0.0, f32::max) > 0.75, "{id}: full power is S1000");
         }
+    }
+
+    /// Layers of many passes, too long to simulate whole: fewer passes, so every layer gets its turn (PiLight#200)
+    #[test]
+    fn a_long_simulation_runs_fewer_passes() {
+        let m = machine::presets().into_iter().find(|m| m.motion == machine::Motion::Galvo).unwrap();
+        let mut doc = Doc::default();
+        for (i, id) in ["a", "b"].into_iter().enumerate() {
+            doc.layers.push(Layer { id: id.into(), name: id.into(), mode: LayerMode::Fill, interval: 0.02, overscan: 0.0, passes: 1000, ..Default::default() });
+            doc.items.push(Item::Vector(VectorItem { id: id.into(), layer_id: id.into(), name: id.into(), paths: vec![square(20.0 + 30.0 * i as f64, 30.0, 20.0)] }));
+        }
+        let all = plan::plan(&doc, &m, &ImageStore::new()).unwrap().sections.iter().map(|s| s.moves.len() * s.repeat.max(1) as usize).sum::<usize>();
+        assert!(all > MAX_SIMULATED, "{all}");
+        let (gcode, fewer) = simulated_gcode(&doc, &m, &ImageStore::new()).unwrap();
+        let lines = gcode.lines().count();
+        assert!(fewer && lines <= LONG_SIMULATED * 11 / 10 && lines > LONG_SIMULATED / 2, "{lines}");
+        assert!(gcode.contains("Layer 'a'") && gcode.contains("Layer 'b'"));
+        // passes that differ stay as they are
+        doc.layers.iter_mut().for_each(|l| l.angle_step = 10.0);
+        assert!(fewer_passes(&doc, all).is_none());
     }
 
     #[test]

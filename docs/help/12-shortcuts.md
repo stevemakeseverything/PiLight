@@ -270,6 +270,7 @@ Other ways to zoom and pan, whatever the setting:
 - **Hold Space and drag** to pan, or drag with the **middle mouse button**, or pick the **Pan** tool (**H**) and drag.
 - Use the zoom keys: **⌘=** (Ctrl+=) zooms in, **⌘-** (Ctrl+-) zooms out, **⌘0** (Ctrl+0) shows the whole work area,
   and **⇧⌘0** (Ctrl+Shift+0) zooms to the selection.
+- **+** and **-** on their own zoom too, handy with a pen tablet.
 
 > **Tip:** On Windows and Linux with **Scroll zooms** chosen, Ctrl + scroll zooms too. Pan with Space + drag or the
 > middle mouse button.

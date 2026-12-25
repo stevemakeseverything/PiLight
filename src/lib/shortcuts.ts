@@ -54,6 +54,11 @@ export const ZOOM_KEYS: Record<string, { id: string; what: string }> = {
   // ⇧⌘0 / LightBurn's ⇧⌘A (Zoom to Selection) are menu keys (menu.rs)
 };
 
+/** + and - on their own (= and _ too, the same keys without or with Shift) zoom, unless the user gave the key a command
+ *  (PiLight#199: a pen tablet has no wheel). By the character typed, so the number pad's and other layouts' work. */
+export const plainZoom = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey">): string | null =>
+  e.metaKey || e.ctrlKey || e.altKey ? null : e.key === "+" || e.key === "=" ? "view.zoomIn" : e.key === "-" || e.key === "_" ? "view.zoomOut" : null;
+
 export const toolKeys = (lightburn: boolean): Record<string, Tool> =>
   lightburn ? Object.fromEntries(Object.entries(TOOL_KEYS).filter(([k]) => !LB_ACTION_KEYS[k])) : TOOL_KEYS;
 export const actionKeys = (lightburn: boolean) => (lightburn ? LB_ACTION_KEYS : ACTION_KEYS);

@@ -488,7 +488,7 @@ async fn generate(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<p
 
 /// The job as a simulation of this laser takes it (plain GRBL G-code, whatever the laser itself is sent).
 #[tauri::command]
-async fn simulated_gcode(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<String> {
+async fn simulated_gcode(state: State<'_, AppState>, doc: Doc, machine: Machine) -> R<(String, bool)> {
     let images = state.images.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let store = images.lock().unwrap();

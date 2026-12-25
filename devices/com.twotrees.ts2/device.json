@@ -1,12 +1,13 @@
 {
   "pidev": 1,
   "id": "com.twotrees.ts2",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "manufacturer": "TwoTrees",
   "model": "TS2",
   "author": "PiLight",
   "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
   "laser": { "kind": "diode", "motion": "gantry", "watts": [10], "workArea": { "x": 450, "y": 450 }, "features": { "zAxis": true } },
   "driver": { "id": "grbl" },
-  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} }
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {} },
+  "macros": [{ "id": "twotrees-focus", "name": "Autofocus", "gcode": "$HZ" }]
 }

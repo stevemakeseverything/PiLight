@@ -165,6 +165,8 @@ In the Virtual Laser window, drag to turn the view, right-drag to move it, and s
   light marks on black acrylic.
 - **Instant preview** draws the whole job at once, without waiting for it to run. It always starts from fresh
   material, so you see the job as it will come out.
+- A long job with many passes, such as a deep engraving, runs with fewer passes here so every layer gets its turn within a
+  few minutes. The laser runs them all.
 - **Fresh material** clears the burns and puts a clean piece on the bed.
 - **Show travel moves** draws the moves the laser makes with the beam off, between the parts it burns. It's a good
   way to see how much time a job spends just moving.

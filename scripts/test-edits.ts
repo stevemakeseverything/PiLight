@@ -406,6 +406,8 @@ function check(ok: unknown, what: string) {
     const ev = (code: string, m: Partial<KeyboardEvent> = {}) => ({ code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...m });
     check(sc.accelFromEvent(ev("KeyK", { metaKey: true, shiftKey: true }), true) === "CmdOrCtrl+Shift+K", "⇧⌘K reads as CmdOrCtrl+Shift+K");
     check(sc.accelFromEvent(ev("KeyE", { altKey: true }), true) === "Alt+E", "⌥E reads as Alt+E (not the accent it types)");
+    const zk = (key: string, m = {}) => sc.plainZoom({ key, metaKey: false, ctrlKey: false, altKey: false, ...m });
+    check(zk("+") === "view.zoomIn" && zk("=") === "view.zoomIn" && zk("-") === "view.zoomOut" && zk("_") === "view.zoomOut" && zk("a") === null && zk("-", { ctrlKey: true }) === null, "+ and - on their own zoom (PiLight#199)");
     check(sc.accelFromEvent(ev("ShiftLeft", { shiftKey: true }), true) === null, "a modifier on its own isn't a key");
     check(sc.accelFromEvent({ ...ev("KeyQ", { ctrlKey: true }), key: "a" }, false) === "CmdOrCtrl+A", "an AZERTY A is A, not Q (PiLight#119)");
     check(sc.accelFromEvent({ ...ev("KeyW", {}), key: "z" }, false) === "Z" && sc.accelFromEvent({ ...ev("KeyQ", {}), key: "ф" }, false) === "Q", "a layout's own letter; a letter that isn't A–Z keeps the key's place");

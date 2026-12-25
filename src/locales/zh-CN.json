@@ -3297,6 +3297,7 @@
  "This device takes jobs as a G-code file (send it with {maker}'s app, or copy it to the device's card or USB stick). The manufacturer's start and end code are added for you.": "此设备以 G-code 文件接收作业（用 {maker} 的应用发送，或复制到设备的存储卡或 U 盘）。制造商的开始和结束代码会自动添加。",
  "This device takes jobs as a G-code file (send it with the manufacturer's app, or copy it to the device's card). The manufacturer's start and end code are added for you.": "此设备以 G-code 文件接收作业（用制造商的应用发送，或复制到设备的存储卡）。制造商的开始和结束代码会自动添加。",
  "This device's own End of job G-code (G-code page) decides where the head goes after a job. Frames use this setting.": "作业后头部的去向由此设备自己的“作业结束”G-code（G-code 页面）决定。走边框使用此设置。",
+ "This is a long job, so the simulation runs fewer passes of each layer. The laser runs them all.": "此作业较长，因此模拟时每个图层运行的次数会减少。激光机会运行全部次数。",
  "This is the {paper} sheet, so PiLight switched the paper size to it.": "这是 {paper} 纸张，PiLight 已将纸张尺寸切换为它。",
  "This is the virtual laser: nothing is really cut.": "这是虚拟激光器：不会真正切割。",
  "This job is too big to save as G-code. The laser gets it in its own format.": "此作业太大，无法保存为 G 代码。激光器会以自己的格式接收它。",

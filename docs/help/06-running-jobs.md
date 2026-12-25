@@ -116,6 +116,9 @@ go to origin, air on or off, and so on.
 - Drag a macro up or down to change the order, for example to keep the ones that belong together next to each other.
 - Right-click a macro to run, edit, duplicate, move or delete it.
 
+Some lasers come with macros of their own. The TwoTrees TS2, for example, has **Autofocus**: move the head over the
+material first, then click it.
+
 Each laser keeps its own macros. The same **Macros ▾** button is in the **Console** pane.
 
 ### Frame

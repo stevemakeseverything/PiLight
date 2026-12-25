@@ -17,7 +17,7 @@ const invoke = async (cmd: string, a: any) => {
   }
   if (cmd === "silhouette") return shapes;
   if (cmd === "connect" && connectError) throw connectError;
-  if (cmd === "simulated_gcode") return "SIM";
+  if (cmd === "simulated_gcode") return ["SIM", false];
   if (/barcode/.test(cmd)) return [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 2, y: 2 }] }];
   if (cmd === "start_job" || cmd === "send_xtool_v2_job") await sleep(sendDelay);
   // the dialog plugin answers with the pressed button's own label

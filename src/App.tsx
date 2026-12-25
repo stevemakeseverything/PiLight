@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { api, events, inTauri } from "./lib/api";
-import { accelFromEvent, commandForKey, effectiveKeys, isPluginsKey, isWindows, oncePerPress, tipKey, toolKeyLabel } from "./lib/shortcuts";
+import { accelFromEvent, commandForKey, effectiveKeys, isPluginsKey, isWindows, oncePerPress, plainZoom, tipKey, toolKeyLabel } from "./lib/shortcuts";
 import { runKey } from "./lib/runOnly";
 import "./lib/plugins/jobShapes";
 import { getState, inBackground, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
@@ -301,8 +301,13 @@ export default function App() {
       // ⌥ + a key types a character in a field on a Mac
       if (!e.metaKey && !e.ctrlKey && inField()) return;
       const a = accelFromEvent(e);
-      if (!a) return;
       const st = getState();
+      const zoom = plainZoom(e);
+      if (zoom && st.view !== "sim" && !document.querySelector(".modal-back") && !panelsWin()?.document.querySelector(".modal-back") && !(a && commandForKey(st.keyMap, new Set(), a, false))) {
+        e.preventDefault();
+        return handleMenu(zoom);
+      }
+      if (!a) return;
       // AltGr types a character (ć is AltGr + C) and Windows calls it Ctrl + Alt
       if (inField() && e.getModifierState("AltGraph")) return;
       // the menus' keys are taken here too on Windows, where the page gets them and the menus don't, and in the
