@@ -71,7 +71,7 @@ core in a native desktop app (Tauri 2).
   settings it was made with.
 - **Text and interface size:** set both in the theme editor. This started as moyashi's work. Thank you!
 - **100 layer colors** that are easy to tell apart, in a picker that sorts them by hue. **Shift-click** a layer to select everything on it.
-- **One laser, several tabs:** connecting in another tab offers to move the connection there.
+- **One laser, several tabs:** pressing Connect in another tab moves the connection there.
 - **Start from, explained:** PiLight says so when the job will land somewhere else than you drew it.
 - **Try fonts on your text:** the selected text changes as you move through the font list.
 - **Holes in letters stay empty** on the canvas, also when the hole is an object of its own.
