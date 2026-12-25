@@ -48,6 +48,10 @@ same laser as before, for every power. Where the data came from:
     Aufero 3, Laser Master 2 Pro and S2; TwoTrees TTS-55 Pro with the extension kit: the user's word (2026-12-23). No
     laser test reports yet.
   - Cloudray MP-60 MOPA: an owner's laser test (connect, frame, run, stop), 2026-12-20.
+  - Monport GQ 30 W, 200 mm lens: an owner's laser test (connect, frame, run, stop), 2026-12-25. Mirrors as in their
+    settings; the frequency range isn't known.
+  - NEJE Master 2S Plus: an owner's laser test, all five steps, 2026-12-24 (set up as an Acmer P1, which stays unverified).
+  - Atomstack A10 Pro: confirmed by an owner, 2026-12-23.
 - AlgoLaser Pixi (2026-12-19): work area and powers from AlgoLaser's site. The 15 W infrared Pixi isn't included.
 - AlgoLaser Pixi IR 1064 nm (1 W, 2026-12-24): an owner's shared settings and confirmation, over Wi-Fi. Their start G-code and
   material settings are left out.

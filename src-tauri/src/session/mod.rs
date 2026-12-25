@@ -294,6 +294,9 @@ pub struct Status {
     pub s: f64,
     /// false when the controller doesn't report a head position (xTool Wi-Fi)
     pub has_pos: bool,
+    /// speed and power while a job runs, in % of the job's own (GRBL's overrides): only lasers that report them
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overrides: Option<[u32; 2]>,
 }
 
 #[derive(Clone, Serialize, Default)]

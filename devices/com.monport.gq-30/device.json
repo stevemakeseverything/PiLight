@@ -1,0 +1,14 @@
+{
+  "pidev": 1,
+  "id": "com.monport.gq-30",
+  "version": "1.0.0",
+  "manufacturer": "Monport",
+  "model": "GQ 30 W",
+  "author": "PiLight",
+  "about": "30 W fiber galvo on a JCZ (EZCAD) card, 200 mm lens. An owner ran the laser test with it. No lens correction file yet: run Calibrate Laser's lens test.",
+  "verified": true,
+  "laser": { "kind": "fiber", "motion": "galvo", "watts": [30], "workArea": { "x": 200, "y": 200 } },
+  "driver": { "id": "jcz", "settings": { "galvo2IsX": true } },
+  "connect": { "start": "usb", "usb": { "ids": [{ "vid": "0x9588", "pid": "0x9899" }] } },
+  "corrections": { "lens": { "fieldSize": 200 } }
+}

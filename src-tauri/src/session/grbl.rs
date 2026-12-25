@@ -47,6 +47,8 @@ pub fn run_grbl<R: Runtime>(app: AppHandle<R>, link: Box<dyn Link>, machine: Mac
         opened: Instant::now(),
         answered: false,
         nudged: false,
+        overrides: None,
+        last_jog: None,
     };
     super::run(&app, &rx, &mut s);
 }
@@ -90,7 +92,17 @@ struct Grbl {
     answered: bool,
     /// it was sent an empty line, to hear what it is
     nudged: bool,
+    /// speed and power in % of the job's own, as it last said (GRBL adds them to a report now and then)
+    overrides: Option<[u32; 2]>,
+    /// the last jog and when it was sent: a held arrow sends the same one many times a second
+    last_jog: Option<(String, Instant)>,
 }
+
+/// The same jog again within this time is a held arrow: the Console shows it once.
+const SAME_JOG: Duration = Duration::from_millis(400);
+
+/// GRBL's one-byte commands for speed and power back to 100%.
+const PLAIN_SPEED_AND_POWER: [u8; 2] = [0x90, 0x99];
 
 /// No status report this long after connecting: an empty line shows what it is. GRBL just says `ok`; Marlin only reads whole
 /// lines, so it answers all the `?` it was sent with "Unknown command".
@@ -114,6 +126,10 @@ impl Grbl {
         if self.prog.running {
             h.console("error", "The laser is still busy; stop it or wait for it to finish.".into());
             return;
+        }
+        // what was changed during the last job isn't for this one
+        if self.overrides.is_some_and(|o| o != [100, 100]) {
+            let _ = self.link.write_all(&PLAIN_SPEED_AND_POWER);
         }
         self.job = lines.into_iter().map(|l| strip(&l)).filter(|l| !l.is_empty()).collect();
         self.job_idx = 0;
@@ -188,7 +204,11 @@ impl<R: Runtime> Session<R> for Grbl {
                 h.console("error", format!("Connection lost: {e}"));
                 return Next::Quit;
             }
-            h.console("tx", l.clone());
+            let again = self.last_jog.as_ref().is_some_and(|(j, at)| *j == l && at.elapsed() < SAME_JOG);
+            if !again {
+                h.console("tx", l.clone());
+            }
+            self.last_jog = l.starts_with("$J=").then(|| (l.clone(), Instant::now()));
             self.helps_asked += usize::from(l.trim() == "$");
             self.inflight.push_back((l.len() + 1, None, Instant::now()));
         }
@@ -290,8 +310,10 @@ impl<R: Runtime> Session<R> for Grbl {
                     }
                 }
             } else if line.starts_with('<') {
-                if let Some(st) = parse_status(&line, &self.machine) {
+                if let Some(mut st) = parse_status(&line, &self.machine) {
                     self.answered = true;
+                    self.overrides = st.overrides.or(self.overrides);
+                    st.overrides = self.overrides;
                     if let Some((sent, tries)) = self.unlocking {
                         if !st.state.starts_with("Alarm") || prog.running || tries >= UNLOCK_TRIES {
                             self.unlocking = None;
@@ -445,6 +467,12 @@ pub(crate) fn parse_status(line: &str, m: &Machine) -> Option<Status> {
             let n: Vec<f64> = v.split(',').filter_map(|x| x.parse().ok()).collect();
             st.feed = *n.first().unwrap_or(&0.0);
             st.s = *n.get(1).unwrap_or(&0.0);
+        } else if let Some(v) = p.strip_prefix("Ov:") {
+            // speed, rapid moves, power
+            let n: Vec<u32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+            if n.len() == 3 {
+                st.overrides = Some([n[0], n[2]]);
+            }
         }
     }
     let (x, y) = m.to_design(st.mx, st.my);

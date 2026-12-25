@@ -5,7 +5,7 @@ import { MacroButton } from "./Macros";
 import { takesGcode } from "../lib/macros";
 import { runKey } from "../lib/runOnly";
 import { clearConsole, getState, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { canAutoFocus, canJogZ, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, connectOrOffer, frameJob, jogZ, pauseResume, rotaryJog, showRedDot, startJob, stopLaser } from "../lib/actions";
+import { canAutoFocus, canJogZ, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, connectOrOffer, frameJob, goToOrigin, overrideJob, jogZ, pauseResume, rotaryJog, showRedDot, startJob, stopLaser } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU, type Units } from "../lib/units";
 import { bedUpY } from "../lib/coords";
@@ -327,6 +327,7 @@ export function MovePane() {
   const galvo = machine?.motion === "galvo";
   const rotary = !galvo && !!machine?.rotary?.enabled;
   const running = useStore((s) => !!s.progress?.running);
+  const noJog = useStore((s) => linkCaps(s).noJog);
   // never the big steps: Z has little room, and nothing stops the head at the material
   const zStep = Math.min(step, units === "in" ? 2.54 : 10);
   const zBy = units === "in" ? `${+(zStep / 25.4).toFixed(3)} in` : `${zStep} mm`;
@@ -368,8 +369,38 @@ export function MovePane() {
           )}
           <JogSteps step={step} setStep={setStep} />
         </div>
+        {/* its place comes from where the head is, so only on lasers that say */}
+        <button
+          className="btn small go-origin"
+          disabled={!hasPos || running || noJog}
+          onClick={goToOrigin}
+          title={machine?.startFrom?.mode === "user" ? t("Move the head to the origin you set under Start from (laser off)") : t("Move the head to the laser's own zero (laser off)")}
+        >
+          {t("Go to Origin")}
+        </button>
       </Section>
       </fieldset>
+    </div>
+  );
+}
+
+/** Speed and power while a job runs, on lasers that can change them (PiLight#163). */
+function WhileRunning() {
+  const show = useStore((s) => s.connected && !!s.progress?.running && !s.framing);
+  const over = useStore((s) => s.status?.overrides);
+  if (!show || !over) return null;
+  const row = (what: "speed" | "power", name: string, pct: number) => (
+    <div className="override">
+      <span className="field-label">{name}</span>
+      <button className="btn small" disabled={pct <= 10} onClick={() => overrideJob(what, "down")} aria-label={t("{name}: 10% less", { name })}>−</button>
+      <button className="btn small pct" disabled={pct === 100} onClick={() => overrideJob(what, "reset")} title={t("Back to 100%")}>{pct}%</button>
+      <button className="btn small" disabled={pct >= 200} onClick={() => overrideJob(what, "up")} aria-label={t("{name}: 10% more", { name })}>+</button>
+    </div>
+  );
+  return (
+    <div className="overrides" title={t("Changes the job that's running, in % of each layer's own setting. The layers keep their settings, and the next job starts at 100%.")}>
+      {row("speed", t("Speed"), over[0])}
+      {row("power", t("Power"), over[1])}
     </div>
   );
 }
@@ -482,6 +513,7 @@ export function JobPane() {
             )}
           />
         )}
+        <WhileRunning />
         {progress && (
           <div className="progress">
             <div className="bar"><div style={{ width: `${pct}%` }} /></div>

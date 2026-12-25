@@ -600,6 +600,8 @@ export interface LaserStatus {
   feed: number;
   s: number;
   hasPos: boolean;
+  /** speed and power in % of the job's own, on lasers that can change them while it runs (GRBL) */
+  overrides?: [number, number];
 }
 
 export interface Progress {

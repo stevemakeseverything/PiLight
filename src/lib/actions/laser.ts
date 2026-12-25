@@ -24,6 +24,7 @@ import type { ConsoleMsg, Machine, Output } from "../types";
 import { controllerChanges, parseDollars } from "../grblSettings";
 import { frameEnd, frameModeOn, frameMoves, galvoRotaryLoop, galvoRotaryShapes, redDotFrame, shapeMoves } from "../frame";
 import { takesGcode } from "../macros";
+import { chunkMm, nextChunks, type HoldPlan } from "../holdJog";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
 import { heldToRanges } from "../pidev/layerFields";
 import { withPluginShapes } from "../plugins/layerShapes";
@@ -860,12 +861,78 @@ export const home = async () => {
   }
 };
 
-export function jog(dx: number, dy: number, step: number, feed: number) {
+function jogLine(dx: number, dy: number, step: number, feed: number) {
   // design Y is down; machine Y direction depends on origin
   const m = getState().machine;
   const ySign = m?.origin === "rearLeft" || m?.origin === "rearRight" ? 1 : -1;
   const xSign = m?.origin === "rearRight" ? -1 : 1;
-  api.sendLine(getState().session, `$J=G91 G21 X${(dx * step * xSign).toFixed(3)} Y${(dy * step * ySign).toFixed(3)} F${feed}`).catch((e) => toast(String(e), "error"));
+  return `$J=G91 G21 X${(dx * step * xSign).toFixed(3)} Y${(dy * step * ySign).toFixed(3)} F${feed}`;
+}
+
+export function jog(dx: number, dy: number, step: number, feed: number) {
+  api.sendLine(getState().session, jogLine(dx, dy, step, feed)).catch((e) => toast(String(e), "error"));
+}
+
+/** Holding an arrow keeps the head moving: GRBL lasers that say where they are. The others move a step at a time. */
+export const canHoldJog = (s = getState()) => !!s.machine && s.connected && !s.progress?.running && !!s.status?.hasPos && capsFor(s.machine).grblCommands && !linkCaps(s).noJog;
+
+let endHold: (() => void) | null = null;
+export const stopHoldJog = () => endHold?.();
+
+/** Move until `stopHoldJog`, a refusal by the laser (its own limits), or the length of the bed. */
+export function startHoldJog(dx: number, dy: number, feed: number) {
+  stopHoldJog();
+  const s = getState();
+  if (!canHoldJog(s)) return;
+  const { session } = s;
+  const line = jogLine(dx, dy, chunkMm(feed), feed);
+  const most = Math.max(s.machine!.bedW, s.machine!.bedH);
+  const lastError = () => { const c = getState().console; for (let i = c.length - 1; i >= 0; i--) if (c[i].dir === "error") return c[i]; };
+  const before = lastError();
+  let plan: HoldPlan = { until: 0, gone: 0 };
+  const tick = () => {
+    const now = getState();
+    if (now.session !== session || !canHoldJog(now) || now.status?.state.startsWith("Alarm") || lastError() !== before) return stopHoldJog();
+    const next = nextChunks(plan, performance.now(), feed, most);
+    plan = next.plan;
+    for (let i = 0; i < next.n; i++) api.sendLine(session, line).catch(() => stopHoldJog());
+  };
+  const timer = setInterval(tick, 40);
+  endHold = () => {
+    endHold = null;
+    clearInterval(timer);
+    // GRBL's jog cancel: what it still has isn't run
+    api.realtime(session, 0x85).catch(() => {});
+  };
+  tick();
+}
+
+/** Where Go to origin takes the head, on the design: the origin set under Start from while that's in use, otherwise the
+ *  laser's own zero. */
+export function originPoint(m: Machine): { x: number; y: number } {
+  if (m.startFrom?.mode === "user") return { x: m.startFrom.userX, y: m.startFrom.userY };
+  if (m.origin === "center") return { x: m.bedW / 2, y: m.bedH / 2 };
+  return { x: m.origin === "rearRight" ? m.bedW : 0, y: m.origin === "frontLeft" ? m.bedH : 0 };
+}
+
+export function goToOrigin() {
+  const s = getState();
+  const m = s.machine;
+  if (!m || !s.connected || s.progress?.running) return;
+  if (!s.status?.hasPos) return toast(t("PiLight doesn't know where the head is yet."), "error");
+  const p = originPoint(m);
+  jog(p.x - s.status.x, p.y - s.status.y, 1, Math.min(m.maxRate || 3000, 6000));
+}
+
+/** GRBL's one-byte steps for speed and power while a job runs: back to 100%, +10, -10. */
+const OVERRIDE = { speed: { reset: 0x90, up: 0x91, down: 0x92 }, power: { reset: 0x99, up: 0x9a, down: 0x9b } };
+
+/** Change the speed or power of the job that's running (PiLight#163). The layers keep theirs, and the next job starts at
+ *  100% (grbl.rs `start`). */
+export function overrideJob(what: "speed" | "power", step: "up" | "down" | "reset") {
+  const s = getState();
+  if (!s.connected || !s.progress?.running || !s.status?.overrides) return;
+  api.realtime(s.session, OVERRIDE[what][step]).catch((e) => toast(String(e), "error"));
 }
 
 /** Move the laser head (beam off) over a point of the selection: (fx, fy) = 0 / 0.5 / 1 across and down its box.

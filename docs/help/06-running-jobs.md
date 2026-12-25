@@ -143,6 +143,9 @@ button; the Console tells you when.
 - **Start** runs the job (see [What happens when you press Start](#what-happens-when-you-press-start)). While the job
   goes to the laser it reads **Sending…**.
 - **Pause** holds the job and becomes **Resume**. Press **Resume** to carry on.
+- **Speed** and **Power** appear under the buttons while a job runs on a GRBL laser. **−** and **+** change the running job by
+  10% of each layer's own setting, from 10% to 200%. Click the percentage to go back to 100%. The layers keep their
+  settings, and the next job starts at 100%.
 - **Stop** ends the job and any repeat series. Press it while the job is still being prepared and the job isn't sent.
 
 While a job runs, **Start** and **Frame** do nothing, from the keyboard either.
@@ -181,6 +184,9 @@ The **Move** pane moves the head by hand. Moving the head in small steps is call
 
 - **Laser Position** shows where the head is, measured like the rulers: X from the left, Y up from the front edge. **Load from laser** asks the laser again.
 - The arrows jog the head one step in that direction.
+  On GRBL lasers, hold an arrow to keep the head moving until you let go.
+- **Go to Origin** moves the head to the laser's own zero, or to the origin you set when **Start from** is **User origin**.
+  The laser stays off.
 - **⌂** homes the head: it moves to its home switches so PiLight and the laser agree where it is. Your laser needs
   home (limit) switches for this.
 - The step buttons set how far each jog goes: **0.1 mm**, **1 mm**, **10 mm** or **50 mm** (or **0.01 in**,

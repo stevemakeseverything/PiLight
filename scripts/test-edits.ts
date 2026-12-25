@@ -1324,6 +1324,22 @@ function check(ok: unknown, what: string) {
     check(run("alignLeft", ["big", "small"]) === "5,5 20,70", "edges still line up on the outermost");
   }
 
+  // a held arrow: short jogs, never far ahead of the clock (PiLight#178), and where Go to Origin goes
+  {
+    const { nextChunks, chunkMm, AHEAD_MS } = await import("../src/lib/holdJog");
+    check(chunkMm(3000) === 5, "50 mm/s is 5 mm a time");
+    let plan = { until: 0, gone: 0 }, sent = 0, far = 0;
+    for (let now = 1000; now <= 2000; now += 40) { const r = nextChunks(plan, now, 3000, 400); plan = r.plan; sent += r.n; far = Math.max(far, plan.until - now); }
+    check(sent * 5 >= 50 && sent * 5 <= 65, `a second's hold is about 50 mm (${sent * 5})`);
+    check(far >= AHEAD_MS && far < AHEAD_MS + 100, `never more than that ahead (${far} ms)`);
+    check(nextChunks(plan, 60_000, 3000, 400).n === 3, "after a stall it doesn't catch up");
+    check(nextChunks({ until: 0, gone: 398 }, 0, 3000, 400).n === 0, "no further than the bed is long");
+    const { originPoint } = await import("../src/lib/actions/laser");
+    const at = (o: object) => { const p = originPoint({ bedW: 300, bedH: 200, origin: "frontLeft", startFrom: { mode: "absolute", userX: 7, userY: 9 }, ...o } as never); return `${p.x},${p.y}`; };
+    check(at({}) === "0,200" && at({ origin: "rearLeft" }) === "0,0" && at({ origin: "rearRight" }) === "300,0" && at({ origin: "center" }) === "150,100", "the laser's own zero");
+    check(at({ startFrom: { mode: "user", userX: 7, userY: 9 } }) === "7,9", "the user's origin while it's in use");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

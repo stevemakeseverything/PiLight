@@ -668,7 +668,7 @@ impl<R: Runtime> Session<R> for MarlinSession {
                 let at = self.head();
                 let [mx, my, mz] = at.unwrap_or_default();
                 let (x, y) = self.machine.to_design(mx, my);
-                let st = Status { state: self.state().into(), x, y, mx, my, mz, feed: if self.moves.is_empty() { 0.0 } else { self.feed }, s: 0.0, has_pos: at.is_some() };
+                let st = Status { state: self.state().into(), x, y, mx, my, mz, feed: if self.moves.is_empty() { 0.0 } else { self.feed }, s: 0.0, has_pos: at.is_some(), overrides: None };
                 crate::session::emit(h.app, "laser-status", st);
             }
         }
