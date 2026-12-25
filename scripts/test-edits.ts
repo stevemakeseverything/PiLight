@@ -1016,6 +1016,14 @@ function check(ok: unknown, what: string) {
     check(pg.pages.join() === "Front,Back" && pg.currentPage === 1 && pg.items.map((i) => `${i.page ?? 0}${i.name}`).join() === "0Rectangle,1Circle", "LightBurn pages stay pages, with their names (not one group)");
   }
 
+  // LightBurn's Offset Fill is a fill, with its line interval (PiLight#194)
+  {
+    const { parseLbrn } = await import("../src/lib/lbrn");
+    const l = parseLbrn(`<LightBurnProject><CutSetting type="Offset"><index Value="1"/><speed Value="100"/><interval Value="0.0423"/></CutSetting><CutSetting type="Scan"><index Value="2"/></CutSetting><CutSetting type="Cut"><index Value="3"/></CutSetting></LightBurnProject>`).layers.map((x) => x.settings);
+    check(l[0].mode === "fill" && l[0].offsetFill === true && l[0].interval === 0.0423 && !l[0].outline, "a LightBurn Offset Fill layer stays one, with its line interval");
+    check(l[1].mode === "fill" && !l[1].offsetFill && l[2].mode === "line", "its Fill and Line layers are as before");
+  }
+
   // pictures come in as they are (issue 67)
   {
     const P = await import("../src/lib/prefs");

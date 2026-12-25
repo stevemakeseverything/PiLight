@@ -69,7 +69,8 @@ type Drag =
   | { kind: "ink"; pts: Pt[] }
   | { kind: "erase"; pts: Pt[] }
   | { kind: "handleMove"; before: Doc; id: string; pi: number; ki: number; which: "in" | "out"; moved: boolean }
-  | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean }
+  /** `other`: the shape under the mouse, which a click (not a drag) moves on to */
+  | { kind: "nodeMarquee"; start: Pt; cur: Pt; add: boolean; other?: string }
   | { kind: "measure" }
   /** a guideline: number `i` on the page, or a new one from a ruler (null); `at` null: off the work area, so it goes */
   | { kind: "guide"; axis: "x" | "y"; i: number | null; at: number | null; sx: number; sy: number; moved: boolean }
@@ -1365,8 +1366,8 @@ export function DesignCanvas() {
       return;
     }
     const other = pickAt(p, (it) => it.kind === "vector" && it.id !== editItem.id && !unitOf(it, inGroup));
-    if (other) { setState({ selection: [other.id], nodeSel: [] }); return; }
-    drag.current = { kind: "nodeMarquee", start: p, cur: p, add: e.shiftKey };
+    // a click there moves on to that shape; a drag picks this one's nodes, inside a filled shape too (PiLight#205)
+    drag.current = { kind: "nodeMarquee", start: p, cur: p, add: e.shiftKey, other: other?.id };
   };
 
   /** Rebuild one item's paths from edited nodes during a live drag. */
@@ -1665,7 +1666,9 @@ export function DesignCanvas() {
     if (d.kind === "ink") finishInk(d.pts);
     if (d.kind === "plugin") { dropTool(d.tool, d); force((n) => n + 1); }
     if (d.kind === "erase") finishErase(d.pts);
-    if (d.kind === "nodeMarquee" && editItem) {
+    if (d.kind === "nodeMarquee" && d.other && Math.hypot(d.cur.x - d.start.x, d.cur.y - d.start.y) * view.scale < 4) {
+      setState({ selection: [d.other], nodeSel: [] });
+    } else if (d.kind === "nodeMarquee" && editItem) {
       const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
       const y0 = Math.min(d.start.y, d.cur.y), y1 = Math.max(d.start.y, d.cur.y);
       const keys: string[] = [];

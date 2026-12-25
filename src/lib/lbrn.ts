@@ -243,7 +243,8 @@ function readCut(e: XEl): LbLayer {
   const index = num(val(e, "index"), num(e.attrs.index, 0));
   const type = (e.attrs.type ?? "Cut").toLowerCase();
   const image = e.name === "CutSetting_Img" || type === "image";
-  const scan = type.includes("scan") || type.includes("fill");
+  // "Scan", "Scan+Cut" and "Offset" (its Offset Fill) all fill (PiLight#194)
+  const scan = type.includes("scan") || type.includes("fill") || type.includes("offset");
   // a tool layer must never come in as one the laser runs (issue 67)
   const tool = e.name !== "SubLayer" && (type === "tool" || isToolCut(index));
   const mode: Layer["mode"] = tool ? "tool" : image ? "image" : scan ? "fill" : "line";
