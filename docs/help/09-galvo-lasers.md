@@ -47,13 +47,14 @@ software installs.
 
 ### Galvo lasers on Linux
 
-Linux only lets programs use a USB card it has been told about. PiLight's `.deb` (Ubuntu, Debian, Mint, Raspberry Pi
+Linux only lets programs use a USB card it has been told about. The same goes for TopWisdom CO2 lasers. PiLight's `.deb` (Ubuntu, Debian, Mint, Raspberry Pi
 OS) sets this up when it installs: unplug the laser and plug it in again afterwards. With the AppImage, or if PiLight
 still says permission was denied, run these once in a terminal, then unplug the laser and plug it in again:
 
 ```
 echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="04b4", ATTR{idProduct}=="1004", MODE="0666", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-pilight-lasers.rules
 echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="9588", ATTR{idProduct}=="9899", MODE="0666", TAG+="uaccess"' | sudo tee -a /etc/udev/rules.d/70-pilight-lasers.rules
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="1fc9", ATTR{idProduct}=="201e", MODE="0666", TAG+="uaccess"' | sudo tee -a /etc/udev/rules.d/70-pilight-lasers.rules
 sudo udevadm control --reload-rules
 ```
 

@@ -468,13 +468,14 @@ export const DRIVERS: DriverDescriptor[] = [
   },
   {
     // TopWisdom controllers (crates/core/src/topwisdom_job.rs): jobs saved as .out files for a USB stick, worked out from
-    // files AutoLaser saved (2026-12-19). Never run on a real one. PiLight can't connect to them.
+    // files AutoLaser saved (2026-12-19), or sent over USB (src-tauri/src/session/topwisdom.rs, from an owner's recording,
+    // 2026-12-23). Never run on a real one.
     id: "topwisdom", version: 1, name: "TopWisdom", controller: "topwisdom", label: "TopWisdom", makerApp: "AutoLaser",
-    note: "TopWisdom support is untested: no job from PiLight has run on one yet. Stay at the laser, and try a small job at low power on scrap first. The job starts from the origin you set at the laser's panel, not from where the design is on the work area.",
-    motion: ["gantry"], kinds: ["co2"], links: ["file"],
+    note: t("TopWisdom support is untested: no job from PiLight has run on one yet. Stay at the laser, and try a small job at low power on scrap first. Over USB, PiLight can't pause or stop a job: use the laser's own buttons. A saved job file starts from the origin you set at the laser's panel, not from where the design is."),
+    motion: ["gantry"], kinds: ["co2"], links: ["usb", "file"],
     baseByKind: { co2: "co2-topwisdom" },
-    caps: { noRotary: true },
-    connect: { kinds: [["file", "Save job file"]], links: {} },
+    caps: { jog: true, noRotary: true },
+    connect: { kinds: [["topwisdom", "USB"], ["file", "Save job file"]], links: { usb: "topwisdom" } },
     layerFields: {
       default: ["speed", "power", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
       optional: [],

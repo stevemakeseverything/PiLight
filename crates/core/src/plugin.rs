@@ -507,7 +507,7 @@ impl LaserPlugin for Ruida {
 }
 
 /// TopWisdom controllers (CO2 lasers used with AutoLaser): jobs are saved as `.out` files (`crate::topwisdom_job`) for a
-/// USB stick. PiLight doesn't connect to them. A prototype, never run on a real one (2026-12-19).
+/// USB stick, or sent over the USB cable (2026-12-25, from an owner's recording). A prototype, never run on a real one.
 struct Topwisdom;
 
 impl LaserPlugin for Topwisdom {
@@ -532,8 +532,14 @@ impl LaserPlugin for Topwisdom {
         }
         Ok(Payload::Binary(crate::topwisdom_job::out(job, m)?))
     }
-    fn job_file(&self, _job: &Job, _m: &Machine, _ctx: &JobCtx) -> Result<JobFile, String> {
-        Err("PiLight can't connect to a TopWisdom controller yet. Save the job as a file and take it to the laser on a USB stick.".into())
+    fn job_file(&self, job: &Job, m: &Machine, _ctx: &JobCtx) -> Result<JobFile, String> {
+        if let Some(why) = self.no_rotary(m) {
+            return Err(why);
+        }
+        Ok(JobFile::Upload(crate::topwisdom_job::usb(job, m)?))
+    }
+    fn usb_ids(&self) -> &'static [UsbId] {
+        &[UsbId { vid: crate::topwisdom::VID, pid: crate::topwisdom::PID, product: "", name: "TopWisdom controller" }]
     }
     fn layer_for_job(&self, l: &Layer, _m: &Machine) -> Option<Layer> {
         // the controller makes its own run-ups when it engraves rows

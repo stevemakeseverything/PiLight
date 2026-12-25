@@ -113,7 +113,11 @@ function readDevice(d: Record<string, unknown>): LbDevice {
     patch.connKind = "file";
     patch.address = "";
     found.push(t("jobs saved as G-code files"));
-  } else if (controller === "topwisdom" || controller === "trocen") {
+  } else if (controller === "topwisdom") {
+    patch.connKind = "topwisdom";
+    patch.link = "usb";
+    patch.address = "usb";
+  } else if (controller === "trocen") {
     patch.connKind = "file";
     patch.address = "";
     found.push(t("jobs saved as files for a USB stick"));

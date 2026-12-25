@@ -118,7 +118,7 @@ export function capsFor(m: M | null | undefined): Caps {
 
 /** What a connection does (by `connKind`): a laser that takes the whole job as a file (Start uploads it first),
  *  whose button resumes a paused job, and over which the driver's tools (Measure, the head camera) work. */
-const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; controlsOnLaser?: boolean; noPause?: boolean; noJog?: boolean; tools?: boolean; autoFocus?: boolean; plannedJob?: boolean }> = {
+const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; controlsOnLaser?: boolean; noPause?: boolean; noJog?: boolean; noHome?: boolean; stopsFrames?: boolean; tools?: boolean; autoFocus?: boolean; plannedJob?: boolean }> = {
   "xtool-v2": { upload: true, buttonResumes: true, noJog: true, tools: true, plannedJob: true },
   "xtool-wifi": { upload: true },
   // Aliencell on Wi-Fi: the planned job goes up as an .al file, framed and started on the laser itself; its bed photo
@@ -128,6 +128,9 @@ const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; control
   wecreat: { upload: true, plannedJob: true, noJog: true },
   // a Ruida on the network or its USB cable: the planned job goes up as its own file
   ruida: { upload: true, plannedJob: true },
+  // a TopWisdom on its USB cable: how it's paused, stopped or homed was never recorded (PiLight#152), so only its own
+  // buttons do; frames go move by move, so PiLight can end those
+  topwisdom: { upload: true, plannedJob: true, controlsOnLaser: true, stopsFrames: true, noHome: true },
   // no pause was ever recorded on a galvo card: Stop is all PiLight has
   "usb-galvo": { autoFocus: true, plannedJob: true, noPause: true },
 };
@@ -137,6 +140,10 @@ export interface LinkCaps {
   buttonResumes: boolean;
   /** PiLight can't pause or stop a job: the laser's own button does both */
   controlsOnLaser: boolean;
+  /** with `controlsOnLaser`: PiLight can still stop a frame, and sees when a job was stopped at the laser */
+  stopsFrames: boolean;
+  /** the arrows move the head, but PiLight can't home it */
+  noHome: boolean;
   /** PiLight can stop a job but not pause it */
   noPause: boolean;
   /** Measure and the head camera work now */
@@ -159,6 +166,8 @@ export function linkCaps(s: { connKind?: string | null; machine?: Machine | null
     buttonResumes: !!l.buttonResumes,
     controlsOnLaser: !!l.controlsOnLaser,
     noPause: !!l.noPause,
+    stopsFrames: !!l.stopsFrames,
+    noHome: !!l.noHome,
     noJog: !!l.noJog,
     tools: !!l.tools,
     autoFocus: !!l.autoFocus && !!m && capsFor(m).autoFocusSetting && !!m.autoFocus,

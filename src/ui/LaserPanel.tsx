@@ -431,6 +431,7 @@ export function JobPane() {
   const buttonResumes = useStore((s) => linkCaps(s).buttonResumes);
   // Aliencell: only the laser's button pauses, carries on and stops
   const onLaser = useStore((s) => linkCaps(s).controlsOnLaser);
+  const stopsFrames = useStore((s) => linkCaps(s).stopsFrames);
   const uploading = useStore((s) => !!s.upload);
   const autoFocus = useStore((s) => canAutoFocus(s));
   const focusing = useStore((s) => s.measuring);
@@ -481,7 +482,7 @@ export function JobPane() {
           {onLaser ? (
             <>
               <button className="btn" disabled title={t("Use the button on the laser to pause and carry on")}>{held && running ? t("Paused") : t("Pause")}</button>
-              <button className="btn danger" disabled title={t("Use the button on the laser to stop")}>{t("Stop")}</button>
+              <button className="btn danger" disabled={!stopsFrames || !connected || running} onClick={stopLaser} title={stopsFrames && !running ? t("Stop framing or moving") : t("Use the button on the laser to stop")}>{t("Stop")}</button>
             </>
           ) : buttonResumes ? (
             <button className="btn" disabled={!running || held} onClick={() => void api.realtime(getState().session, 0x21)} title={held ? t("Press the button on the laser to carry on (lid closed)") : t("Pause the job; carry on with the laser's button")}>{held ? t("Paused") : t("Pause")}</button>
@@ -492,7 +493,13 @@ export function JobPane() {
           )}
           {!onLaser && <button className="btn danger" disabled={!connected} onClick={stopLaser}>{t("Stop")}</button>}
         </div>}
-        {!toFile && onLaser && <div className="muted-text">{t("This laser pauses and carries on with its own button. PiLight can't stop or pause it.")}</div>}
+        {!toFile && onLaser && !stopsFrames && <div className="muted-text">{t("This laser pauses and carries on with its own button. PiLight can't stop or pause it.")}</div>}
+        {!toFile && stopsFrames && (
+          <div className={running ? "warning" : "muted-text"}>
+            {t("PiLight can't pause or stop a job on this laser: use the laser's own buttons. Stay beside it while it runs.")}
+            {running && <div className="row"><button className="btn small" onClick={stopLaser} title={t("PiLight checks that the head is at rest, and then you can send the next job")}>{t("I stopped it at the laser")}</button></div>}
+          </div>
+        )}
         {/* the row under Start: Focus (auto focus lasers) and the camera; the four-column row above stays Frame, Start,
             Pause, Stop (the user, 2026-12-08: Focus wedged in there looked messy) */}
         {!toFile && (

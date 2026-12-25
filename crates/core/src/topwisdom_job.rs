@@ -17,16 +17,32 @@
 //! - `c0 04` is air ("Blowing" in AutoLaser).
 //! - refused, because it hasn't been worked out: grayscale, Z, rotary.
 //! - the head of the file is written as AutoLaser's default machine has it. Which of it belongs to a model isn't known.
+//!
+//! Over the USB cable (`usb`, `crate::topwisdom`) the same commands go, but with positions on the laser's own work area.
+//! That form was recorded from another program running a one-layer cut (PiLight#152, 2026-12-23), and its settings are
+//! kept as they were there. Rows, several shapes and several layers are put together from AutoLaser's files.
 
 use crate::machine::Machine;
 use crate::plan::Job;
 use crate::ruida_job::{parts, rel2, um, Box_, Out, Part, Work};
 
-const KEY: u8 = 0x63;
+pub(crate) const KEY: u8 = 0x63;
 /// The job's name inside the file, as the laser's panel may show it: 21 bytes, padded with zeros.
 const NAME: &[u8] = b"pilight";
 /// Travel between cuts, µm/s: AutoLaser's own default. Rows travel at their engraving speed, as there.
 const IDLE: i64 = 100_000;
+
+/// How far off the work area a rounded position may be, µm.
+const SLACK: i64 = 10;
+
+/// Where a job goes: a file for a USB stick, or down the USB cable.
+#[derive(Clone, Copy, PartialEq)]
+enum To {
+    /// counted from the job's own corner; the origin set at the panel is where it starts
+    File,
+    /// positions on the work area
+    Usb,
+}
 
 /// A length or speed: 35 bits in 5 bytes of 7, signed.
 pub(crate) fn num(v: i64) -> [u8; 5] {
@@ -55,7 +71,7 @@ pub(crate) fn tidy(p: &Part) -> Moves {
     out
 }
 
-fn layer(o: &mut Out, p: &Part, moves: &Moves, zero: (i64, i64)) {
+fn layer(o: &mut Out, p: &Part, moves: &Moves, zero: (i64, i64), to: To) {
     let rows = p.work != Work::Cut;
     let mode = match (p.work, p.two_way) {
         (Work::Cut, _) => 0,
@@ -66,16 +82,22 @@ fn layer(o: &mut Out, p: &Part, moves: &Moves, zero: (i64, i64)) {
     };
     o.c(&[0xCD, 1, mode]);
     // the layer's color in AutoLaser; black
-    o.c(&[0xE0, 0x11]).c(&[0; 8]);
-    o.c(&[0xC3, 1, 0]);
+    if to == To::File {
+        o.c(&[0xE0, 0x11]).c(&[0; 8]);
+        o.c(&[0xC3, 1, 0]);
+    } else {
+        o.c(&[0xE0, 0x11, 0, 0, 0, 0x28, 0, 0, 0, 0x28]);
+    }
     o.c(&[0xC5, 2]).c(&num(p.speed));
     o.c(&[0xC5, 4]).c(&num(if rows { p.speed } else { IDLE }));
     let pw = power(p.power);
     // smallest and largest power, the same: constant, also in corners
     o.c(&[0xC0, 1]).c(&pw).c(&[0xC0, 2]).c(&pw);
     o.c(&[0xC0, 8, 0, 0]).c(&[0xC0, 3, 0, 0]);
-    for code in 0x15..=0x18 {
-        o.c(&[0xC0, code]).c(&pw);
+    if to == To::File {
+        for code in 0x15..=0x18 {
+            o.c(&[0xC0, code]).c(&pw);
+        }
     }
     o.c(&[0xC0, 4, p.air as u8, 0]);
     for code in [5, 6, 9] {
@@ -100,6 +122,15 @@ fn layer(o: &mut Out, p: &Part, moves: &Moves, zero: (i64, i64)) {
 
 /// The `.out` file.
 pub fn out(job: &Job, m: &Machine) -> Result<Vec<u8>, String> {
+    write(job, m, To::File)
+}
+
+/// The job as it goes down the USB cable, at its place on the work area. It waits for `crate::topwisdom::START`.
+pub fn usb(job: &Job, m: &Machine) -> Result<Vec<u8>, String> {
+    write(job, m, To::Usb)
+}
+
+fn write(job: &Job, m: &Machine, to: To) -> Result<Vec<u8>, String> {
     let parts = parts(job, m, "TopWisdom")?;
     let moves: Vec<Moves> = parts.iter().map(tidy).collect();
     let b = moves.iter().flatten().fold(Box_::EMPTY, |mut b, v| {
@@ -107,9 +138,15 @@ pub fn out(job: &Job, m: &Machine) -> Result<Vec<u8>, String> {
         b
     });
     let (w, h) = (b.x1 - b.x0, b.y1 - b.y0);
-    if w > um(m.bed_w) as i64 + 10 || h > um(m.bed_h) as i64 + 10 {
+    let (bed_w, bed_h) = (um(m.bed_w) as i64, um(m.bed_h) as i64);
+    if w > bed_w + SLACK || h > bed_h + SLACK {
         return Err("The job is bigger than the laser's work area.".into());
     }
+    if to == To::Usb && (b.x0 < -SLACK || b.y0 < -SLACK || b.x1 > bed_w + SLACK || b.y1 > bed_h + SLACK) {
+        return Err(format!("The job runs off the laser's work area. {}.", m.how_to_move_in()));
+    }
+    let zero = if to == To::File { (b.x0, b.y0) } else { (0, 0) };
+    let (from, until) = ((num(b.x0 - zero.0), num(b.y0 - zero.1)), (num(b.x1 - zero.0), num(b.y1 - zero.1)));
     let (w, h, none) = (num(w), num(h), num(0));
     let (back_w, back_h) = (num(b.x0 - b.x1), num(b.y0 - b.y1));
 
@@ -121,29 +158,39 @@ pub fn out(job: &Job, m: &Machine) -> Result<Vec<u8>, String> {
     o.c(&[0xE3, 3, 0, 0]);
     // the same in every file so far
     let mut fixed = [0u8; 63];
-    (fixed[0], fixed[1], fixed[3], fixed[4], fixed[24]) = (0xE0, 0x12, 0x3B, 0x0E, 0x0E);
+    (fixed[0], fixed[1], fixed[3], fixed[4], fixed[24]) = (0xE0, 0x12, if to == To::File { 0x3B } else { 0x22 }, 0x0E, 0x0E);
     o.c(&fixed);
-    o.c(&[0xDD, 0, 0]).c(&[0xD1, 0x11]).c(&[0xD1, 0]);
+    o.c(&[0xDD, 0, 0]).c(&[0xD1, if to == To::File { 0x11 } else { 0x19 }]).c(&[0xD1, 0]);
     o.c(&[0xE0, 5]).c(&[0; 10]).c(&[0xE0, 0x0C]).c(&[0; 5]).c(&[0xE0, 0x0E, 0]);
     // once, not an array
     o.c(&[0xE0, 4, 0, 1, 0, 1]).c(&w).c(&h);
-    o.c(&[0xE0, 6]).c(&none).c(&[0xE0, 7]).c(&w).c(&[0xE0, 8]).c(&none).c(&[0xE0, 9]).c(&h);
-    o.c(&[0xE0, 0x16, 0]).c(&none).c(&w).c(&none).c(&h);
-    o.c(&[0xE0, 0x16, 1]).c(&[0; 20]);
+    o.c(&[0xE0, 6]).c(&from.0).c(&[0xE0, 7]).c(&until.0).c(&[0xE0, 8]).c(&from.1).c(&[0xE0, 9]).c(&until.1);
+    if to == To::File {
+        o.c(&[0xE0, 0x16, 0]).c(&none).c(&w).c(&none).c(&h);
+        o.c(&[0xE0, 0x16, 1]).c(&[0; 20]);
+    }
     o.c(&[0xE0, 0x0A, 0]).c(&[0xE0, 0x0B, 2]);
-    o.c(&[0xE3, 5, 0]).c(&none).c(&[0xE3, 5, 1]).c(&none);
+    if to == To::File {
+        o.c(&[0xE3, 5, 0]).c(&none).c(&[0xE3, 5, 1]).c(&none);
+    }
     for (p, v) in parts.iter().zip(&moves) {
-        layer(&mut o, p, v, (b.x0, b.y0));
+        layer(&mut o, p, v, zero, to);
+    }
+    if to == To::Usb {
+        // the last path isn't closed off there
+        o.0.truncate(o.0.len() - 2);
     }
     o.c(&[0xE0, 0]).c(&[0xD0]);
-    // a check on everything after the name
-    let sum = o.0.iter().fold(0x2A, |a, b| a ^ b);
-    o.c(&[0xE3, 2, sum >> 7, sum & 0x7F]);
 
-    // in front: how long the file is after these 20 bytes, and its name
-    let mut name = [0u8; 21];
+    // in front: how long the file is after its first 20 bytes, and its name
+    let mut name = vec![0u8; if to == To::File { 21 } else { 9 }];
     name[..NAME.len()].copy_from_slice(NAME);
-    let len = 6 + 2 + name.len() + o.0.len();
+    // at the end: a check on everything after those 20 bytes (what the shorter name leaves of the settings in there
+    // doesn't count)
+    let front = 6 + 2 + name.len();
+    let sum = o.0[20usize.saturating_sub(front)..].iter().fold(0x2A, |a, b| a ^ b);
+    o.c(&[0xE3, 2, sum >> 7, sum & 0x7F]);
+    let len = front + o.0.len();
     let mut file = vec![0xE2, 0];
     file.extend_from_slice(&num(len as i64 - 20)[1..]);
     file.extend_from_slice(&[0xE2, 1]);
@@ -262,6 +309,53 @@ mod tests {
         // moved elsewhere on the work area, it's the same file
         let moved = job(vec![(line(true), rect(20.0, 10.0, 0.5, 20.0).into_iter().map(|v| Mv { x: v.x - 300.0, y: v.y + 200.0, ..v }).collect())]);
         assert_eq!(out(&moved, &m).unwrap(), out(&job(vec![(line(true), rect(20.0, 10.0, 0.5, 20.0))]), &m).unwrap());
+    }
+
+    #[test]
+    fn over_usb_it_runs_where_the_design_is() {
+        let m = laser();
+        let f = usb(&job(vec![(line(true), rect(20.0, 10.0, 0.5, 20.0)), (line(false), rect(5.0, 5.0, 0.2, 40.0))]), &m).unwrap();
+        let p = plain(&f);
+        // 10 mm in from the corner the laser counts from
+        assert_eq!(cmds(&f, &[0xE0, 6])[0][2..], num(10_000));
+        assert_eq!(cmds(&f, &[0xE0, 7])[0][2..], num(30_000));
+        assert_eq!(cmds(&f, &[0xE0, 9])[0][2..], num(20_000));
+        assert!(cmds(&f, &[0x80]).iter().all(|c| c[1..] == [num(10_000), num(10_000)].concat()));
+        assert_eq!(cmds(&f, &[0xC0, 2]).iter().map(|c| c[2..].to_vec()).collect::<Vec<_>>(), [power(0.5), power(0.2)]);
+        // one path after another, the last left open
+        assert_eq!(cmds(&f, &[0xE2, 2]).len(), 1);
+        // its size and its check, both from byte 20
+        assert_eq!(p[2..6], num(p.len() as i64 - 20)[1..]);
+        let n = p.len() - 4;
+        let sum = p[20..n].iter().fold(0x2A, |a, b| a ^ b);
+        assert_eq!(p[n..], [0xE3, 2, sum >> 7, sum & 0x7F]);
+        // elsewhere on the work area is another job, and off it is none
+        let at = |dx: f64| job(vec![(line(true), rect(20.0, 10.0, 0.5, 20.0).into_iter().map(|v| Mv { x: v.x + dx, ..v }).collect())]);
+        assert_ne!(usb(&at(-300.0), &m).unwrap(), usb(&at(0.0), &m).unwrap());
+        assert!(usb(&at(11.0), &m).unwrap_err().contains("work area"));
+        assert!(out(&at(11.0), &m).is_ok(), "a file doesn't say where it goes");
+    }
+
+    /// Against a recorded job (never in the repository): `TOPWISDOM_JOB=<file of its plain bytes> cargo test -p pilight-core
+    /// as_recorded -- --ignored`. A 20 mm square at 67.761, 126.196 mm, 100 mm/s, 10 %, air on.
+    #[test]
+    #[ignore]
+    fn as_recorded() {
+        let mut want = std::fs::read(std::env::var("TOPWISDOM_JOB").unwrap()).unwrap();
+        let (x, y) = (67.761 - 10.0, 126.196 - 10.0);
+        let sq: Vec<Mv> = [(0.0, 0.0), (0.0, 20.0), (20.0, 20.0), (20.0, 0.0), (0.0, 0.0)].iter().enumerate().map(|(i, c)| mv(x + c.0, y + c.1, if i == 0 { 0.0 } else { 0.1 }, 100.0)).collect();
+        let ours = plain(&usb(&job(vec![(line(true), sq)]), &laser()).unwrap());
+        // the job's name, and the travel speed that program was set to
+        want[8..17].copy_from_slice(&ours[8..17]);
+        let at = want.windows(2).rposition(|w| w == [0xC5, 4]).unwrap();
+        want[at + 2..at + 7].copy_from_slice(&num(IDLE));
+        let n = want.len();
+        let sum = want[20..n - 4].iter().fold(0x2A, |a, b| a ^ b);
+        want[n - 2..].copy_from_slice(&[sum >> 7, sum & 0x7F]);
+        for (i, (a, b)) in split(&ours).iter().zip(split(&want)).enumerate() {
+            assert_eq!(a, &b, "command {i}");
+        }
+        assert_eq!(ours, want);
     }
 
     #[test]

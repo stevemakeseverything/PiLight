@@ -28,7 +28,7 @@ type Rec = Awaited<ReturnType<typeof api.recorderStatus>>;
 type Page = "who" | "laser" | "ready" | "steps" | "send";
 
 const size = (n: number) => (n < 1024 ? `${n} bytes` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
-const isNetwork = (m: Machine) => linkOf(m) !== "usb" && m.connKind !== "serial" && m.connKind !== "usb-galvo";
+const isNetwork = (m: Machine) => linkOf(m) !== "usb" && m.connKind !== "serial" && m.connKind !== "usb-galvo" && m.connKind !== "topwisdom";
 
 /** A 20 mm square, filled so it takes long enough to pause: an outline is over in a second or two. */
 function squareDoc(m: Machine, power: number): Doc {

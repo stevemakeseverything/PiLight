@@ -471,7 +471,7 @@ export interface Machine {
   /** a virtual laser added before any laser could be simulated (until 2026-12-12): it can only be simulated */
   virtualLaser?: boolean;
   /** how PiLight connects to it by default; editable in the Laser panel */
-  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "wecreat" | "ruida" | "usb-galvo" | "file";
+  connKind?: "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "wecreat" | "ruida" | "topwisdom" | "usb-galvo" | "file";
   /** jobs go to it as a saved G-code file (sent with the manufacturer's app or a card), not a live connection */
   fileOnly?: boolean;
   /** plasma cutters: travel height, plunge and probe */

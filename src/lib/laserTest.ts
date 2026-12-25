@@ -44,7 +44,7 @@ export const pressFor = (id: (typeof STEPS)[number]["id"]): "Frame" | "Start" | 
 /** PiLight's laser as something to record; null while its address isn't known (it has to be found or typed). */
 export function targetOf(m: Machine): Target | null {
   const base = { name: m.name, address: m.address ?? "", baud: m.baud || 115200 };
-  if (m.connKind === "usb-galvo" || m.controller === "bsl" || m.controller === "bjjcz") return { ...base, kind: "usb", address: "" };
+  if (m.connKind === "usb-galvo" || m.connKind === "topwisdom" || m.controller === "bsl" || m.controller === "bjjcz") return { ...base, kind: "usb", address: "" };
   const net = isIp(base.address);
   if (m.controller === "ruida") return net ? { ...base, kind: "ruida" } : null;
   const rec = capsFor(m).recorder;

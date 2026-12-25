@@ -60,6 +60,7 @@ function Arrow({ dx, dy, step, feed, disabled, children }: { dx: number; dy: num
 export function JogArrows({ step }: { step: number }) {
   const fixed = useStore((s) => linkCaps(s).noJog);
   const connected = useStore((s) => s.connected) && !fixed;
+  const noHome = useStore((s) => linkCaps(s).noHome);
   const feed = useStore((s) => Math.min(s.machine?.maxRate ?? 3000, 3000));
   return (
     <div className="jog-pad" title={fixed ? t("PiLight can't move this laser's head.") : undefined}>
@@ -67,7 +68,7 @@ export function JogArrows({ step }: { step: number }) {
       <Arrow dx={0} dy={-1} step={step} feed={feed} disabled={!connected}>▲</Arrow>
       <span />
       <Arrow dx={-1} dy={0} step={step} feed={feed} disabled={!connected}>◀</Arrow>
-      <button className="jog-home" disabled={!connected} onClick={home} title={fixed ? undefined : t("Home ($H)")}>⌂</button>
+      <button className="jog-home" disabled={!connected || noHome} onClick={home} title={fixed ? undefined : noHome ? t("PiLight can't home this laser. Use its own panel.") : t("Home ($H)")}>⌂</button>
       <Arrow dx={1} dy={0} step={step} feed={feed} disabled={!connected}>▶</Arrow>
       <span />
       <Arrow dx={0} dy={1} step={step} feed={feed} disabled={!connected}>▼</Arrow>

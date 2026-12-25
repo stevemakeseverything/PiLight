@@ -3,3 +3,5 @@
 SUBSYSTEM=="usb", ATTR{idVendor}=="04b4", ATTR{idProduct}=="1004", MODE="0666", TAG+="uaccess"
 # JCZ EZCAD2 card (LMCV4: ComMarker Omni 1, B4, B6…): 9588:9899
 SUBSYSTEM=="usb", ATTR{idVendor}=="9588", ATTR{idProduct}=="9899", MODE="0666", TAG+="uaccess"
+# TopWisdom controller (CO2 lasers used with AutoLaser): 1fc9:201e
+SUBSYSTEM=="usb", ATTR{idVendor}=="1fc9", ATTR{idProduct}=="201e", MODE="0666", TAG+="uaccess"

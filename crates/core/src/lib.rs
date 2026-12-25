@@ -28,6 +28,7 @@ pub mod plugin;
 pub mod raster;
 pub mod ruida;
 pub mod ruida_job;
+pub mod topwisdom;
 pub mod topwisdom_job;
 pub mod shapes;
 pub mod silhouette;

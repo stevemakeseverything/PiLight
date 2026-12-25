@@ -353,6 +353,7 @@ function FindStep({ onPick: done, onFile, onCustom, base }: { onPick: (m: Machin
   // catalog lasers that use this galvo card (ComMarker COX for BSL…)
   const galvoModels = (c: UsbLaser) =>
     LASER_CATALOG.flatMap((mk) => mk.models.filter((x) => (x.patch?.controller ?? catalog().find((p) => p.id === x.base)?.controller) === c.controller).map((x) => ({ maker: mk.maker, model: x })));
+  const usbKind = (c: UsbLaser): ConnKind => (c.controller === "topwisdom" ? "topwisdom" : "usb-galvo");
   const useGalvo = (c: UsbLaser, pick?: { maker: string; model: CatalogModel; watts?: number }) => {
     if (!pick) {
       const ms = galvoModels(c);
@@ -360,7 +361,7 @@ function FindStep({ onPick: done, onFile, onCustom, base }: { onPick: (m: Machin
       pick = ms[0];
     }
     const m = fromCatalog(catalog(), pick.maker, pick.model, pick.watts ?? pick.model.powers[0]);
-    if (m) onPick({ ...m, connKind: "usb-galvo", link: "usb", address: USB_ADDRESS });
+    if (m) onPick({ ...m, connKind: usbKind(c), link: "usb", address: USB_ADDRESS });
   };
   useEffect(() => { scan(); }, []);
   // the catalog laser picked for a found GRBL controller; what the controller reports ($130/$131…) still wins
@@ -480,14 +481,18 @@ function FindStep({ onPick: done, onFile, onCustom, base }: { onPick: (m: Machin
     const c = whichGalvo;
     return (
       <GrblWhich
-        said={`${c.maker} ${c.product}`}
+        said={`${c.maker} ${c.product}`.trim()}
         where={`the ${c.name}`}
         makers={catalogOn(catalog(), c.controller)}
         seen={{ usb: { vid: c.vid, pid: c.pid } }}
-        lead={`The card says who made it (${[c.maker, c.product].filter(Boolean).join(" ")}), not which laser it's in. Pick it once and PiLight remembers.`}
+        lead={c.controller === "topwisdom"
+          ? tr("The controller doesn't say which laser it's in. Pick it once and PiLight remembers.")
+          : `The card says who made it (${[c.maker, c.product].filter(Boolean).join(" ")}), not which laser it's in. Pick it once and PiLight remembers.`}
         onPick={(pick) => pick
           ? useGalvo(c, pick)
-          : onCustom({ controller: c.controller, motion: "galvo", origin: "center", connKind: "usb-galvo", link: "usb", address: USB_ADDRESS })}
+          : c.controller === "topwisdom"
+            ? onCustom({ controller: c.controller, kind: "co2", motion: "gantry", origin: "rearRight", connKind: usbKind(c), link: "usb", address: USB_ADDRESS })
+            : onCustom({ controller: c.controller, motion: "galvo", origin: "center", connKind: usbKind(c), link: "usb", address: USB_ADDRESS })}
         onBack={() => setWhichGalvo(null)}
       />
     );
@@ -590,8 +595,8 @@ function FindStep({ onPick: done, onFile, onCustom, base }: { onPick: (m: Machin
       {galvos && galvos.map((c) => (
         <button key={`${c.vid}:${c.pid}`} className="wiz-found" onClick={() => useGalvo(c)}>
           <b>{c.name}</b>
-          <span>{tr("On USB ·")}{" "}{[c.maker, c.product].filter(Boolean).join(" ")}</span>
-          <span className="muted-text">{tr("Galvo laser on a")}{" "}{driverOf(c)?.label}{" "}{tr("card")}</span>
+          <span>{c.maker || c.product ? <>{tr("On USB ·")}{" "}{[c.maker, c.product].filter(Boolean).join(" ")}</> : tr("On the USB cable")}</span>
+          {c.controller !== "topwisdom" && <span className="muted-text">{tr("Galvo laser on a")}{" "}{driverOf(c)?.label}{" "}{tr("card")}</span>}
         </button>
       ))}
       {net && net.map((n) => {

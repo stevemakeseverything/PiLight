@@ -7,7 +7,7 @@ import type { MeasureHow } from "./caps";
 import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, ImageItem, LaserStatus, Layer, Machine, Output, Path, Pt, Progress } from "./types";
 
 /** A galvo card found on raw USB (`usbscan.rs`). */
-export interface UsbLaser { controller: "bsl" | "bjjcz"; name: string; maker: string; product: string; vid: number; pid: number }
+export interface UsbLaser { controller: "bsl" | "bjjcz" | "topwisdom"; name: string; maker: string; product: string; vid: number; pid: number }
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 

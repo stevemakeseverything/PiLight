@@ -1,4 +1,4 @@
-//! Galvo lasers on raw USB (not serial ports): BSL and EZCAD (BJJCZ) cards. Found by the USB vendor and product
+//! Lasers on raw USB (not serial ports): BSL and EZCAD (BJJCZ) galvo cards, and TopWisdom controllers. Found by the USB vendor and product
 //! numbers their plug-ins list (`LaserPlugin::usb_ids`, crates/core/src/plugin.rs): nothing is opened, sent or moved.
 
 use serde::Serialize;
@@ -6,7 +6,7 @@ use serde::Serialize;
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct UsbLaser {
-    /// PiLight controller: "bsl" or "bjjcz"
+    /// PiLight controller: "bsl", "bjjcz" or "topwisdom"
     pub controller: &'static str,
     /// what PiLight calls it ("BSL galvo card")
     pub name: &'static str,
@@ -17,20 +17,21 @@ pub struct UsbLaser {
     pub pid: u16,
 }
 
-/// Which galvo card a USB device is, if a plug-in drives it: (controller, name).
+/// Which laser a USB device is, if a plug-in drives it: (controller, name).
 pub fn identify(vid: u16, pid: u16, product: &str) -> Option<(&'static str, &'static str)> {
     use pilight_core::machine::Controller;
     let (plugin, id) = pilight_core::plugin::usb_device(vid, pid, product)?;
     let controller = match plugin.controller() {
         Controller::Bsl => "bsl",
         Controller::Bjjcz => "bjjcz",
-        // the app only knows galvo cards on raw USB (UsbLaser's controller)
+        Controller::Topwisdom => "topwisdom",
+        // the app only knows these on raw USB (UsbLaser's controller)
         _ => return None,
     };
     Some((controller, id.name))
 }
 
-/// The galvo cards plugged in now.
+/// Those plugged in now.
 pub fn find() -> Vec<UsbLaser> {
     let Ok(list) = nusb::list_devices() else { return vec![] };
     list.filter_map(|d| {
@@ -62,6 +63,7 @@ mod tests {
         assert_eq!(identify(0x04B4, 0x1004, "SEA-LASER"), Some(("bsl", "BSL galvo card")));
         assert_eq!(identify(0x04B4, 0x1004, "FX2 dev kit"), None);
         assert_eq!(identify(0x9588, 0x9899, "anything"), Some(("bjjcz", "EZCAD (BJJCZ) galvo card")));
+        assert_eq!(identify(0x1FC9, 0x201E, ""), Some(("topwisdom", "TopWisdom controller")));
         assert_eq!(identify(0x1234, 0x5678, "SEA-LASER"), None);
     }
 

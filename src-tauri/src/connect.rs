@@ -51,8 +51,8 @@ pub trait Connect: Sync {
 }
 
 /// Every plug-in's session.
-pub fn connectors() -> [&'static dyn Connect; 11] {
-    [&session::GRBL_CONNECT, &session::ALIENCELL_CONNECT, &session::MARLIN_CONNECT, &session::SMOOTHIE_CONNECT, &session::WECREAT_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT, &session::RUIDA_CONNECT]
+pub fn connectors() -> [&'static dyn Connect; 12] {
+    [&session::GRBL_CONNECT, &session::ALIENCELL_CONNECT, &session::MARLIN_CONNECT, &session::SMOOTHIE_CONNECT, &session::WECREAT_CONNECT, &session::XTOOL_D_CONNECT, &session::XTOOL_S1_CONNECT, &session::XTOOL_V2_CONNECT, &bsl_session::CONNECT, &jcz_session::CONNECT, &session::RUIDA_CONNECT, &session::TOPWISDOM_CONNECT]
 }
 
 pub fn connector(id: &str) -> Option<&'static dyn Connect> {
@@ -85,6 +85,7 @@ fn refused(kind: &str, name: &str) -> String {
         "aliencell" => "This connection is for Aliencell lasers on Wi-Fi.".into(),
         "wecreat" => "This connection is for WeCreat's Lumos lasers on Wi-Fi.".into(),
         "ruida" => "This connection is for lasers with a Ruida controller.".into(),
+        "topwisdom" => "This connection is for lasers with a TopWisdom controller.".into(),
         "serial" | "tcp" => format!("{name} machines need their own driver, which is not written yet. Use the virtual laser to test jobs."),
         other => format!("unknown connection type {other}"),
     }
@@ -176,11 +177,12 @@ mod tests {
     #[test]
     fn every_plugin_with_a_session_connects_itself() {
         for p in pilight_core::plugin::plugins() {
-            // a TopWisdom's and a Trocen's jobs are only saved as files
-            assert_eq!(connector(p.id()).is_some(), !["topwisdom", "trocen"].contains(&p.id()), "{}", p.id());
+            // a Trocen's jobs are only saved as files
+            assert_eq!(connector(p.id()).is_some(), p.id() != "trocen", "{}", p.id());
         }
         for m in presets().into_iter().filter(|m| matches!(m.controller, Controller::Topwisdom | Controller::Trocen)) {
-            assert!(["serial", "tcp", "ruida", "usb-galvo"].iter().all(|k| route(k, &m).is_err()), "nothing connects to a {}", m.name);
+            assert!(["serial", "tcp", "ruida", "usb-galvo", "file"].iter().all(|k| route(k, &m).is_err()), "nothing else connects to a {}", m.name);
+            assert_eq!(route("topwisdom", &m).is_ok(), m.controller == Controller::Topwisdom, "{}", m.name);
         }
         let ids: Vec<_> = connectors().iter().map(|c| c.id()).collect();
         assert!(ids.iter().all(|id| pilight_core::plugin::plugin_by_id(id).is_some()), "{ids:?}");

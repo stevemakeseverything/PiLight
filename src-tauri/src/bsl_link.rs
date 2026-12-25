@@ -76,7 +76,7 @@ pub struct BslLink {
 }
 
 /// Wait for a transfer, at most `d`; dropping it on timeout cancels it.
-fn wait<F: Future + Unpin>(mut f: F, d: Duration) -> Option<F::Output> {
+pub(crate) fn wait<F: Future + Unpin>(mut f: F, d: Duration) -> Option<F::Output> {
     let mut cx = Context::from_waker(Waker::noop());
     let end = Instant::now() + d;
     loop {
@@ -194,7 +194,7 @@ pub fn linux_usb_denied(what: &str, e: &str) -> String {
     )
 }
 
-fn short_hex(p: &[u8]) -> String {
+pub(crate) fn short_hex(p: &[u8]) -> String {
     let n = p.len().min(48);
     let mut s: String = p[..n].iter().map(|b| format!("{b:02x} ")).collect();
     if p.len() > n {

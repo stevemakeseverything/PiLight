@@ -40,6 +40,12 @@ your laser uses decides how it connects and which settings you see.
   ftdichip.com) makes. RDWorks installs a different USB driver that makes no COM port, so a computer that runs the
   laser from RDWorks may show no port in PiLight. Install FTDI's serial driver and plug the laser in again, or use
   the network cable.
+- **TopWisdom CO2 lasers (first version, not yet tried on a real one).** These are CO2 lasers used with AutoLaser, such
+  as the Monport Reno45 Pro and Reno65 Pro. PiLight connects to them by USB, or saves the job as an `.out` file to carry
+  to the laser on a USB stick. Over USB, PiLight can move the head, frame and send jobs, but it **can't pause, stop or
+  home** the laser: use the laser's own buttons, and stay beside it. Frame first to see where a job will land, then
+  start with a small job at low power on scrap. On Windows it may not connect yet, because of the USB driver AutoLaser
+  installs. If so, PiLight tells you, and saving a file still works.
 - **Galvo lasers on a JCZ (EZCAD) or BSL card.** A *galvo* laser doesn't move a head: two small mirrors (the galvos)
   steer the beam through a lens, so it marks very fast over a smaller area. Most fiber, MOPA and UV markers work this
   way. The card inside is made by JCZ (the one EZCAD drives) or BSL, and it connects by USB.
@@ -102,7 +108,7 @@ Use this when your laser isn't in the list, or you'd rather PiLight looked for i
    - A **Ruida** controller says its work area, not which laser it's in: check the settings after adding it. On a USB
      cable PiLight finds it if its key is 88, as on most; if it isn't found, add it by model and choose its key (see
      [The kinds of laser PiLight drives](#the-kinds-of-laser-pilight-drives)).
-   - A **galvo card** says who made the card, not which laser it's in. Pick your laser once and PiLight remembers.
+   - A **galvo card** or a **TopWisdom controller** doesn't say which laser it's in. Pick your laser once and PiLight remembers.
    - A **newer xTool** may ask whether to allow PiLight. Press the button on the laser or accept it on its screen.
      That's only needed once.
 4. If none of the choices fit, press **It's not in the list** to set it up yourself, starting from what was found.

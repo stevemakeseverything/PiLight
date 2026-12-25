@@ -1059,17 +1059,21 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   ok(layerFieldsFor(m).has("laserSource"), "Mecpow X1: each layer picks blue or infrared");
 }
 
-// TopWisdom lasers (a prototype, 2026-12-19): nothing to connect to, jobs saved as .out files
+// TopWisdom lasers (a prototype): USB (2026-12-25), or jobs saved as .out files (2026-12-19)
 {
   const r = LASER_CATALOG.find((c) => c.maker === "TopWisdom")!.models;
   const m = fromCatalog(profiles, "TopWisdom", r[0], 80)!;
   ok(r.length === 1 && !r[0].verified && driverOf(m)?.id === "topwisdom" && m.controller === "topwisdom" && m.origin === "rearRight", "the TopWisdom laser is on its driver, X from the right, unverified");
-  ok(same(connKindsFor(m), [["file", "Save job file"]]) && same(linksFor(m), {}) && savesOnly(m) && ownJobFile(m), "TopWisdom: saves files, nothing to connect to");
-  ok(connectionOf(m).kind === "file" && !connectionOf(m).auto, "TopWisdom: never connects by itself");
-  ok(capsFor(m).noRotary && !capsFor(m).jog && !capsFor(m).gcodeJobs && /untested/.test(capsFor(m).note ?? ""), "TopWisdom: no rotary, no jog, no G-code, and says it's untested");
+  ok(same(connKindsFor(m), [["topwisdom", "USB"], ["file", "Save job file"]]) && same(linksFor(m), { usb: "topwisdom" }) && !savesOnly(m) && ownJobFile(m), "TopWisdom: USB, or saves its own job files");
+  ok(connectionOf(m).kind === "topwisdom" && !connectionOf(m).auto, "TopWisdom: USB, not by itself before it was ever connected");
+  ok(connectionOf({ ...m, connKind: "file" }).kind === "file", "TopWisdom: one set to save files stays so");
+  const lc = linkCaps({ machine: m, connKind: "topwisdom" });
+  ok(lc.upload && lc.plannedJob && lc.controlsOnLaser && lc.stopsFrames && lc.noHome, "TopWisdom: PiLight ends frames, never a job, and doesn't home it");
+  ok(devicesMatching(LASER_CATALOG, { usb: { vid: 0x1fc9, pid: 0x201e } }).length === 3, "TopWisdom: found by its USB numbers");
+  ok(capsFor(m).noRotary && capsFor(m).jog && !capsFor(m).gcodeJobs && /untested/.test(capsFor(m).note ?? ""), "TopWisdom: no rotary, no G-code, and says it's untested");
   ok(!savesOnly(profiles[0]) && !ownJobFile(profiles[0]) && savesOnly({ ...profiles[0], fileOnly: true }) && !ownJobFile({ ...profiles[0], fileOnly: true }), "a GRBL laser set to save files saves G-code");
   const [tw] = parseLbdev(JSON.stringify({ DeviceList: [{ DisplayName: "Red", Name: "TopWisdom", Width: 1300, Height: 900, MirrorX: true, MirrorY: true }] }));
-  ok(tw.patch.controller === "topwisdom" && tw.patch.connKind === "file" && tw.patch.origin === "rearRight" && !tw.notes.some((n) => n.includes("treated as GRBL")), "a TopWisdom from a LightBurn file");
+  ok(tw.patch.controller === "topwisdom" && tw.patch.connKind === "topwisdom" && tw.patch.origin === "rearRight" && !tw.notes.some((n) => n.includes("treated as GRBL")), "a TopWisdom from a LightBurn file");
 }
 
 // Trocen lasers (a prototype, 2026-12-19): nothing to connect to, jobs saved as .ud5 files

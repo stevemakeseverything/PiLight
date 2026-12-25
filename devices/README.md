@@ -196,13 +196,14 @@ same laser as before, for every power. Where the data came from:
 ## Monport Reno
 
 - Reno45 and Reno65 (2026-12-20): GRBL at 115200 baud, origin rear right, homed on connecting, from Monport's quick start
-  guide. The Pro, Pro Vision and SE come with AutoLaser, so they're on a TopWisdom: saved files only. None tried.
+  guide. The Pro, Pro Vision and SE come with AutoLaser, so they're on a TopWisdom: USB or saved files. None tried.
 
 ## TopWisdom
 
 - TopWisdom CO2 laser (2026-12-19): the `.out` job file was worked out only by saving our own drawings with AutoLaser
   V3.5.4 and comparing the files (`crates/core/src/topwisdom_job.rs`). Origin at the rear right, as AutoLaser's default
-  machine. The work area is a common size, for the user to change. Never run on a real one.
+  machine. The work area is a common size, for the user to change. USB (2026-12-25) is from an owner's recording of another
+  program: connecting, framing, one job (`crates/core/src/topwisdom.rs`). Never run on a real one from PiLight.
 
 ## Trocen
 

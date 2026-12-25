@@ -46,6 +46,7 @@ pub fn test(kind: &str, address: &str, machine: &Machine) -> Result<String, Stri
             let i = w.info().map_err(|e| format!("No WeCreat laser answered at {}: {e}", w.host))?;
             Ok(format!("{} ({}) answered at {}.", if i.name.is_empty() { "A WeCreat laser" } else { &i.name }, i.model, w.host))
         }
+        "topwisdom" => crate::topwisdom_link::identify(),
         "ruida" => Ok(format!("A {} answered at {address}.", crate::session::ruida_identify(address, machine)?)),
         _ => Err("This connection has nothing to test.".into()),
     }

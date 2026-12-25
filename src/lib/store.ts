@@ -30,7 +30,7 @@ export const isNodeTool = (t: Tool): t is NodeTool => t === "node" || t === "nod
 export type Tool = "select" | NodeTool | "eraser" | "freehand" | "pen" | "shape" | "rect" | "ellipse" | "polygon" | "star" | "line" | "text" | "pan" | "measure" | `plugin:${string}`;
 export type View = "design" | "sim" | "gcode";
 /** usb-galvo: a galvo card on raw USB (BSL, EZCAD), found by PiLight — no port to pick */
-export type ConnKind = "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "wecreat" | "ruida" | "usb-galvo" | "file";
+export type ConnKind = "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "wecreat" | "ruida" | "topwisdom" | "usb-galvo" | "file";
 
 /** A workspace page. The active page's design is `AppState.doc`; its `doc` here is only up to date for the other pages. */
 export interface Page {
