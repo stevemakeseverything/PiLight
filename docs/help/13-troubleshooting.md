@@ -79,7 +79,7 @@ GRBL lasers (a common type of controller board) report alarms in the **Console**
   ends.
 - **"Part of the job is outside the machine's work area …"** although the design is well inside: **Start from** in the
   Laser panel is **Current position** or **User origin**, so the job goes to the laser's head or your origin and not
-  where it's drawn. The preview shows it there. Set **Start from** to **Absolute**, or move the head.
+  where it's drawn. From there, part of it would run off the edge. Move the head, or set **Start from** to **Absolute**.
 - **"The job runs off the work area … Move it in, or turn overscan down."**: part of an engraving goes past the edge.
   Overscan is the extra distance the head travels past each engraved line so it's at full speed when it burns. Move the
   design in from the edge, or lower **Overscan** on the layer.

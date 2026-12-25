@@ -62,7 +62,8 @@ from.
 - **Current position**: the job is placed at wherever the head is now. Use the nine-point grid that appears to choose
   which point of the design lands on the head (for example **Bottom left** or **Center**). Move the head over the
   material first (see [The Move pane](#the-move-pane)). PiLight needs to know where the head is: if the laser hasn't
-  reported its position yet, **Start** says so and does nothing.
+  reported its position yet, **Start** says so and does nothing. The preview always shows such a job at the laser's zero,
+  wherever the head is: it's there to check the job itself, not where it lands. Press **Frame** for that.
 - **User origin**: the job is placed at an origin you saved. Move the head to the spot, press **Set origin here**,
   and pick the point of the design that lands on it with the nine-point grid. The origin stays until you set it
   again, which makes it handy for a jig you use over and over.

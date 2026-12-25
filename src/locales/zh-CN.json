@@ -2842,7 +2842,7 @@
  "Show travel moves": "显示空移",
  "Showing inches.": "以英寸显示。",
  "Showing millimeters.": "以毫米显示。",
- "Shown at the laser's head, not where it's drawn (Start from: Current position).": "显示在激光头所在位置，而不是绘制的位置（起始位置：当前位置）。",
+ "Shown at the laser's zero. The job itself starts from wherever the head is (Start from: Current position).": "显示在激光机的零点处。作业本身会从激光头所在的位置开始（起始位置：当前位置）。",
  "Shown at the origin you set, not where it's drawn (Start from: User origin).": "显示在您设定的原点处，而不是绘制的位置（起始位置：用户原点）。",
  "Shown on the design (guides, jigs, notes) but never engraved": "显示在设计上（参考线、夹具、备注），但从不雕刻",
  "shows its jobs burning in the Virtual Laser window, a safe way to try everything first.": "会在虚拟激光器窗口中显示作业雕刻过程，可以安全地先行尝试。",

@@ -127,6 +127,32 @@ export function jobOrigin(doc: Doc, m: Machine): Pt | null {
   return { x: b.minX + ((b.maxX - b.minX) * (a % 3)) / 2, y: b.minY + ((b.maxY - b.minY) * Math.floor(a / 3)) / 2 };
 }
 
+/** The job as the preview shows it with Start From on Current position: always at the machine's zero, wherever the head is
+ *  now (the user, 2026-12-25, PiLight#179: at the head, a design well inside the work area could show hanging off it).
+ *  Its corner nearest the zero goes there; where the zero is the middle, its middle does. Only for looking at: the job
+ *  itself still runs from the head. `placed`: the engine moved the job to the head (it does when it knows where that is). */
+export function previewAtZero(segs: number[][], m: Pick<Machine, "bedW" | "bedH" | "origin" | "startFrom">, placed: boolean): number[][] {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of segs) if (p[4] > 0) {
+    x0 = Math.min(x0, p[0], p[2]); x1 = Math.max(x1, p[0], p[2]);
+    y0 = Math.min(y0, p[1], p[3]); y1 = Math.max(y1, p[1], p[3]);
+  }
+  if (x0 > x1) return segs;
+  const mid = m.origin === "center";
+  const dx = mid ? (m.bedW - x0 - x1) / 2 : m.origin === "rearRight" ? m.bedW - x1 : -x0;
+  const dy = mid ? (m.bedH - y0 - y1) / 2 : m.origin === "frontLeft" ? m.bedH - y1 : -y0;
+  const out = segs.map((p) => [p[0] + dx, p[1] + dy, p[2] + dx, p[3] + dy, ...p.slice(4)]);
+  if (!placed) {
+    // planned where it's drawn, so its way there and back is from the machine's zero: the head will be at the job itself
+    const a = Math.min(8, m.startFrom?.anchor ?? 6);
+    const at = [x0 + dx + ((x1 - x0) * (a % 3)) / 2, y0 + dy + ((y1 - y0) * Math.floor(a / 3)) / 2];
+    const first = out[0], last = out[out.length - 1];
+    if (first[4] < 0) [first[0], first[1]] = at;
+    if (last[4] < 0) [last[2], last[3]] = at;
+  }
+  return out;
+}
+
 /** Where the head is on the design (PiLight#86, 2026-12-21): with Start From Current position or User origin the job
  *  isn't where it's drawn, so the head is drawn where it is over the design, not on the bed. Running, the job is
  *  where the head was when it was sent; idle, a job would start right at the head, so it's on the job's start point. */

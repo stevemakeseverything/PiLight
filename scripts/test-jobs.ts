@@ -439,6 +439,20 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
   }
 
   // the green square: the point of the design that lands on the head
+  {
+    // Start From on Current position: the preview shows the job at the machine's zero, wherever the head is
+    const { previewAtZero } = await import("../src/lib/frame");
+    const m = { bedW: 500, bedH: 300, origin: "frontLeft", startFrom: { anchor: 4 } } as never as import("../src/lib/types").Machine;
+    // the way there, a 100 x 40 job with its left end 30 mm off the bed, the way back
+    const job = [[20, 270, -30, 250, -1, 0, 1], [-30, 250, 70, 250, 1, 0, 2], [70, 250, 70, 290, 1, 0, 3], [70, 290, 20, 270, -1, 0, 4]];
+    const at = (o: string, placed = true) => previewAtZero(job, { ...m, origin: o } as typeof m, placed);
+    const box = (s: number[][]) => { const b = s.filter((p) => p[4] > 0); return [Math.min(...b.map((p) => Math.min(p[0], p[2]))), Math.min(...b.map((p) => Math.min(p[1], p[3]))), Math.max(...b.map((p) => Math.max(p[0], p[2]))), Math.max(...b.map((p) => Math.max(p[1], p[3])))].join(); };
+    check(box(at("frontLeft")) === "0,260,100,300" && box(at("rearLeft")) === "0,0,100,40" && box(at("rearRight")) === "400,0,500,40" && box(at("center")) === "200,130,300,170", "the preview of a Current position job is at the machine's zero");
+    check(at("frontLeft")[0].join() === "50,280,0,260,-1,0,1" && job[0][0] === 20, "its way there comes along, its times stay, and the job itself isn't touched");
+    const drawn = previewAtZero([[0, 300, 200, 100, -1, 0, 1], [200, 100, 300, 140, 1, 0, 2], [300, 140, 0, 300, -1, 0, 3]], m, false);
+    check(box(drawn) === "0,260,100,300" && drawn[0].slice(0, 2).join() === "50,280" && drawn[2].slice(2, 4).join() === "50,280", "planned where it's drawn, it starts and ends at the job's own point");
+    check(previewAtZero([[0, 0, 5, 5, -1, 0, 1]], m, true).length === 1, "a job that burns nothing is left alone");
+  }
   const { jobOrigin } = await import("../src/lib/frame");
   const box = (layerId: string, x: number, y: number, w: number, h: number) =>
     ({ kind: "image", id: `${layerId}${x}`, layerId, x, y, w, h }) as never;

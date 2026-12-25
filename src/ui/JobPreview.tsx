@@ -14,6 +14,7 @@ import { PopSelect } from "./fields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Machine, Output } from "../lib/types";
 import { themeColor, useThemeSeq } from "../lib/themes";
+import { previewAtZero } from "../lib/frame";
 import { fmtTime } from "./LaserPanel";
 import { getPrefs } from "../lib/prefs";
 import { patchMachine } from "../lib/machineSettings";
@@ -32,7 +33,9 @@ function segAt(segs: number[][], t: number) {
 }
 
 export function JobPreview({ out, machine, doc }: { out: Output; machine: Machine; doc: Doc }) {
-  const segs = out.preview;
+  const isMoved = !!out.moved && Math.hypot(...out.moved) >= 0.01;
+  const atZero = machine.startFrom?.mode === "current";
+  const segs = useMemo(() => (atZero ? previewAtZero(out.preview, machine, isMoved) : out.preview), [out, machine, atZero]);
   const themeSeq = useThemeSeq(); // redraw in the new colors
   const total = segs.length ? segs[segs.length - 1][6] ?? out.stats.timeS : 0;
   const [t, setT] = useState(total);
@@ -274,8 +277,8 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
   }, [playing, speed, total]);
 
   // not where it's drawn: say so, or it looks like a mistake (PiLight#179)
-  const movedTo = !out.moved || Math.hypot(...out.moved) < 0.01 ? null
-    : machine.startFrom?.mode === "current" ? tr("Shown at the laser's head, not where it's drawn (Start from: Current position).")
+  const movedTo = atZero ? tr("Shown at the laser's zero. The job itself starts from wherever the head is (Start from: Current position).")
+    : !isMoved ? null
     : machine.startFrom?.mode === "user" ? tr("Shown at the origin you set, not where it's drawn (Start from: User origin).") : null;
   const idx = Math.min(segAt(segs, t), segs.length - 1);
   const layerName = idx >= 0 && segs[idx] ? fullName(doc.layers, out.layerIds[segs[idx][5]]) : undefined;

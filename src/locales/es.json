@@ -2842,7 +2842,7 @@
  "Show travel moves": "Mostrar movimientos en vacío",
  "Showing inches.": "Mostrando pulgadas.",
  "Showing millimeters.": "Mostrando milímetros.",
- "Shown at the laser's head, not where it's drawn (Start from: Current position).": "Se muestra en el cabezal del láser, no donde está dibujado (Empezar desde: Posición actual).",
+ "Shown at the laser's zero. The job itself starts from wherever the head is (Start from: Current position).": "Se muestra en el cero del láser. El trabajo en sí empieza donde esté el cabezal (Empezar desde: Posición actual).",
  "Shown at the origin you set, not where it's drawn (Start from: User origin).": "Se muestra en el origen que fijaste, no donde está dibujado (Empezar desde: Origen de usuario).",
  "Shown on the design (guides, jigs, notes) but never engraved": "Se muestra en el diseño (guías, soportes, notas) pero nunca se graba",
  "shows its jobs burning in the Virtual Laser window, a safe way to try everything first.": "muestra cómo se graban sus trabajos en la ventana Láser virtual, una forma segura de probarlo todo antes.",
