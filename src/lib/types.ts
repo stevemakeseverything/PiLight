@@ -515,8 +515,11 @@ export interface StartFrom {
   mode: StartMode;
   /** 0..8 row by row from the design's top-left; 4 = center */
   anchor: number;
+  /** the user origin, on the design; read it with `userOrigin`: until one is set it's the laser's own zero */
   userX: number;
   userY: number;
+  /** Set origin here was pressed (lasers saved before this have only the position) */
+  userSet?: boolean;
   /** filled in when the job is generated (Current position mode) */
   headX: number;
   headY: number;

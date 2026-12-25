@@ -1346,6 +1346,10 @@ function check(ok: unknown, what: string) {
     const at = (o: object) => { const p = originPoint({ bedW: 300, bedH: 200, origin: "frontLeft", startFrom: { mode: "absolute", userX: 7, userY: 9 }, ...o } as never); return `${p.x},${p.y}`; };
     check(at({}) === "0,200" && at({ origin: "rearLeft" }) === "0,0" && at({ origin: "rearRight" }) === "300,0" && at({ origin: "center" }) === "150,100", "the laser's own zero");
     check(at({ startFrom: { mode: "user", userX: 7, userY: 9 } }) === "7,9", "the user's origin while it's in use");
+    // none set: the laser's own zero, wherever this one has it (not the design's 0, 0, at the back left)
+    const none = { startFrom: { mode: "user", userX: 0, userY: 0 } };
+    check(at(none) === "0,200" && at({ ...none, origin: "rearLeft" }) === "0,0" && at({ ...none, origin: "rearRight" }) === "300,0" && at({ ...none, origin: "center" }) === "150,100", "User origin is the laser's own zero until one is set");
+    check(at({ startFrom: { ...none.startFrom, userSet: true } }) === "0,0", "one set at the back left stays there");
   }
 
   // where a click will put a point (PiLight#204)

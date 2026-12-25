@@ -73,7 +73,7 @@ fn the_head_goes_back_after_a_job() {
     };
     let to = |m: &Machine, x: f64, y: f64| { let (x, y) = m.to_machine(x, y); Some(format!("G0 X{x} Y{y}")) };
     // User origin: where the head was before the job, or the origin when that isn't known
-    let user = StartFrom { mode: StartMode::User, anchor: 4, user_x: 100.0, user_y: 100.0, head_x: 60.0, head_y: 70.0, head_known: true };
+    let user = StartFrom { mode: StartMode::User, anchor: 4, user_x: 100.0, user_y: 100.0, user_set: true, head_x: 60.0, head_y: 70.0, head_known: true };
     let m = machine(user);
     assert_eq!(park(&m), to(&m, 60.0, 70.0));
     let m = machine(StartFrom { head_known: false, ..user });

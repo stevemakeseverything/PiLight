@@ -229,7 +229,8 @@ export function DesignCanvas() {
     const g = geo.current;
     return Math.max(0.01, Math.min((g.w - PAD * 2) / g.allW, (g.h - PAD * 2) / g.allH));
   };
-  const clampScale = (s: number) => Math.max(Math.min(fitScale() * 0.5, allScale()), Math.min(200, s));
+  // out until the work area is a tenth of the size that fits the panel (the user, 2026-12-25; half before)
+  const clampScale = (s: number) => Math.max(Math.min(fitScale() * 0.1, allScale()), Math.min(200, s));
   // Only the zoom is limited. Panning is free, as shapes are often kept or imported well outside the work area (issue
   // 34; the user, 2026-12-19); Fit brings the work area back.
   const clampView = (v: { scale: number; ox: number; oy: number }) => ({ ...v, scale: clampScale(v.scale) });

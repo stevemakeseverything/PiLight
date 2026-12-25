@@ -92,6 +92,18 @@ fn overscan_past_the_edge_is_warned_about() {
     assert!(warn(1.0, 2.0).off_bed.is_none());
     // the design itself off the bed still says so
     assert!(warn(0.0, -5.0).off_bed.unwrap().contains("outside the work area"));
+    // User origin: says when none has been set, or where to change it
+    let said = |x: f64| {
+        let m = Machine { start_from: pilight_core::machine::StartFrom { mode: pilight_core::machine::StartMode::User, user_x: x, ..Default::default() }, ..Default::default() };
+        m.how_to_move_in()
+    };
+    assert!(said(0.0).contains("until you set one") && said(5.0).contains("the origin you set"));
+    let front = |set: bool| {
+        let m = Machine::default();
+        let start_from = pilight_core::machine::StartFrom { mode: pilight_core::machine::StartMode::User, user_y: m.bed_h, user_set: set, ..Default::default() };
+        Machine { origin: pilight_core::machine::Origin::FrontLeft, start_from, ..m }.how_to_move_in()
+    };
+    assert!(front(false).contains("until you set one") && front(true).contains("the origin you set"));
 }
 
 #[test]

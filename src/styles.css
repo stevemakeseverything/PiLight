@@ -558,7 +558,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .job-preview-canvas canvas { position: absolute; inset: 0; }
 .job-preview-canvas { cursor: grab; }
 .job-preview-canvas:active { cursor: grabbing; }
-.job-preview-fit { position: absolute; top: 8px; right: 8px; }
+.job-preview-fit { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
 .timeline { display: flex; align-items: center; gap: 8px; padding: 8px 12px 2px; border-top: 1px solid var(--line); }
 .timeline input[type="range"] { accent-color: var(--accent); }
 .timeline select { width: auto; }

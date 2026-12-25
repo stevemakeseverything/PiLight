@@ -108,6 +108,17 @@ export function frameEnd(m: Machine, mode: string | undefined, head: [number, nu
   return [held(f.x, x0, m.bedW), held(f.y, y0, m.bedH)];
 }
 
+type Bed = Pick<Machine, "bedW" | "bedH" | "origin">;
+
+/** The laser's own zero, on the design: whichever corner it has it in, or the middle. */
+export const laserZero = (m: Bed): Pt => (m.origin === "center" ? { x: m.bedW / 2, y: m.bedH / 2 } : { x: m.origin === "rearRight" ? m.bedW : 0, y: m.origin === "frontLeft" ? m.bedH : 0 });
+
+/** An origin was set with Set origin here. (0, 0 on the design is what a laser starts out with.) */
+export const userOriginSet = (m: Pick<Machine, "startFrom">) => !!m.startFrom && (!!m.startFrom.userSet || !!m.startFrom.userX || !!m.startFrom.userY);
+
+/** Start From's User origin, on the design: the laser's own zero until one is set (the user, 2026-12-25). */
+export const userOrigin = (m: Bed & Pick<Machine, "startFrom">): Pt => (userOriginSet(m) ? { x: m.startFrom.userX, y: m.startFrom.userY } : laserZero(m));
+
 /** The point of the design that lands on the head (Start From: Current position) or the user origin, or null when jobs
  *  go where they're drawn. From the shapes' boxes, as `plan::place` does from the burns: a picture's white edges count
  *  here and not there. */
@@ -132,12 +143,9 @@ export function jobOrigin(doc: Doc, m: Machine): Pt | null {
  *  Its corner nearest the zero goes there; where the zero is the middle, its middle does. Only for looking at: the job
  *  itself still runs from the head. `placed`: the engine moved the job to the head (it does when it knows where that is). */
 export function previewAtZero(segs: number[][], m: Pick<Machine, "bedW" | "bedH" | "origin" | "startFrom">, placed: boolean): number[][] {
-  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const p of segs) if (p[4] > 0) {
-    x0 = Math.min(x0, p[0], p[2]); x1 = Math.max(x1, p[0], p[2]);
-    y0 = Math.min(y0, p[1], p[3]); y1 = Math.max(y1, p[1], p[3]);
-  }
-  if (x0 > x1) return segs;
+  const b = burnBox(segs);
+  if (!b) return segs;
+  const { minX: x0, minY: y0, maxX: x1, maxY: y1 } = b;
   const mid = m.origin === "center";
   const dx = mid ? (m.bedW - x0 - x1) / 2 : m.origin === "rearRight" ? m.bedW - x1 : -x0;
   const dy = mid ? (m.bedH - y0 - y1) / 2 : m.origin === "frontLeft" ? m.bedH - y1 : -y0;
@@ -153,6 +161,27 @@ export function previewAtZero(segs: number[][], m: Pick<Machine, "bedW" | "bedH"
   return out;
 }
 
+/** The box round what burns in a preview's moves, or null when nothing does. */
+export function burnBox(segs: number[][]): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (const p of segs) if (p[4] > 0) {
+    b.minX = Math.min(b.minX, p[0], p[2]); b.maxX = Math.max(b.maxX, p[0], p[2]);
+    b.minY = Math.min(b.minY, p[1], p[3]); b.maxY = Math.max(b.maxY, p[1], p[3]);
+  }
+  return b.minX > b.maxX ? null : b;
+}
+
+/** The job as the preview shows it with Start From on User origin: where it's drawn (PiLight#203). Only for looking at:
+ *  the job itself goes to the origin. `moved`: how far the engine moved it there. The way there and back still
+ *  starts and ends at the head. */
+export function previewAsDrawn(segs: number[][], [dx, dy]: [number, number]): number[][] {
+  const out = segs.map((p) => [p[0] - dx, p[1] - dy, p[2] - dx, p[3] - dy, ...p.slice(4)]);
+  const n = out.length - 1;
+  if (n >= 0 && out[0][4] < 0) [out[0][0], out[0][1]] = [segs[0][0], segs[0][1]];
+  if (n >= 0 && out[n][4] < 0) [out[n][2], out[n][3]] = [segs[n][2], segs[n][3]];
+  return out;
+}
+
 /** Where the head is on the design (PiLight#86, 2026-12-21): with Start From Current position or User origin the job
  *  isn't where it's drawn, so the head is drawn where it is over the design, not on the bed. Running, the job is
  *  where the head was when it was sent; idle, a job would start right at the head, so it's on the job's start point. */
@@ -160,7 +189,7 @@ export function headOnDesign(st: { x: number; y: number; state: string }, origin
   const sf = m?.startFrom;
   if (!origin || !sf || sf.mode === "absolute") return { x: st.x, y: st.y };
   const busy = !!s.progress?.running || s.framing || st.state === "Run" || st.state === "Hold";
-  const target = sf.mode === "user" ? { x: sf.userX, y: sf.userY } : busy && s.runFrom ? s.runFrom : { x: st.x, y: st.y };
+  const target = sf.mode === "user" ? userOrigin(m!) : busy && s.runFrom ? s.runFrom : { x: st.x, y: st.y };
   return { x: st.x - (target.x - origin.x), y: st.y - (target.y - origin.y) };
 }
 

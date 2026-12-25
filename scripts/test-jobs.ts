@@ -323,6 +323,8 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
   check((await frameTail({ mode: "user", userX: 5, userY: 5 })).at(-1) === "G0 X31.000 Y90.000", "and one from a user origin, to where the head was");
   const gen = sent("generate").at(-1)![1].machine.startFrom;
   check(gen.headKnown && gen.headX === 31 && gen.headY === 310 && gen.userX === 5, "its job is told where the head was");
+  const none = async (origin: string) => { await frameTail({ mode: "user" }, { origin }); const g = sent("generate").at(-1)![1].machine.startFrom; return `${g.userX},${g.userY},${g.userSet}`; };
+  check((await none("frontLeft")) === "0,400,false" && (await none("center")) === "200,200,false" && (await none("rearRight")) === "400,0,false", "with no user origin set, the job goes to the laser's own zero");
   check((await frameTail({ mode: "absolute" })).at(-1) === "G0 X0.000 Y0.000", "one placed as on the design goes to the laser's zero");
   check((await frameTail({ mode: "absolute" }, { finishAt: { on: true, x: 20, y: 900 } })).at(-1) === "G0 X20.000 Y400.000", "or the finish position, on the work area");
   check((await frameTail({ mode: "absolute" }, { finishAt: { on: false, x: 20, y: 30 } })).at(-1)!.startsWith("G1 "), "or stays where it ended");
@@ -452,6 +454,11 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
     const drawn = previewAtZero([[0, 300, 200, 100, -1, 0, 1], [200, 100, 300, 140, 1, 0, 2], [300, 140, 0, 300, -1, 0, 3]], m, false);
     check(box(drawn) === "0,260,100,300" && drawn[0].slice(0, 2).join() === "50,280" && drawn[2].slice(2, 4).join() === "50,280", "planned where it's drawn, it starts and ends at the job's own point");
     check(previewAtZero([[0, 0, 5, 5, -1, 0, 1]], m, true).length === 1, "a job that burns nothing is left alone");
+    // on User origin: where it's drawn, with the way there and back still from the head
+    const { previewAsDrawn, burnBox } = await import("../src/lib/frame");
+    const u = previewAsDrawn(job, [-130, 50]);
+    check(box(u) === "100,200,200,240" && u[0].join() === "20,270,100,200,-1,0,1" && u[3].join() === "200,240,20,270,-1,0,4" && job[1][0] === -30, "the preview of a User origin job is where it's drawn");
+    check(JSON.stringify(burnBox(job)) === JSON.stringify({ minX: -30, minY: 250, maxX: 70, maxY: 290 }) && burnBox([[0, 0, 5, 5, -1, 0, 1]]) === null, "Zoom to Design goes by what burns");
   }
   {
     // the blade cutter's test F: upright, on the work area, near the cutter's zero

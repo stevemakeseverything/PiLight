@@ -66,7 +66,9 @@ from.
   wherever the head is: it's there to check the job itself, not where it lands. Press **Frame** for that.
 - **User origin**: the job is placed at an origin you saved. Move the head to the spot, press **Set origin here**,
   and pick the point of the design that lands on it with the nine-point grid. The origin stays until you set it
-  again, which makes it handy for a jig you use over and over.
+  again, which makes it handy for a jig you use over and over. Until you set one, it's the
+  laser's own zero: the corner it has it in, or the center. PiLight doesn't use an origin set with the buttons on the laser itself. The preview shows such a job where it's
+  drawn; press **Frame** to see where it lands.
 
 With **Current position** or **User origin**, a green square on the design marks the point that lands on the head or
 the origin, so you can see what the nine-point grid is set to. For a picture with white edges it's the point on the
@@ -256,7 +258,8 @@ Look at the job before you burn it. There are two ways.
 - Press **▶** to play the job in the order it will burn, or drag the slider to any point. The line under it shows
   the time, how much is left and which layer is burning.
 - Zoom in to look closely, as on the design: pinch, or **⌘ / Ctrl + scroll** (a plain scroll pans, unless
-  Preferences sets scrolling to zoom). Drag to move around. Double-click, or press **Fit**, to see the whole bed again.
+  Preferences sets scrolling to zoom). Drag to move around. **Zoom to Design** shows the job as large as fits;
+  double-click, or press **Zoom to Work Area**, to see the whole bed again. The zoom buttons and keys work here too.
 - The speed list plays it faster (**Auto**, **1×**, **10×**, **50×**, **200×**).
 - **Travel** shows the moves where the laser is off.
 - The side shows **Estimated time**, **Burn length**, **Travel**, **Lines**, **Arcs (G2/G3)** and **File size**, any

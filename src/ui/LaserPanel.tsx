@@ -21,7 +21,7 @@ import { getPrefs, usePrefs } from "../lib/prefs";
 import { VariableTextBox } from "./VariableText";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { MenuIcon } from "./MenuIcon";
-import { canOutline, frameModeOn, nextFrameMode } from "../lib/frame";
+import { canOutline, frameModeOn, nextFrameMode, userOrigin } from "../lib/frame";
 import { showConsoleMenu } from "./contextMenu";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
 import { ask, save } from "@tauri-apps/plugin-dialog";
@@ -84,7 +84,7 @@ function StartFromBox() {
             </div>
           )}
           {sf.mode === "user" && (
-            <button className="btn small" disabled={!havePos} onClick={() => status && set({ userX: status.x, userY: status.y })} title={t("Save the head's position as the user origin (now {pos})", { pos: fmtPt(sf.userX, sf.userY, units) })}>
+            <button className="btn small" disabled={!havePos} onClick={() => status && set({ userX: status.x, userY: status.y, userSet: true })} title={t("Save the head's position as the user origin (now {pos})", { pos: fmtPt(userOrigin(machine).x, userOrigin(machine).y, units) })}>
               {t("Set origin here")}
             </button>
           )}

@@ -14,7 +14,8 @@ import { PopSelect } from "./fields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Machine, Output } from "../lib/types";
 import { themeColor, useThemeSeq } from "../lib/themes";
-import { previewAtZero } from "../lib/frame";
+import { burnBox, previewAsDrawn, previewAtZero, userOriginSet } from "../lib/frame";
+import { zoomBus } from "../lib/actions/menu";
 import { fmtTime } from "./LaserPanel";
 import { getPrefs } from "../lib/prefs";
 import { patchMachine } from "../lib/machineSettings";
@@ -35,7 +36,8 @@ function segAt(segs: number[][], t: number) {
 export function JobPreview({ out, machine, doc }: { out: Output; machine: Machine; doc: Doc }) {
   const isMoved = !!out.moved && Math.hypot(...out.moved) >= 0.01;
   const atZero = machine.startFrom?.mode === "current";
-  const segs = useMemo(() => (atZero ? previewAtZero(out.preview, machine, isMoved) : out.preview), [out, machine, atZero]);
+  const toOrigin = machine.startFrom?.mode === "user";
+  const segs = useMemo(() => (atZero ? previewAtZero(out.preview, machine, isMoved) : toOrigin && isMoved ? previewAsDrawn(out.preview, out.moved!) : out.preview), [out, machine, atZero, toOrigin]);
   const themeSeq = useThemeSeq(); // redraw in the new colors
   const total = segs.length ? segs[segs.length - 1][6] ?? out.stats.timeS : 0;
   const [t, setT] = useState(total);
@@ -83,8 +85,8 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
   const zoomAbout = (k: number, mx: number, my: number) => {
     const v = live.current ?? geo.current;
     const fs = fitScale();
-    // out to half the size that fits the panel, as on the design canvas (the user, 2026-12-19)
-    const ns = Math.min(fs * 400, Math.max(fs * 0.5, v.s * k));
+    // out to a tenth of the size that fits the panel, as on the design canvas (the user, 2026-12-25)
+    const ns = Math.min(fs * 400, Math.max(fs * 0.1, v.s * k));
     const f = ns / v.s;
     moveTo({ s: ns, ox: mx - (mx - v.ox) * f, oy: my - (my - v.oy) * f });
   };
@@ -94,6 +96,26 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
     if (cv.current) cv.current.style.transform = ""; // already whole: drop a stretch not yet redrawn
     setView(null);
   };
+
+  /** What burns, as large as fits (PiLight#202). */
+  const fitJob = () => {
+    const b = burnBox(segs);
+    if (!b || !size.w || !size.h) return fitAll();
+    const pad = 30;
+    // a line or a dot still gets a sensible size: at least 2 mm across
+    const s = Math.min((size.w - pad * 2) / Math.max(b.maxX - b.minX, 2), (size.h - pad * 2) / Math.max(b.maxY - b.minY, 2), fitScale() * 400);
+    moveTo({ s, ox: (size.w - (b.minX + b.maxX) * s) / 2, oy: (size.h - (b.minY + b.maxY) * s) / 2 });
+  };
+  // the zoom buttons and keys work here as on the design; its selection isn't shown here, so that one is the whole job
+  useEffect(() => {
+    const f = (c: "in" | "out" | "fit" | "sel" | "parked") => {
+      if (c === "fit") fitAll();
+      else if (c === "sel") fitJob();
+      else if (c !== "parked") zoomAbout(c === "in" ? 1.25 : 0.8, size.w / 2, size.h / 2);
+    };
+    zoomBus.add(f);
+    return () => void zoomBus.delete(f);
+  });
 
   // scroll and pinch zoom (or pan) as on the design canvas; added by hand so the panel doesn't scroll instead
   useEffect(() => {
@@ -278,8 +300,10 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
 
   // not where it's drawn: say so, or it looks like a mistake (PiLight#179)
   const movedTo = atZero ? tr("Shown at the laser's zero. The job itself starts from wherever the head is (Start from: Current position).")
-    : !isMoved ? null
-    : machine.startFrom?.mode === "user" ? tr("Shown at the origin you set, not where it's drawn (Start from: User origin).") : null;
+    : !toOrigin || !isMoved ? null
+    : userOriginSet(machine) ? tr("Shown where it's drawn. The job itself goes to the origin you set (Start from: User origin).")
+    // where the origin is until one is set
+    : tr("Shown where it's drawn. The job itself goes to the laser's own zero until you set an origin: move the head to the spot and press Set origin here.");
   const idx = Math.min(segAt(segs, t), segs.length - 1);
   const layerName = idx >= 0 && segs[idx] ? fullName(doc.layers, out.layerIds[segs[idx][5]]) : undefined;
   const pct = total > 0 ? Math.round((t / total) * 100) : 100;
@@ -295,7 +319,10 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
         onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)} onDoubleClick={fitAll}
         title={tr("Pinch or ⌘ / Ctrl + scroll to zoom, drag to move around, double-click to see it all")}>
         <canvas ref={cv} />
-        {view && <button className="btn small job-preview-fit" onClick={fitAll}>{tr("Fit")}</button>}
+        <div className="job-preview-fit">
+          {view && <button className="btn small" onClick={fitAll}>{tr("Zoom to Work Area")}</button>}
+          <button className="btn small" onClick={fitJob}>{tr("Zoom to Design")}</button>
+        </div>
       </div>
       <div className="timeline">
         <button

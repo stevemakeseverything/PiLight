@@ -357,6 +357,8 @@ pub struct StartFrom {
     /// saved user origin, design mm
     pub user_x: f64,
     pub user_y: f64,
+    /// the user set it; if not, it's the laser's own zero (`userOrigin` in frame.ts puts that here)
+    pub user_set: bool,
     /// head position when the job was generated, design mm (Current mode)
     pub head_x: f64,
     pub head_y: f64,
@@ -381,7 +383,7 @@ impl Default for FinishAt {
 
 impl Default for StartFrom {
     fn default() -> Self {
-        Self { mode: StartMode::Absolute, anchor: 6, user_x: 0.0, user_y: 0.0, head_x: 0.0, head_y: 0.0, head_known: false }
+        Self { mode: StartMode::Absolute, anchor: 6, user_x: 0.0, user_y: 0.0, user_set: false, head_x: 0.0, head_y: 0.0, head_known: false }
     }
 }
 
@@ -1026,12 +1028,25 @@ impl Machine {
         ))
     }
 
+    /// Set origin here was pressed. A laser saved before that was kept has only the position: anywhere but where it is
+    /// until one is set.
+    fn user_origin_set(&self) -> bool {
+        let sf = &self.start_from;
+        let zero = match self.origin {
+            Origin::FrontLeft => (0.0, self.bed_h),
+            Origin::RearLeft => (0.0, 0.0),
+            Origin::RearRight => (self.bed_w, 0.0),
+            Origin::Center => (self.bed_w / 2.0, self.bed_h / 2.0),
+        };
+        sf.user_set || ![(0.0, 0.0), zero].contains(&(sf.user_x, sf.user_y))
+    }
     /// What to do about a job or frame that runs off the work area. Placed at the head or a user origin it isn't where
     /// it's drawn, so moving the design wouldn't help (PiLight#179).
     pub fn how_to_move_in(&self) -> &'static str {
         match self.start_from.mode {
             StartMode::Absolute => "Move the design in from the edge",
             StartMode::Current => "Start from is set to Current position, so the job goes where the laser's head is, not where it's drawn. Move the head, or set Start from to Absolute",
+            StartMode::User if !self.user_origin_set() => "Start from is set to User origin, and the origin is the laser's own zero until you set one. Move the head to the spot and press Set origin here, or set Start from to Absolute",
             StartMode::User => "Start from is set to User origin, so the job goes to the origin you set, not where it's drawn. Set the origin somewhere else, or set Start from to Absolute",
         }
     }

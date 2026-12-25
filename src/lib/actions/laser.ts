@@ -23,7 +23,7 @@ import { sound } from "../eventSounds";
 import { onStart } from "../series";
 import type { ConsoleMsg, Machine, Output } from "../types";
 import { controllerChanges, parseDollars } from "../grblSettings";
-import { frameEnd, frameModeOn, frameMoves, galvoRotaryLoop, galvoRotaryShapes, redDotFrame, shapeMoves } from "../frame";
+import { frameEnd, frameModeOn, frameMoves, galvoRotaryLoop, galvoRotaryShapes, laserZero, redDotFrame, shapeMoves, userOrigin, userOriginSet } from "../frame";
 import { takesGcode } from "../macros";
 import { chunkMm, nextChunks, type HoldPlan } from "../holdJog";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
@@ -71,8 +71,11 @@ function placedMachine(given0: Machine): Machine {
   const m = sends.length ? { ...given, pageSends: sends } : given;
   const sf: Machine["startFrom"] = jobsOnBed ? { ...m.startFrom, mode: "absolute" } : jobsHere ? { ...m.startFrom, mode: "current", anchor: 6 } : m.startFrom;
   const st = getState().status;
-  // a user origin doesn't move the job with the head, but the head goes back where it was afterwards
-  if (sf?.mode === "user" && getState().connected && st?.hasPos) return { ...m, startFrom: { ...sf, headX: st.x, headY: st.y, headKnown: true } };
+  if (sf?.mode === "user") {
+    const o = userOrigin(m), user = { ...sf, userX: o.x, userY: o.y, userSet: userOriginSet(m) };
+    // it doesn't move the job with the head, but the head goes back where it was afterwards
+    return { ...m, startFrom: getState().connected && st?.hasPos ? { ...user, headX: st.x, headY: st.y, headKnown: true } : user };
+  }
   if (sf?.mode !== "current") return sf === m.startFrom ? m : { ...m, startFrom: sf };
   if (!getState().connected || !st?.hasPos) return { ...m, startFrom: { ...sf, mode: "absolute" } };
   return { ...m, startFrom: { ...sf, headX: st.x, headY: st.y, headKnown: true } };
@@ -744,7 +747,7 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
   // xTool jobs start with G92 X0 Y0 at the head's position, so a frame must
   // use the same origin and return there, or the next job would shift.
   // GRBL lasers (and the virtual laser, a GRBL simulation) may frame with a faint beam (Device Settings ▸ "Frame with the laser on low")
-  const end = frameEnd(m, startMode(m), st?.hasPos ? [st.mx, st.my] : null, tm(m.startFrom?.userX ?? 0, m.startFrom?.userY ?? 0) as [number, number]);
+  const end = frameEnd(m, startMode(m), st?.hasPos ? [st.mx, st.my] : null, tm(userOrigin(m).x, userOrigin(m).y) as [number, number]);
   // a frame on the A axis has already turned the object back to where it began
   const back = end ? [`G0 X${end[0].toFixed(3)}${r?.enabled && r.axis === "a" ? "" : ` Y${end[1].toFixed(3)}`}`] : [];
   const sim = simulating(s); // plain GRBL, whatever the laser is
@@ -913,9 +916,7 @@ export function startHoldJog(dx: number, dy: number, feed: number) {
 /** Where Go to origin takes the head, on the design: the origin set under Start from while that's in use, otherwise the
  *  laser's own zero. */
 export function originPoint(m: Machine): { x: number; y: number } {
-  if (m.startFrom?.mode === "user") return { x: m.startFrom.userX, y: m.startFrom.userY };
-  if (m.origin === "center") return { x: m.bedW / 2, y: m.bedH / 2 };
-  return { x: m.origin === "rearRight" ? m.bedW : 0, y: m.origin === "frontLeft" ? m.bedH : 0 };
+  return m.startFrom?.mode === "user" ? userOrigin(m) : laserZero(m);
 }
 
 export function goToOrigin() {
