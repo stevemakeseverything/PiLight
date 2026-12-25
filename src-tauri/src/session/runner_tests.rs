@@ -378,6 +378,8 @@ impl Link for Scripted {
         let n = s.len().min(buf.len());
         buf[..n].copy_from_slice(&s[..n]);
         s.drain(..n);
+        // let go first: sleeping with it, an idle Linux machine kept the test from ever saying anything
+        drop(s);
         if n == 0 {
             std::thread::sleep(Duration::from_millis(2));
         }
