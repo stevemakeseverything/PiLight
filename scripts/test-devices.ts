@@ -3,6 +3,8 @@
 //   - each of its lasers sets up from its driver's profile, at every power, and joins the catalog once;
 //   - a .pidev zip reads the same as its folder, and bad devices and G-code templates are refused.
 // Run with `npm run test-devices` (bundled by esbuild, run by node; the built-in profiles come from Rust).
+import { newPlasmaCutter, newPlasmaTable, PLASMA_TABLES, plasmaOf, usesFireControl } from "../src/lib/plasma";
+import { readPlasma } from "../src/lib/plasmaPath";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1414,6 +1416,22 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   }
   const lb = parseLbdev(JSON.stringify({ DeviceList: [{ Name: "Smoothieware", DisplayName: "My K40 40W", Width: 300, Height: 200, Settings: { S_Scale: 255 } }] }))[0].patch;
   ok(lb.family === "smoothie" && lb.sMax === 1000, "a LightBurn file for a Smoothieware laser sets it up as one");
+}
+
+// Plasma: a Langmuir table gets FireControl's settings, and its file plays right in the preview
+{
+  const base = profiles.find((p) => p.id === "diode-10w")!;
+  const m = newPlasmaTable(base, PLASMA_TABLES[0]);
+  const grbl = newPlasmaCutter(base);
+  ok(usesFireControl(m) && m.fileOnly === true && !m.gcode!.start && m.plasma!.safeZ === 25.4, "Langmuir: FireControl, a file only, none of GRBL's start G-code");
+  ok(!usesFireControl(grbl) && grbl.gcode!.start === "G54", "any other plasma cutter stays as it was");
+  ok(plasmaOf({}, m).cutHeight === 1.5 && plasmaOf({}, grbl).cutHeight === 0.1 && plasmaOf({ plasma: { ...plasmaOf({}, grbl), kerf: 2 } }, m).kerf === 2, "a new layer cuts clear of the sheet on a Langmuir table");
+  const cut = (x: number) => `\n(Cut)\nG0 X${x} Y1\nG92 Z0\nG38.2 Z-5 F100\nG38.4 Z0.5 F20\nG92 Z0\nG0 Z0.02\nG92 Z0\nG0 Z0.15 (Pierce Height)\nM3\nG4 P0.5\nG1 Z0.06 F50 (Cut Height)\nH1\nG1 X${x} Y3 F110\nH0\nM5\nG0 Z1\n`;
+  const run = readPlasma(`(v1.6-sc)\nG90 G94\nG17\nG20 (Units: Inches)\nH0\n${cut(1)}${cut(4)}M5 M30\n(PS110)\n`, 6000);
+  const cuts = run.steps.filter((s) => s.phase === "cut");
+  ok(run.cuts === 2 && !run.problems.length && cuts.length === 2, `FireControl's file: two cuts, nothing wrong (${run.problems})`);
+  ok(cuts.every((s) => Math.abs(s.a[2] - 1.524) < 1e-6 && Math.abs(s.b[1] - 76.2) < 1e-6), "in inches, at the cut height");
+  ok(run.travelZ === 25.4 && run.steps.filter((s) => s.phase === "probe").every((s) => s.b[2] === 0), "it travels an inch up and finds the sheet before each");
 }
 
 console.log(failed ? `${failed} check(s) failed` : `All device checks passed (${dirs.length} devices, ${models} lasers, layer fields on ${lasers} lasers at each power).`);

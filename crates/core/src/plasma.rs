@@ -3,6 +3,8 @@
 //! cut, torch off, up.
 //!
 //! PiLight only writes these jobs to a file; it doesn't run them (`src-tauri/src/connect.rs` refuses to connect).
+//!
+//! Langmuir's tables take the same cuts written for their own program, FireControl (`firecontrol`).
 use std::fmt::Write;
 
 use serde::{Deserialize, Serialize};
@@ -29,6 +31,25 @@ pub enum Side {
     On,
 }
 
+/// Is this a plasma job, for either kind of table?
+pub fn is_job(gcode: &str) -> bool {
+    gcode.starts_with(MARK) || gcode.starts_with(FIRECONTROL)
+}
+
+/// FireControl only opens a file that starts with one of two tags; Langmuir tells other programs to use one of them.
+const FIRECONTROL: &str = "(v1.6-sc)";
+
+/// The program that runs the file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunsOn {
+    /// any GRBL board's
+    #[default]
+    Grbl,
+    /// Langmuir's
+    FireControl,
+}
+
 /// A layer's plasma settings; its speed is the layer's own.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -53,17 +74,30 @@ impl Default for PlasmaCut {
     }
 }
 
+/// What a layer without settings of its own is cut with. A Langmuir table's torch cuts well clear of the sheet, so GRBL's
+/// default of 0.1 mm would drag it: these are from files that cut 11 gauge steel well on one.
+pub fn cut_for(layer: &Layer, m: &Machine) -> PlasmaCut {
+    layer.plasma.unwrap_or(match m.plasma.runs_on {
+        RunsOn::Grbl => PlasmaCut::default(),
+        RunsOn::FireControl => PlasmaCut { kerf: 1.5, side: Side::Auto, pierce_height: 3.8, pierce_delay: 0.5, cut_height: 1.5, lead_in: 3.0, overcut: 0.0 },
+    })
+}
+
 /// The cutter's own plasma settings, the same for every layer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PlasmaMachine {
+    pub runs_on: RunsOn,
+    /// FireControl: the torch height control holds the height while it cuts (H1)
+    pub height_control: bool,
     /// travel height, mm above the sheet
     pub safe_z: f64,
     /// from the pierce height to the cut height, mm/min
     pub plunge_feed: f64,
     /// find the sheet with a probe (G38.2) before every pierce
     pub probe: bool,
-    /// how far the torch is pushed up before the switch trips, mm
+    /// how far the torch is pushed up before the switch trips, mm (FireControl: how far it goes up again, once the switch
+    /// has let go, before that's zero)
     pub probe_offset: f64,
     /// mm/min, and how far down it looks (a Z position, mm below zero)
     pub probe_feed: f64,
@@ -75,7 +109,7 @@ pub struct PlasmaMachine {
 
 impl Default for PlasmaMachine {
     fn default() -> Self {
-        PlasmaMachine { safe_z: 8.0, plunge_feed: 60.0, probe: false, probe_offset: 3.0, probe_feed: 500.0, probe_depth: 30.0, torch_on: String::new(), torch_off: String::new() }
+        PlasmaMachine { runs_on: RunsOn::Grbl, height_control: true, safe_z: 8.0, plunge_feed: 60.0, probe: false, probe_offset: 3.0, probe_feed: 500.0, probe_depth: 30.0, torch_on: String::new(), torch_off: String::new() }
     }
 }
 
@@ -133,7 +167,7 @@ fn check_torch(p: &PlasmaMachine) -> Result<(), String> {
 
 /// Why a layer can't be cut as it's set. A wrong height would drive the torch into the sheet, so no job is made.
 pub fn check(layer: &Layer, items: &[&Item], m: &Machine) -> Result<(), String> {
-    let (c, p, name) = (&layer.plasma, &m.plasma, &layer.name);
+    let (c, p, name) = (&cut_for(layer, m), &m.plasma, &layer.name);
     if m.controller != crate::machine::Controller::Grbl || m.motion != crate::machine::Motion::Gantry {
         return Err("A plasma cutter needs a GRBL controller and a gantry. Change them in Device Settings.".into());
     }
@@ -152,8 +186,12 @@ pub fn check(layer: &Layer, items: &[&Item], m: &Machine) -> Result<(), String> 
     if layer.speed * 60.0 < 1.0 || p.plunge_feed < 1.0 || c.kerf < 0.0 || c.pierce_delay < 0.0 || c.lead_in < 0.0 || c.overcut < 0.0 {
         return Err(format!("Layer '{name}': the speeds have to be above 0, and the kerf, delay, lead-in and overcut can't be negative."));
     }
-    check_torch(p)?;
-    if p.probe && (p.probe_feed < 1.0 || p.probe_depth <= 0.0 || p.probe_offset < 0.0) {
+    if p.runs_on == RunsOn::Grbl {
+        check_torch(p)?;
+    } else if c.cut_height <= 0.0 {
+        return Err(format!("Layer '{name}': the cut height has to be above 0. The torch would be on the sheet."));
+    }
+    if (p.probe || p.runs_on == RunsOn::FireControl) && (p.probe_feed < 1.0 || p.probe_depth <= 0.0 || p.probe_offset < 0.0) {
         return Err("The probe's speed and depth have to be above 0, and its switch offset can't be negative.".into());
     }
     Ok(())
@@ -235,7 +273,7 @@ fn start_of(cut: &Cut, cuts: &[Cut], from: Pt, lead: f64) -> (Vec<Pt>, Option<Pt
 
 /// Plan a layer's cuts: moved for the kerf, holes before the shapes round them, each with its lead-in.
 pub(crate) fn plan(b: &mut Builder, paths: &[Path], layer: &Layer, notes: &mut Vec<String>) {
-    let s = &layer.plasma;
+    let s = &layer.plasma.unwrap_or_default();
     let (cuts, said) = crate::kerf::for_plasma(paths, layer);
     notes.extend(said);
     let feed = layer.speed * 60.0;
@@ -283,7 +321,7 @@ pub fn pierce_time_s(job: &Job, m: &Machine) -> f64 {
     job.sections
         .iter()
         .map(|s| {
-            let c = &s.layer.plasma;
+            let c = &cut_for(&s.layer, m);
             let each = c.pierce_delay + (c.pierce_height - c.cut_height) / m.plasma.plunge_feed.max(1.0) * 60.0;
             s.moves.iter().filter(|mv| mv.rapid).count() as f64 * each
         })
@@ -293,6 +331,9 @@ pub fn pierce_time_s(job: &Job, m: &Machine) -> f64 {
 /// The job as G-code. Z0 is the top of the sheet.
 pub fn emit(job: &Job, m: &Machine) -> String {
     let p = &m.plasma;
+    if p.runs_on == RunsOn::FireControl {
+        return firecontrol(job, m);
+    }
     let mut out = String::new();
     let _ = writeln!(out, "{MARK} for {}", m.name.replace(['\n', '\r'], " "));
     // a board may switch an output of its own (M64) while moves are still waiting: G4 P0 lets them finish first
@@ -309,7 +350,7 @@ pub fn emit(job: &Job, m: &Machine) -> String {
     let _ = writeln!(out, "{up}");
     let mut n = 0;
     for sec in &job.sections {
-        let (l, c) = (&sec.layer, &sec.layer.plasma);
+        let (l, c) = (&sec.layer, &cut_for(&sec.layer, m));
         let _ = writeln!(out, "; Layer '{}': {} mm/min, kerf {} mm, pierce {} mm for {} s, cut at {} mm", l.name.replace(['\n', '\r'], " "), num(l.speed * 60.0), num(c.kerf), num(c.pierce_height), num(c.pierce_delay), num(c.cut_height));
         let mut on = false;
         let mut feed = String::new();
@@ -363,6 +404,83 @@ pub fn emit(job: &Job, m: &Machine) -> String {
         out.push_str("M2\n");
     } else {
         block(&mut out, &m.gcode.end);
+    }
+    out
+}
+
+/// mm as inches, for FireControl: four decimals, no trailing zeros.
+fn inch(mm: f64) -> String {
+    let s = format!("{:.4}", mm / 25.4);
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" { "0".into() } else { s.into() }
+}
+
+/// The job for Langmuir's FireControl, shaped like files that cut well on a CrossFire PRO (PiLight#96): inches, comments in
+/// brackets, and for every cut the torch finds the sheet, pierces, goes down to the cut height and only then hands its
+/// height to the height control. H0 = the program moves Z, H1 = the height control does, so H0 is back before anything else.
+fn firecontrol(job: &Job, m: &Machine) -> String {
+    let p = &m.plasma;
+    let block = |out: &mut String, b: &str| GcodeBlocks::lines(b).iter().for_each(|l| { let _ = writeln!(out, "{l}"); });
+    let mut out = format!("{FIRECONTROL}\nG90 G94\nG17\nG20 (Units: Inches)\nH0\n");
+    block(&mut out, &m.gcode.header);
+    block(&mut out, &m.gcode.start);
+    let end = |out: &mut String| { let _ = writeln!(out, "H0\nM5\nG0 Z{}", inch(p.safe_z)); };
+    let (mut n, mut first) = (0, None);
+    for sec in &job.sections {
+        let c = &cut_for(&sec.layer, m);
+        let mut on = false;
+        let mut feed = String::new();
+        let mut last = (String::new(), String::new());
+        for mv in &sec.moves {
+            let (x, y) = m.to_machine(mv.x, mv.y);
+            let at = (inch(x), inch(y));
+            if mv.rapid {
+                if on {
+                    end(&mut out);
+                }
+                n += 1;
+                let _ = writeln!(out, "\n(Cut {n})\nG0 X{} Y{}", at.0, at.1);
+                // down to the sheet, up until the switch lets go, and a little more: that's zero
+                let _ = writeln!(out, "G92 Z0\nG38.2 Z-{} F{}\nG38.4 Z0.5 F20\nG92 Z0", inch(p.probe_depth), inch(p.probe_feed));
+                if p.probe_offset > 0.0 {
+                    let _ = writeln!(out, "G0 Z{}\nG92 Z0", inch(p.probe_offset));
+                }
+                let _ = writeln!(out, "G0 Z{} (Pierce Height)\nM3", inch(c.pierce_height));
+                if c.pierce_delay > 0.0 {
+                    let _ = writeln!(out, "G4 P{}", num(c.pierce_delay));
+                }
+                let _ = writeln!(out, "G1 Z{} F{} (Cut Height)", inch(c.cut_height), inch(p.plunge_feed));
+                if p.height_control {
+                    out.push_str("H1\n");
+                }
+                last = at;
+                on = true;
+                feed.clear();
+            } else if at != last {
+                let f = inch(mv.feed);
+                let _ = write!(out, "G1 X{} Y{}", at.0, at.1);
+                last = at;
+                if f != feed {
+                    let _ = write!(out, " F{f}");
+                    first.get_or_insert(f.clone());
+                    feed = f;
+                }
+                out.push('\n');
+            }
+        }
+        if on {
+            end(&mut out);
+        }
+    }
+    if m.gcode.end.trim().is_empty() {
+        out.push_str("M5 M30\n");
+    } else {
+        out.push_str("M5\n");
+        block(&mut out, &m.gcode.end);
+    }
+    // the files it's modeled on all end with their cutting speed
+    if let Some(f) = first {
+        let _ = writeln!(out, "(PS{f})");
     }
     out
 }

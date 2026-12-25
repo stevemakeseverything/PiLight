@@ -449,7 +449,7 @@ of it.
 If two models behave differently, give them different profiles or options in the driver, and choose those here. Driver
 code never asks for a model by name.
 
-**Check:** your laser is in **Add a laser ▸ By manufacturer and model** when you run the app.
+**Check:** your laser is in **Add a device ▸ Laser ▸ By manufacturer and model** when you run the app.
 
 ## Step 8: the Add Laser window
 
@@ -512,7 +512,7 @@ In another, start PiLight:
 npm run app
 ```
 
-1. **Add a laser ▸ By manufacturer and model ▸ Acme ▸ Beam 300**, then **Next**.
+1. **Add a device ▸ Laser ▸ By manufacturer and model ▸ Acme ▸ Beam 300**, then **Next**.
 2. Connection **Wi-Fi**, IP address `127.0.0.1`. Press **Test link**: "Acme Beam 300 (10 W) answered at 127.0.0.1."
    (Find My Laser looks at other devices only, so it doesn't find a laser on your own computer.)
 3. Finish, then **Connect** in the Laser panel. The Console says what it connected to, and the state is **Idle**.

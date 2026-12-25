@@ -240,7 +240,7 @@ export function LaserPane() {
           )}
           {mc.note && <div className="muted-text">{mc.note}</div>}
           <div className="row machine-actions">
-            <button className="btn small icon-only" onClick={openNewMachine} aria-label={t("Add Laser…")} title={t("Add Laser…: find it on USB, pick it by model, import a LightBurn file or set it up yourself")}>
+            <button className="btn small icon-only" onClick={openNewMachine} aria-label={t("Add Device…")} title={t("Add Device…: find it on USB, pick it by model, import a LightBurn file or set it up yourself")}>
               <MenuIcon id="laser.add" size={14} />
             </button>
             <button

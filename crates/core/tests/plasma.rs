@@ -1,7 +1,7 @@
 //! Plasma jobs: the torch is only ever on between a pierce and the end of that cut, and each cut is on its scrap side.
 use pilight_core::machine::{presets, LaserKind, Machine, Origin};
 use pilight_core::model::{Doc, Item, Layer, Path, Pt, VectorItem};
-use pilight_core::plasma::{PlasmaCut, PlasmaMachine, Side, MARK};
+use pilight_core::plasma::{is_job, PlasmaCut, PlasmaMachine, RunsOn, Side, MARK};
 use pilight_core::raster::ImageStore;
 use pilight_core::{generate, Output};
 
@@ -9,7 +9,7 @@ fn cutter() -> Machine {
     Machine { kind: LaserKind::Plasma, bed_w: 740.0, bed_h: 830.0, origin: Origin::FrontLeft, plasma: PlasmaMachine { safe_z: 8.0, plunge_feed: 60.0, ..Default::default() }, ..presets().remove(0) }
 }
 fn layer(side: Side) -> Layer {
-    Layer { id: "a".into(), speed: 10.0, cut: true, plasma: PlasmaCut { kerf: 2.0, side, pierce_height: 1.0, pierce_delay: 1.0, cut_height: 0.1, lead_in: 2.0, overcut: 0.0 }, ..Default::default() }
+    Layer { id: "a".into(), speed: 10.0, cut: true, plasma: Some(PlasmaCut { kerf: 2.0, side, pierce_height: 1.0, pierce_delay: 1.0, cut_height: 0.1, lead_in: 2.0, overcut: 0.0 }), ..Default::default() }
 }
 fn rect(x: f64, y: f64, w: f64, h: f64) -> Path {
     Path::new(vec![Pt::new(x, y), Pt::new(x + w, y), Pt::new(x + w, y + h), Pt::new(x, y + h)], true)
@@ -159,7 +159,7 @@ fn the_torch_on_another_output() {
 fn wrong_settings_make_no_job() {
     let one = || vec![rect(50.0, 50.0, 40.0, 40.0)];
     let no = |l: Layer, m: &Machine| assert!(generate(&doc(l, one()), m, &ImageStore::default()).is_err());
-    let with = |f: fn(&mut PlasmaCut)| { let mut l = layer(Side::Auto); f(&mut l.plasma); l };
+    let with = |f: fn(&mut PlasmaCut)| { let mut l = layer(Side::Auto); f(l.plasma.as_mut().unwrap()); l };
     no(with(|c| c.pierce_height = 9.0), &cutter());
     no(with(|c| c.cut_height = 2.0), &cutter());
     no(with(|c| c.kerf = f64::NAN), &cutter());
@@ -194,4 +194,54 @@ fn no_spike_into_the_part() {
             }
         }
     }
+}
+
+fn langmuir() -> Machine {
+    Machine { plasma: PlasmaMachine { runs_on: RunsOn::FireControl, safe_z: 25.4, plunge_feed: 1270.0, probe_offset: 0.508, probe_feed: 2540.0, probe_depth: 127.0, ..Default::default() }, ..cutter() }
+}
+
+/// The file for a 2 inch square, against one that cut 11 gauge steel well on a CrossFire PRO: the same but for the shape's
+/// own path (arcs round the corners, another lead-in).
+#[test]
+fn a_file_for_firecontrol() {
+    let cut = PlasmaCut { kerf: 1.4732, side: Side::Auto, pierce_height: 3.81, pierce_delay: 0.5, cut_height: 1.524, lead_in: 2.0, overcut: 0.0 };
+    let l = Layer { speed: 110.0 * 25.4 / 60.0, plasma: Some(cut), ..layer(Side::Auto) };
+    let g = run(&doc(l, vec![rect(50.8, 50.8, 50.8, 50.8)]), &langmuir()).gcode;
+    let (start, rest) = g.split_once("G0 X").unwrap();
+    assert_eq!(start, "(v1.6-sc)\nG90 G94\nG17\nG20 (Units: Inches)\nH0\n\n(Cut 1)\n");
+    let (path, end) = rest.split_once("H0\n").unwrap();
+    let (_, down) = path.split_once('\n').unwrap();
+    assert!(down.starts_with("G92 Z0\nG38.2 Z-5 F100\nG38.4 Z0.5 F20\nG92 Z0\nG0 Z0.02\nG92 Z0\nG0 Z0.15 (Pierce Height)\nM3\nG4 P0.5\nG1 Z0.06 F50 (Cut Height)\nH1\nG1 X"), "{down}");
+    assert!(down.contains(" F110\n") && down.matches('F').count() == 4 + 0, "{down}");
+    assert_eq!(end, "M5\nG0 Z1\nM5 M30\n(PS110)\n");
+    assert!(is_job(&g) && !g.contains(';') && g.is_ascii());
+}
+
+#[test]
+fn every_firecontrol_cut_stands_by_itself() {
+    let mut m = langmuir();
+    let d = doc(Layer { plasma: None, ..layer(Side::Auto) }, vec![rect(100.0, 100.0, 60.0, 40.0), rect(120.0, 110.0, 20.0, 20.0)]);
+    let g = run(&d, &m).gcode;
+    let (mut on, mut control, mut found, mut up) = (false, false, false, true);
+    for l in g.lines() {
+        match l {
+            "M3" => { assert!(found && !on && !control); on = true }
+            "H1" => { assert!(on); control = true }
+            "H0" => control = false,
+            _ if l.starts_with("M5") => { assert!(!control); on = false }
+            _ if l.starts_with("G0 X") => { assert!(!on && !control && up, "{l}"); found = false }
+            _ if l.starts_with("G38.2") => { assert!(!on); found = true; up = false }
+            "G0 Z1" => up = true,
+            _ if l.starts_with("G1 X") => assert!(on && control),
+            _ => {}
+        }
+    }
+    assert!(!on && g.matches("\nM3\n").count() == 2 && g.matches("G38.2").count() == 2);
+    // a new layer cuts well clear of the sheet, not at GRBL's 0.1 mm
+    assert!(g.contains("G1 Z0.0591 F50 (Cut Height)"), "{g}");
+    m.plasma.height_control = false;
+    assert!(!run(&d, &m).gcode.contains("H1"));
+    let mut low = d.clone();
+    low.layers[0].plasma = Some(PlasmaCut { cut_height: 0.0, ..Default::default() });
+    assert!(generate(&low, &m, &ImageStore::default()).is_err());
 }

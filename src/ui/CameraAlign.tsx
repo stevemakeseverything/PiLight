@@ -385,7 +385,7 @@ export function CameraAlign() {
                     <input className="grow" autoFocus value={url} placeholder="http://192.168.1.50/photo.jpg" onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && url.trim() && !snapping && void useCamera(NET + netUrl(url))} />
                     <button className="btn small" disabled={!url.trim() || snapping} onClick={() => useCamera(NET + netUrl(url))}>{snapping ? <span className="spinner" /> : t("Take a picture")}</button>
                   </div>
-                  <div className="muted-text">{t("The web address of the camera's picture. Some lasers share their built-in camera this way over Wi-Fi: the laser's description in Add Laser gives the address if PiLight knows it.")}</div>
+                  <div className="muted-text">{t("The web address of the camera's picture. Some lasers share their built-in camera this way over Wi-Fi: the laser's description in Add Device gives the address if PiLight knows it.")}</div>
                   {movedCalib && <button className="btn small" onClick={keepAlignment}>{t("Same camera, new address: keep the alignment")}</button>}
                 </>
               )}

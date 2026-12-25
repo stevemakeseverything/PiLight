@@ -1,4 +1,5 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
+import { usesFireControl } from "../plasma";
 import { isCutter, isBlade } from "../blade";
 import { rotarySteps } from "../rotarySteps";
 import { expandSubLayers, fullName } from "../subLayers";
@@ -151,9 +152,11 @@ export async function exportMachineFile() {
     return toast(t("Exported {v}", { v: String(path.split(/[\\/]/).pop()) }));
   }
   if (out.listedOnly) return toast(t("This job is too big to save as G-code. The laser gets it in its own format."), "error");
-  const path = await save({ filters: [{ name: "G-code file", extensions: [ext, "nc", "gc"] }], defaultPath: `job.${ext}` });
+  // FireControl's files are .tap, with the line ends of the program that usually writes them
+  const fire = usesFireControl(s.machine);
+  const path = await save({ filters: [{ name: "G-code file", extensions: fire ? ["tap", "nc"] : [ext, "nc", "gc"] }], defaultPath: `job.${fire ? "tap" : ext}` });
   if (!path) return;
-  await api.writeText(path, out.gcode);
+  await api.writeText(path, fire ? out.gcode.replace(/\n/g, "\r\n") : out.gcode);
   toast(t("Exported {v}", { v: String(path.split(/[\\/]/).pop()) }));
 }
 

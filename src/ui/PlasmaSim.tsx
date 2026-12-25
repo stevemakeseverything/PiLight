@@ -30,7 +30,7 @@ type View = "3d" | "top" | "side";
 
 export default function PlasmaSim({ out, machine, doc }: { out: Output; machine: Machine; doc: Doc }) {
   const run = useMemo(() => readPlasma(out.gcode, machine.maxRate, plasmaMachineOf(machine)), [out, machine]);
-  const kerf = useMemo(() => Math.max(0.2, ...doc.layers.filter((l) => out.layerIds.includes(l.id)).map((l) => plasmaOf(l).kerf)), [doc.layers, out]);
+  const kerf = useMemo(() => Math.max(0.2, ...doc.layers.filter((l) => out.layerIds.includes(l.id)).map((l) => plasmaOf(l, machine).kerf)), [doc.layers, out, machine]);
   /** the job's size across, to pick how much to stretch the heights */
   const span = useMemo(() => {
     const on = run.steps.filter((s) => s.torch);

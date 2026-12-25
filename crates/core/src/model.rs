@@ -221,8 +221,9 @@ pub struct Layer {
     pub lead_in: f64,
     /// leave the same way at the end
     pub lead_out: bool,
-    /// plasma cutters: kerf, side, heights and pierce (`crate::plasma`)
-    pub plasma: crate::plasma::PlasmaCut,
+    /// plasma cutters: kerf, side, heights and pierce (none: `crate::plasma::cut_for`)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plasma: Option<crate::plasma::PlasmaCut>,
     /// blade cutters: blade offset, overcut and weeding box (`crate::blade`)
     pub blade: crate::blade::BladeCut,
     /// perforation: dashed cuts

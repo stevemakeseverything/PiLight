@@ -32,7 +32,7 @@ the DLC2-M4), aren't supported yet: PiLight tells you when it finds one. If you 
 it, send a note with **Help ▸ Send Feedback…**.
 
 1. Plug the laser into the computer with its USB cable and switch it on.
-2. Add it with **Add Laser…**. Pick **By manufacturer and model** if it's listed (that sets up its work area, lens and
+2. Add it with **Add Device…**. Pick **By manufacturer and model** if it's listed (that sets up its work area, lens and
    speeds for you). Or pick **Find my Laser**: PiLight lists the card and asks which laser it's in, since the card
    only says who made it. Pick it once and PiLight remembers.
 3. Press **Connect** in the Laser pane.

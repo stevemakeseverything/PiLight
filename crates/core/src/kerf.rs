@@ -159,7 +159,7 @@ pub fn for_plasma(paths: &[Path], layer: &Layer) -> (Vec<Cut>, Vec<String>) {
         }
         once.push(p);
     }
-    let s = &layer.plasma;
+    let s = &layer.plasma.unwrap_or_default();
     let (mut cuts, mut notes) = cuts(&once, &layer.name, if s.side == Side::On { 0.0 } else { s.kerf / 2.0 }, s.side, true);
     for c in cuts.iter_mut().filter(|c| c.path.closed) {
         // in the design's coordinates (Y down) a positive area goes round clockwise as seen from above

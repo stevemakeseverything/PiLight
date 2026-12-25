@@ -31,7 +31,7 @@ Each file lists every piece of English text with a place for its translation:
 
 ```json
 {
- "Add Laser…": "Laser hinzufügen…",
+ "Add Device…": "Gerät hinzufügen…",
  "Connect": "Verbinden",
  "Delete {count} items": "{count} Objekte löschen",
  "Layers": ""

@@ -1,4 +1,4 @@
-// Add a laser: a wizard with four ways in.
+// Add a device: what it is (a laser, a plasma cutter, a blade cutter), then a wizard with the ways in.
 //   Find my Laser      scan USB, read the controller          → name
 //   By model           manufacturer, model, power             → connection → name
 //   LightBurn defs     import a .lbdev / .lbvendor / .lbzip                        → connection → name
@@ -29,7 +29,7 @@ import { LaserDeviceEditor } from "./LaserDeviceEditor";
 import { LaserTree } from "./LaserTree";
 import { devicesMatching, matchCatalog, reportsAs, type Match, type Seen } from "../lib/pidev/match";
 import { fmtLen, fmtSizeU } from "../lib/units";
-import { isPlasma, newPlasmaCutter } from "../lib/plasma";
+import { newPlasmaCutter, newPlasmaTable, PLASMA_TABLES, usesFireControl } from "../lib/plasma";
 import { isBlade, isCutter, newBladeCutter } from "../lib/blade";
 
 type Path = "find" | "model" | "custom";
@@ -54,6 +54,7 @@ const PLASMA_ICON = ico("M8 2h8v5l-2.5 4h-3L8 7zM12 11v6M3 17h6M15 17h6M9.5 20l-
 const STOP_ICON = ico("M8.2 2h7.6L22 8.2v7.6L15.8 22H8.2L2 15.8V8.2zM12 7v6M12 16.5v.5");
 
 export function AddLaserWizard() {
+  const [device, setDevice] = useState<"laser" | "plasma" | "blade">("laser");
   const open = useStore((s) => s.addLaserOpen);
   const hasLasers = useStore((s) => s.machines.length > 0);
   const [trail, setTrail] = useState<Step[]>(["choose"]);
@@ -74,7 +75,7 @@ export function AddLaserWizard() {
   const machines = useStore((s) => s.machines);
   const units = useStore((s) => s.units);
   useEffect(() => {
-    if (open) { setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setTrial(false); setPreset(null); setTested(null); setAlsoAdd([]); setRestore(true); }
+    if (open) { setDevice("laser"); setTrail(["choose"]); setPath(null); setDraft(null); setName(""); setTestAfter(false); setTrial(false); setPreset(null); setTested(null); setAlsoAdd([]); setRestore(true); }
   }, [open]);
   if (!open) return null;
   const step = trail[trail.length - 1];
@@ -136,21 +137,19 @@ export function AddLaserWizard() {
     setState({ addLaserOpen: false, connKind: m.connKind ?? "virtual", address: m.address ?? "", connected: false });
     if (back) toast(tr("Added “{name}” with its earlier settings: {v}.", { name: String(m.name), v: String(comesBack.join(", ")) }));
     else if (materialCount) toast(tr("Added “{name}” with {materialCount} material setting{s} in the Material Library.", { name: String(m.name), materialCount: String(materialCount), s: String(materialCount === 1 ? "" : "s") }));
-    else toast(extra.length ? tr("Added “{name}” (now selected) and {v}.", { name: String(m.name), v: String(extra.map((x) => `“${x}”`).join(", ")) }) : tr("Added “{name}”. It's now the selected laser.", { name: String(m.name) }));
+    else toast(extra.length ? tr("Added “{name}” (now selected) and {v}.", { name: String(m.name), v: String(extra.map((x) => `“${x}”`).join(", ")) }) : tr("Added “{name}”. It's now the selected device.", { name: String(m.name) }));
     if (trial) return void simulateLaser();
     if (testAfter && !m.virtualLaser && !savesOnly(m)) openLaserTest(m, "pilight");
   };
-  // a plasma cutter isn't a laser: say so once it's been picked
-  const plasma = !!draft && isPlasma(draft);
-  const blade = !!draft && isBlade(draft);
-  const steps = trial ? [tr("How"), tr("Laser"), tr("Name")] : path === "find" ? [tr("How"), tr("Find"), tr("Name")] : [tr("How"), tr("Laser"), tr("Connection"), tr("Name")];
+  // a cutter only saves files: no connection to set up
+  const steps = device !== "laser" ? [tr("How"), tr("Name")] : trial ? [tr("How"), tr("Laser"), tr("Name")] : path === "find" ? [tr("How"), tr("Find"), tr("Name")] : [tr("How"), tr("Laser"), tr("Connection"), tr("Name")];
   const at = step === "choose" ? 0 : step === "name" ? steps.length - 1 : step === "connect" ? 2 : 1;
 
   return (
     <div className="modal-back">
       <div className="modal wizard">
         <header>
-          <h2>{plasma ? tr("Add a plasma cutter") : blade ? tr("Add a blade cutter") : tr("Add a laser")}</h2>
+          <h2>{tr("Add a device")}</h2>
           <ol className="wiz-steps">
             {steps.map((s, i) => <li key={s} className={i === at ? "on" : i < at ? "done" : ""}>{s}</li>)}
           </ol>
@@ -159,8 +158,31 @@ export function AddLaserWizard() {
         <div className="wiz-body">
           {step === "choose" && (
             <>
-              <p className="wiz-lead">{hasLasers ? tr("How would you like to add it?") : tr("Let's set up your first laser. How would you like to add it?")}</p>
-              <div className="wiz-paths">
+              {!hasLasers && <p className="wiz-lead">{tr("Let's set up your first device.")}</p>}
+              <Segmented<"laser" | "plasma" | "blade"> value={device} onChange={setDevice} options={[["laser", tr("Laser")], ["plasma", tr("Plasma cutter")], ["blade", tr("Blade cutter")]]} />
+              <p className="wiz-lead">{device === "laser" ? tr("How would you like to add it?") : tr("Which one is it?")}</p>
+              {device === "plasma" && <div className="wiz-paths">
+                {PLASMA_TABLES.map((x) => (
+                  <button key={x.model} className="wiz-path" onClick={() => { setTrial(false); ready(newPlasmaTable(base("diode-10w"), x), true); }}>
+                    {PLASMA_ICON}
+                    <b>{x.maker} {x.model}</b>
+                    <span>{tr("With torch height control. PiLight saves a file you open in FireControl.")}</span>
+                  </button>
+                ))}
+                <button className="wiz-path" onClick={() => { setTrial(false); ready(newPlasmaCutter(base("diode-10w")), true); }}>
+                  {PLASMA_ICON}
+                  <b>{tr("Any other, on a GRBL board")}</b>
+                  <span>{tr("PiLight saves the G-code file, and you run it with your usual program.")}</span>
+                </button>
+              </div>}
+              {device === "blade" && <div className="wiz-paths">
+                <button className="wiz-path" onClick={() => { setTrial(false); ready(newBladeCutter(base("diode-10w")), true); }}>
+                  {BLADE_ICON}
+                  <b>{tr("Vinyl cutter or drag knife")}</b>
+                  <span>{tr("PiLight saves an HPGL or G-code file, and you send it with your usual program.")}</span>
+                </button>
+              </div>}
+              {device === "laser" && <div className="wiz-paths">
                 {PATHS.map(([p, title, text, icon]) => (
                   <button key={p} className="wiz-path" onClick={() => { setTrial(false); setPath(p); go(p); }}>
                     {icon}
@@ -173,16 +195,6 @@ export function AddLaserWizard() {
                   <b>{tr("I don't have a laser yet")}</b>
                   <span>{tr("Pick one you'd like to try. PiLight simulates it, with your jobs burning in a 3D window.")}</span>
                 </button>
-                <button className="wiz-path" onClick={() => { setTrial(false); ready(newPlasmaCutter(base("diode-10w")), true); }}>
-                  {PLASMA_ICON}
-                  <b>{tr("Plasma cutter")}</b>
-                  <span>{tr("A torch on a GRBL board. PiLight saves the G-code file, and you run it with your usual program.")}</span>
-                </button>
-                <button className="wiz-path" onClick={() => { setTrial(false); ready(newBladeCutter(base("diode-10w")), true); }}>
-                  {BLADE_ICON}
-                  <b>{tr("Blade cutter")}</b>
-                  <span>{tr("A vinyl cutter or drag knife. PiLight saves an HPGL or G-code file, and you send it with your usual program.")}</span>
-                </button>
                 <button className="wiz-path stop" onClick={() => {
                   setTrial(false);
                   go("trouble");
@@ -191,7 +203,7 @@ export function AddLaserWizard() {
                   <b>{tr("My laser won't connect")}</b>
                   <span>{tr("Test it step by step, or let PiLight record the app that works and learn from it.")}</span>
                 </button>
-              </div>
+              </div>}
               <p className="muted-text wiz-restore">{tr("Have a backup from Device Settings?")}{" "}<button className="link-btn" onClick={() => void openLaserBackup()}>{tr("Restore a laser from a backup…")}</button>
               </p>
             </>
@@ -254,7 +266,7 @@ export function AddLaserWizard() {
               {tested || !Object.keys(linksFor(draft)).length ? tr("Next") : tr("Next without testing")}
             </button>
           )}
-          {step === "name" && <button className="btn primary" disabled={!name.trim()} onClick={finish}>{plasma ? tr("Add Plasma Cutter") : blade ? tr("Add Blade Cutter") : tr("Add Laser")}</button>}
+          {step === "name" && <button className="btn primary" disabled={!name.trim()} onClick={finish}>{tr("Add Device")}</button>}
         </footer>
       </div>
     </div>
@@ -279,7 +291,7 @@ function Summary({ m }: { m: Machine }) {
     <div className="wiz-summary">
       <div><span>{isCutter(m) ? tr("Machine") : tr("Laser")}</span>{isCutter(m) ? kind : <>{kind}{powerUnknown(LASER_CATALOG, catalog(), m) ? "" : ` ${m.watts} W`} · {m.motion === "galvo" ? "galvo" : "gantry"}</>}</div>
       <div><span>{tr("Work area")}</span>{fmtSizeU(m.bedW, m.bedH, getState().units)}{m.maxHeight ? (" " + tr("· {maxHeight} tall", { maxHeight: String(fmtLen(m.maxHeight, getState().units)) })) : ""}</div>
-      <div><span>{tr("Controller")}</span>{driverOf(m)?.label ?? tr("Unknown")}</div>
+      <div><span>{tr("Controller")}</span>{usesFireControl(m) ? "Langmuir FireControl" : driverOf(m)?.label ?? tr("Unknown")}</div>
       <div><span>{tr("Connection")}</span>{conn}</div>
       {extras.length > 0 && <div><span>{tr("Features")}</span>{extras.join(", ")}</div>}
     </div>

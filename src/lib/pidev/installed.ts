@@ -105,7 +105,7 @@ export async function importLaserDevice(given?: string): Promise<void> {
   addDevice(dev);
   stored = [...stored.filter((s) => s.file !== file && !sameId(s, dev.json.id)), { file, b64 }];
   persist();
-  toast(tr("Added the {manufacturer} {model} to Add Laser's list.", { manufacturer: String(dev.json.manufacturer), model: String(dev.json.model) }));
+  toast(tr("Added the {manufacturer} {model} to Add Device's list.", { manufacturer: String(dev.json.manufacturer), model: String(dev.json.model) }));
   // lasers already set up from an older version take its new values
   updateLasersFromDevices();
 }

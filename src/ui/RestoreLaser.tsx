@@ -30,7 +30,7 @@ export function RestoreLaserDialog() {
             <span className="spacer" />
             <button className="btn" onClick={close}>{t("Cancel")}</button>
             {here && <button className="btn" onClick={() => restoreLaser(b, true)}>{t("Add as a Copy")}</button>}
-            <button autoFocus className="btn primary" onClick={() => restoreLaser(b, false)}>{here ? t("Replace") : t("Add Laser")}</button>
+            <button autoFocus className="btn primary" onClick={() => restoreLaser(b, false)}>{here ? t("Replace") : t("Add Device")}</button>
           </div>
         </div>
       </div>

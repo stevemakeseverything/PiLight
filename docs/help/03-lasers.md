@@ -1,7 +1,7 @@
 # Lasers and connecting
 
 Before PiLight can burn anything, it needs to know your laser: its size, how it moves, which controller runs it and
-how your computer reaches it. You set that up once with the Add a laser wizard. After that you pick the laser in the
+how your computer reaches it. You set that up once with the Add a device wizard. After that you pick the laser in the
 **Laser** panel and press **Connect**.
 
 ## The kinds of laser PiLight drives
@@ -60,11 +60,13 @@ simulation draws the burn.
 Open the wizard in any of these ways:
 
 - the {{laser.add}} **+** button in the **Laser** panel,
-- **PiLight ▸ Add Laser…** on a Mac, or **File ▸ Add Laser…** on Windows and Linux.
+- **PiLight ▸ Add Device…** on a Mac, or **File ▸ Add Device…** on Windows and Linux.
 
-The **Add a laser** window shows the ways in. Pick the one that fits.
+At the top of the **Add a device** window, say what it is: **Laser**, **Plasma cutter** or **Blade cutter**. For a laser,
+the window then shows the ways to add it. Pick the one that fits. For the other two, see
+[Plasma cutters](#plasma-cutters) and [Blade cutters](#blade-cutters).
 
-<!-- screenshot: the Add a laser window with its five choices -->
+<!-- screenshot: the Add a device window with its three kinds and the ways to add a laser -->
 
 ### By manufacturer and model
 
@@ -77,7 +79,7 @@ Use this for most lasers.
    starting settings.
 4. Check the summary under the list (laser type and power, work area, controller), then press **Next**.
 5. Choose how the laser is connected (see [Connection types](#connection-types)), then press **Next**.
-6. Give the laser a **Name**, the one you'll see in the **Laser** panel, and press **Add Laser**.
+6. Give the laser a **Name**, the one you'll see in the **Laser** panel, and press **Add Device**.
 
 Not in the list? Press **Not listed? Look Online…** to see PiLight's online list of laser devices, which can hold
 lasers newer than your copy of PiLight. If the manufacturer gives you a LightBurn file, you can use that too (see
@@ -104,7 +106,7 @@ Use this when your laser isn't in the list, or you'd rather PiLight looked for i
    - A **newer xTool** may ask whether to allow PiLight. Press the button on the laser or accept it on its screen.
      That's only needed once.
 4. If none of the choices fit, press **It's not in the list** to set it up yourself, starting from what was found.
-5. Give the laser a name and press **Add Laser**.
+5. Give the laser a name and press **Add Device**.
 
 If no laser answers, check that it's switched on, plugged in or on the same network, and that no other program
 (LightBurn, the manufacturer's app) has it open, then press **Look again**.
@@ -130,7 +132,30 @@ Connection** and click **Connect**.
 Any laser on your list can be simulated, with **View ▸ Virtual Laser**. To run several at once, give each its
 own tab. See [Try it with the Virtual Laser](01-getting-started.md#try-it-with-the-virtual-laser).
 
-### After you press Add Laser
+### Plasma cutters
+
+PiLight saves the job as a file, and you run it with the program that drives your cutter. It never runs the torch itself.
+
+- **Langmuir Systems CrossFire PRO**, with torch height control: PiLight saves a `.tap` file for Langmuir's FireControl.
+  Before each cut the torch finds the sheet, pierces, goes down to the cut height and hands over to the height control.
+  **This hasn't been tried on a real table yet.**
+- **Any other, on a GRBL board**: PiLight saves a G-code file.
+
+Set the **Cutting speed**, **Kerf width**, **Pierce height**, **Pierce delay** and **Cut height** on each layer, from your
+plasma cutter's cut chart. The amps are set on the cutter itself. Holes are cut before the shape around them, and each cut
+starts in the scrap. The design is placed from the front left corner of the work area: that corner is the zero you set on
+the table.
+
+The table's own settings are in **Device Settings ▸ Work Area & Motion ▸ Plasma**. For another Langmuir table with a
+motorized Z axis, add the CrossFire PRO and change its work area there.
+
+Always run a new file with the torch switched off first.
+
+### Blade cutters
+
+For vinyl cutters and drag knives. PiLight saves an HPGL or G-code file, and you send it with your usual program.
+
+### After you press Add Device
 
 The new laser is picked in the **Laser** panel, ready to connect. To check that it works with PiLight, use
 [Test My Laser](#test-my-laser). For the things to do once with a new laser, see [Setup Checklist](#setup-checklist).
@@ -201,7 +226,7 @@ To switch lasers, disconnect first. With **Laser automatically connects** switch
 one and connects the new one. That switch is one setting for all your lasers.
 
 To take a laser off your list, pick it and press the {{laser.remove}} **−** button next to **+** (disconnect first). Its
-material settings stay in the Material Library. If you add the same model again, the last step of **Add a laser**
+material settings stay in the Material Library. If you add the same model again, the last step of **Add a device**
 offers its earlier settings back: lens calibration and the other calibrations, rotary settings, macros and material test
 presets. Untick the box there to start fresh, or if it's a different laser of the same model.
 
@@ -461,9 +486,9 @@ material test presets, camera alignment and the material settings saved for it. 
 laser and the date.
 
 To put it back, drop the file on the PiLight window, or press **Restore a laser from a backup…** on the first step of
-**Add a laser**. PiLight shows what's in the backup before changing anything.
+**Add a device**. PiLight shows what's in the backup before changing anything.
 
-- If the laser isn't on your list, **Add Laser** adds it as it was.
+- If the laser isn't on your list, **Add Device** adds it as it was.
 - If it is, **Replace** puts the backup's settings and calibration in its place, and **Add as a Copy** adds a second
   laser. Disconnect the laser before replacing it.
 

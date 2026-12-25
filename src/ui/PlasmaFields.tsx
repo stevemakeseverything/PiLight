@@ -1,11 +1,13 @@
 // A layer's settings on a plasma cutter (in place of the laser's), and the cutter's own in Device Settings.
 import { t } from "../lib/i18n";
-import { plasmaMachineOf, plasmaOf, type PlasmaCut, type PlasmaMachine, type PlasmaSide } from "../lib/plasma";
+import { useStore } from "../lib/store";
+import { FIRECONTROL, PLASMA_MACHINE, plasmaMachineOf, plasmaOf, type PlasmaCut, type PlasmaMachine, type PlasmaSide } from "../lib/plasma";
 import type { Layer, Machine } from "../lib/types";
 import { Num, Select, Toggle } from "./fields";
 
 export function PlasmaLayerFields({ layer, up }: { layer: Layer; up: (p: Partial<Layer>) => void }) {
-  const c = plasmaOf(layer);
+  const machine = useStore((s) => s.machine);
+  const c = plasmaOf(layer, machine);
   const set = (p: Partial<PlasmaCut>) => up({ plasma: { ...c, ...p } });
   return (
     <>
@@ -33,23 +35,32 @@ export function PlasmaLayerFields({ layer, up }: { layer: Layer; up: (p: Partial
 
 export function PlasmaMachineFields({ m, up }: { m: Machine; up: (p: Partial<Machine>) => void }) {
   const p = plasmaMachineOf(m);
+  const fire = p.runsOn === "firecontrol";
   const set = (x: Partial<PlasmaMachine>) => up({ plasma: { ...p, ...x } });
   return (
     <section>
       <h3>{t("Plasma")}</h3>
+      <Select<PlasmaMachine["runsOn"]>
+        label={t("Program that runs the file")}
+        value={p.runsOn}
+        // its own heights and speeds; GRBL's start G-code would stop FireControl
+        onChange={(runsOn) => up(fire === (runsOn === "firecontrol") ? {} : runsOn === "firecontrol" ? { plasma: { ...FIRECONTROL }, gcode: { ...m.gcode!, header: "", start: "", end: "" } } : { plasma: { ...PLASMA_MACHINE }, gcode: { ...m.gcode!, start: "G54" } })}
+        options={[["grbl", t("One for GRBL boards")], ["firecontrol", "Langmuir FireControl"]]}
+      />
       <div className="grid2">
         <Num label={t("Safe height")} unit="mm" value={p.safeZ} min={0.1} step={1} onChange={(safeZ) => set({ safeZ })} hint={t("Height the torch travels at between cuts. Z0 is the top of the sheet")} />
         <Num label={t("Plunge speed")} unit="mm/min" value={p.plungeFeed} min={1} step={10} onChange={(plungeFeed) => set({ plungeFeed })} hint={t("From the pierce height down to the cut height, with the torch on. Too slow widens the pierce hole")} />
       </div>
-      <Toggle label={t("Find the sheet before every cut")} value={p.probe} onChange={(probe) => set({ probe })} hint={t("Lowers the torch until the probe switch trips (G38.2) and sets Z zero there. Only for machines with a floating head or a probe wired to the board")} />
-      {p.probe && (
+      {fire && <Toggle label={t("Torch height control")} value={p.heightControl} onChange={(heightControl) => set({ heightControl })} hint={t("Lets the table's torch height control follow the sheet during each cut. Off: the torch stays at the cut height")} />}
+      {!fire && <Toggle label={t("Find the sheet before every cut")} value={p.probe} onChange={(probe) => set({ probe })} hint={t("Lowers the torch until the probe switch trips (G38.2) and sets Z zero there. Only for machines with a floating head or a probe wired to the board")} />}
+      {(fire || p.probe) && (
         <div className="grid2">
-          <Num label={t("Switch offset")} unit="mm" value={p.probeOffset} min={0} step={0.1} onChange={(probeOffset) => set({ probeOffset })} hint={t("How far the torch is pushed up before the switch trips")} />
+          <Num label={fire ? t("Rise after the sheet is found") : t("Switch offset")} unit="mm" value={p.probeOffset} min={0} step={0.1} onChange={(probeOffset) => set({ probeOffset })} hint={fire ? t("The torch goes up this much once its switch lets go, and counts that as the top of the sheet") : t("How far the torch is pushed up before the switch trips")} />
           <Num label={t("Probe speed")} unit="mm/min" value={p.probeFeed} min={1} step={50} onChange={(probeFeed) => set({ probeFeed })} />
           <Num label={t("Probe down to")} unit="mm" value={p.probeDepth} min={1} step={5} onChange={(probeDepth) => set({ probeDepth })} hint={t("How far below zero it looks for the sheet before the machine stops with an alarm")} />
         </div>
       )}
-      <div className="grid2">
+      {!fire && <div className="grid2">
         <label className="field" title={t("The command that switches the torch on (empty: M3). Change it if the torch's relay isn't on the spindle output: M8 for coolant, M64 P0 for an extra output on grblHAL")}>
           <span className="field-label">{t("Torch on command")}</span>
           <input className="mono" style={{ width: "100%", minWidth: 0 }} value={p.torchOn} placeholder={`M3 S${m.sMax}`} onChange={(e) => set({ torchOn: e.target.value })} />
@@ -58,7 +69,7 @@ export function PlasmaMachineFields({ m, up }: { m: Machine; up: (p: Partial<Mac
           <span className="field-label">{t("Torch off command")}</span>
           <input className="mono" style={{ width: "100%", minWidth: 0 }} value={p.torchOff} placeholder="M5" onChange={(e) => set({ torchOff: e.target.value })} />
         </label>
-      </div>
+      </div>}
       {!p.torchOn.trim() !== !p.torchOff.trim() && <div className="warning">{t("Fill in both torch commands, or leave both empty for M3 and M5.")}</div>}
       {p.torchOn.trim() && p.torchOff.trim() && <div className="muted-text">{t("Before you cut, check with the torch disconnected that the relay also opens when you press the machine's stop or reset.")}</div>}
       <div className="muted-text">{t("PiLight saves the job as a G-code file. Always try a new file with the torch disconnected first.")}</div>

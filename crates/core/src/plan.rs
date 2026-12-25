@@ -278,6 +278,8 @@ fn plan_layers(
             .filter(|p| p.pts.len() >= 2 && area.reaches(&path_bbox(p)))
             .collect();
         if crate::plasma::is_plasma(machine) {
+            // the settings it's cut with, written down for everything after this
+            let layer = &Layer { plasma: Some(crate::plasma::cut_for(layer, machine)), ..layer.clone() };
             crate::plasma::check(layer, &items, machine)?;
             crate::plasma::plan(b, &paths, layer, notes);
             let moves = b.take_section();

@@ -195,7 +195,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
         const m = fromCatalog(catalog(), maker, model, model.powers[0]);
         if (m) onAdd(preset ? { ...m, ...pick(preset, ["connKind", "address", "link", "baud", "family"]) } : m);
       } else {
-        toast(tr("Saved the {maker} {model} device: it's in Add Laser's list.", { maker: String(maker), model: String(dev.json.model) }));
+        toast(tr("Saved the {maker} {model} device: it's in Add Device's list.", { maker: String(maker), model: String(dev.json.model) }));
         onClose?.();
       }
     } catch (e) {
@@ -225,7 +225,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
       <div className="device-editor-body">
         {step === "start" && (
           <div className="wiz-form">
-            <p className="wiz-lead">{tr("Describe the laser once, as a laser device file. It joins Add Laser's list, and you can share it.")}</p>
+            <p className="wiz-lead">{tr("Describe the laser once, as a laser device file. It joins Add Device's list, and you can share it.")}</p>
             <div className="device-starts">
               <button className="btn" onClick={() => begin({ json: blankDevice("grbl", "diode", catalog()), files: {} })}>{tr("Start from scratch")}</button>
               <button className="btn" onClick={fromLightBurn} title={tr("A LightBurn device file (.lbdev), manufacturer file (.lbvendor) or settings bundle (.lbzip)")}>{tr("From a LightBurn file…")}</button>
@@ -265,7 +265,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
               <Text label={tr("Support page (optional)")} value={j.supportUrl ?? ""} onChange={(v) => set("supportUrl", v || undefined)} />
             </div>
             <div className="field">
-              <span className="field-label">{tr("Picture (optional, shown in Add Laser)")}</span>
+              <span className="field-label">{tr("Picture (optional, shown in Add Device)")}</span>
               <div className="row device-picture">
                 {picture && <img src={picture} alt="" />}
                 <button className="btn small" onClick={choosePicture}>{picture ? tr("Change…") : tr("Choose…")}</button>
@@ -371,7 +371,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
               <button className="btn" disabled={!!check.errors.length} onClick={saveFile}>{tr("Save the device file…")}</button>
               {onAdd
                 ? <button className="btn primary" disabled={!!check.errors.length || busy} onClick={() => install(true)}>{tr("Add this laser")}</button>
-                : <button className="btn primary" disabled={!!check.errors.length || busy} onClick={() => install(false)}>{tr("Save to Add Laser's list")}</button>}
+                : <button className="btn primary" disabled={!!check.errors.length || busy} onClick={() => install(false)}>{tr("Save to Add Device's list")}</button>}
             </div>
           </div>
         )}
@@ -811,7 +811,7 @@ function VariantsEdit({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; f
       <span className="field-label">{tr("Versions (lenses, sources, powers)")}</span>
       {!vs.length ? (
         <div className="row">
-          <span className="muted-text" style={{ flex: 1 }}>{tr("One version. Add versions when the laser comes with different lenses or powers: Add Laser then asks which one.")}</span>
+          <span className="muted-text" style={{ flex: 1 }}>{tr("One version. Add versions when the laser comes with different lenses or powers: Add Device then asks which one.")}</span>
           <button className="btn small" onClick={start}>{tr("Add versions")}</button>
         </div>
       ) : (
@@ -1047,8 +1047,8 @@ export function LaserDevicesWindow() {
   const remove = async (d: Installed) => {
     const { ask } = await import("@tauri-apps/plugin-dialog");
     const keeps = d.lasers.length ? tr("{v} keep{s} its settings.", { v: String(d.lasers.join(", ")), s: String(d.lasers.length === 1 ? "s" : "") }) : "";
-    const back = d.shipped ? ("\n\n" + tr("PiLight's own version of it comes back in Add Laser's list.")) : "";
-    if (!(await ask(tr("Remove the {manufacturer} {model} (version {version}) from Add Laser's list?{back}{keeps}\n\nSave it as a file first if you may want it again.", { manufacturer: String(d.manufacturer), model: String(d.model), version: String(d.version), back: String(back), keeps: String(keeps) }), { title: tr("Remove laser device"), kind: "warning", okLabel: tr("Remove"), cancelLabel: tr("Cancel") }))) return;
+    const back = d.shipped ? ("\n\n" + tr("PiLight's own version of it comes back in Add Device's list.")) : "";
+    if (!(await ask(tr("Remove the {manufacturer} {model} (version {version}) from Add Device's list?{back}{keeps}\n\nSave it as a file first if you may want it again.", { manufacturer: String(d.manufacturer), model: String(d.model), version: String(d.version), back: String(back), keeps: String(keeps) }), { title: tr("Remove laser device"), kind: "warning", okLabel: tr("Remove"), cancelLabel: tr("Cancel") }))) return;
     await (await lib()).removeInstalledDevice(d.file);
     toast(tr("Removed the {manufacturer} {model}.", { manufacturer: String(d.manufacturer), model: String(d.model) }));
     setTick((t) => t + 1);
@@ -1072,8 +1072,8 @@ export function LaserDevicesWindow() {
           <button className="icon-btn" onClick={close}>✕</button>
         </header>
         <div className="device-list-body">
-          <div className="muted-text">{tr("Devices you imported or made. PiLight's own are always in Add Laser's list.")}</div>
-          {list === null ? <div className="muted-text">{tr("Loading…")}</div> : !list.length ? <div className="muted-text">{tr("None yet. Import… below, or dropping a .pidev file on the window, adds one; New… or Add Laser ▸ Set it up myself makes one.")}</div> : (
+          <div className="muted-text">{tr("Devices you imported or made. PiLight's own are always in Add Device's list.")}</div>
+          {list === null ? <div className="muted-text">{tr("Loading…")}</div> : !list.length ? <div className="muted-text">{tr("None yet. Import… below, or dropping a .pidev file on the window, adds one; New… or Add Device ▸ Set it up myself makes one.")}</div> : (
             <table className="device-list-table">
               <tbody>
                 {list.map((d) => (
@@ -1125,7 +1125,7 @@ export function DeviceOnlineWindow() {
     setBusy(e.id);
     try {
       await (await import("../lib/pidev/installed")).installOnlineDevice(e);
-      toast(tr("Added the {manufacturer} {model} (version {version}) to Add Laser's list.", { manufacturer: String(e.manufacturer), model: String(e.model), version: String(e.version) }));
+      toast(tr("Added the {manufacturer} {model} (version {version}) to Add Device's list.", { manufacturer: String(e.manufacturer), model: String(e.model), version: String(e.version) }));
       setTick((t) => t + 1);
     } catch (x) {
       toast(tr("The {manufacturer} {model} wasn't added: {v}", { manufacturer: String(e.manufacturer), model: String(e.model), v: String((x as Error).message ?? x) }), "error");

@@ -92,7 +92,7 @@ If you try PiLight on Windows or Linux, **Help ▸ Send Feedback…** is a quick
 
 ## The first time you open PiLight
 
-PiLight first needs to know which laser you have. When there are no lasers on your list yet, the **Add a laser**
+PiLight first needs to know which laser you have. When there are no lasers on your list yet, the **Add a device**
 window opens by itself. It offers several ways to add one:
 
 - **By manufacturer and model**: pick it from the list of lasers PiLight knows,
@@ -102,10 +102,10 @@ window opens by itself. It offers several ways to add one:
 - **My laser won't connect**: a step-by-step test that sends a report if something doesn't work.
 
 Adding a laser is explained in full on the [Lasers](03-lasers.md) page. If your laser hasn't arrived yet, or you
-just want to look around, choose **I don't have a laser yet**. You can add another laser later with **Add Laser…** (in
+just want to look around, choose **I don't have a laser yet**. You can add another laser later with **Add Device…** (in
 the **PiLight** menu on a Mac, the **File** menu on Windows and Linux) or the {{laser.add}} **+** button in the **Laser** panel.
 
-<!-- screenshot: the Add a laser window's first step, with its ways to add a laser -->
+<!-- screenshot: the Add a device window's first step, with its ways to add a laser -->
 
 ## The Welcome window
 
@@ -138,7 +138,7 @@ someone how a job will look.
 To use it:
 
 1. In the **Laser** panel, choose a laser in the **Laser** list. (No laser yet? Add one with **I don't have a laser
-   yet** in the **Add a laser** window.)
+   yet** in the **Add a device** window.)
 2. Choose **View ▸ Virtual Laser** (**⌘2** / Ctrl+2). The window opens, with the laser's name at the top.
 3. Make a design, then click **Start simulation** in the **Job** panel and watch it run.
 4. When you're done, click **Stop Simulating**. To use the laser itself, click **Connect**.

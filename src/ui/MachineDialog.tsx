@@ -1,6 +1,6 @@
 // Machine Settings: add, duplicate, edit and delete machines; fill the GRBL
 // numbers straight from the controller's `$$` settings.
-import { isPlasma, plasmaPatch } from "../lib/plasma";
+import { isPlasma, plasmaPatch, usesFireControl } from "../lib/plasma";
 import { bladePatch, isBlade, isCutter } from "../lib/blade";
 import { BladeMachineFields } from "./BladeFields";
 import { PlasmaMachineFields } from "./PlasmaFields";
@@ -310,7 +310,8 @@ function MotionPage({ m, up }: DeviceTabProps) {
               <div className="row"><button className="btn small" onClick={() => up(NO_OFFSET)}>{t("Set to 0")}</button></div>
             </div>
           )}
-          <FinishPosition m={m} up={up} />
+          {/* a FireControl file ends over its last cut */}
+          {!usesFireControl(m) && <FinishPosition m={m} up={up} />}
         </section>
       </div>
       <div className="prefs-col">

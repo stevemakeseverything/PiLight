@@ -45,6 +45,9 @@ export function readPlasma(gcode: string, maxRate: number, own?: { torchOn: stri
   const problems = new Set<PlasmaRun["problems"][number]>();
   let pos: [number, number, number] = [0, 0, 0];
   let zKnown = false, xyKnown = false;
+  const rows = gcode.split("\n");
+  // a FireControl file starts from wherever the torch was left: an inch up, as between its cuts
+  if (gcode.startsWith("(v1.6-")) { pos = [0, 0, 25.4]; zKnown = true; }
   let torch = false, abs = true, unit = 1, feed = 0, mode = 0, t = 0, cut = 0;
   let travelZ: number | null = null, low = Infinity, high = 0;
   const add = (phase: PlasmaPhase, b: [number, number, number], secs: number, line: number) => {
@@ -52,7 +55,7 @@ export function readPlasma(gcode: string, maxRate: number, own?: { torchOn: stri
     t += secs;
     pos = b;
   };
-  gcode.split("\n").forEach((raw, line) => {
+  rows.forEach((raw, line) => {
     const text = raw.replace(/\(.*?\)/g, "").split(";")[0].trim().toUpperCase();
     if (!text || text[0] === "$" || text[0] === "%") return;
     const words = [...text.matchAll(/([A-Z])\s*([-+]?\d*\.?\d+)/g)].map((w) => [w[1], Number(w[2])] as const);
@@ -80,11 +83,18 @@ export function readPlasma(gcode: string, maxRate: number, own?: { torchOn: stri
     if (gs.includes(4)) return add(torch ? "pierce" : "wait", pos, Math.max(0, get("P") ?? 0), line);
     // a probe: down to the sheet, wherever that is; the G10 after it sets Z to what it already is here
     if (gs.includes(38.2)) {
-      const off = -(gcode.split("\n")[line + 1]?.match(/G10\b.*Z\s*(-?[\d.]+)/i)?.[1] ?? 0);
+      const off = -(rows[line + 1]?.match(/G10\b.*Z\s*(-?[\d.]+)/i)?.[1] ?? 0);
       const to: [number, number, number] = [pos[0], pos[1], -off];
       return add("probe", to, (Math.abs(pos[2] - to[2]) / Math.max(1, feed)) * 60, line);
     }
-    if (gs.some((g) => g === 10 || g === 92 || g === 28 || g === 30 || g === 53)) return;
+    // up until the probe's switch lets go: no way worth showing
+    if (gs.includes(38.4)) return;
+    // what Z is called changes here. Before a probe it doesn't matter; after one, this is the sheet
+    if (gs.includes(92)) {
+      if (has("Z") && !rows[line + 1]?.startsWith("G38.2")) pos = [pos[0], pos[1], get("Z")! * unit];
+      return;
+    }
+    if (gs.some((g) => g === 10 || g === 28 || g === 30 || g === 53)) return;
     for (const g of gs) if (g >= 0 && g <= 3) mode = g;
     if (!has("X") && !has("Y") && !has("Z")) return;
     const to = (["X", "Y", "Z"] as const).map((c, i) => (has(c) ? (abs ? 0 : pos[i]) + get(c)! * unit : pos[i])) as [number, number, number];
