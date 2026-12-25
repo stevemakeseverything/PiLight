@@ -154,7 +154,7 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     let listed = if plugin.pages_jobs(machine) && total > MAX_LISTING { LISTED } else { total };
     let mut gcode = match plugin.emit(&job, machine) {
         Ok(output::Payload::Text(t)) => {
-            stats.arcs = t.lines().filter(|l| l.starts_with("G2X") || l.starts_with("G3X")).count();
+            stats.arcs = t.lines().filter(|l| ["G2X", "G3X", "G2 X", "G3 X"].iter().any(|a| l.starts_with(a))).count();
             t
         }
         Ok(output::Payload::Binary(b)) => {
@@ -466,7 +466,7 @@ mod tests {
         assert!(with.stats.arcs >= 1 && with.stats.arcs <= 8, "arcs {}", with.stats.arcs);
         assert!(with.gcode.lines().count() * 5 < without.gcode.lines().count(), "{} vs {}", with.gcode.lines().count(), without.gcode.lines().count());
         // every arc end must sit on the r=20 circle (machine Y is flipped: bed 400)
-        for l in with.gcode.lines().filter(|l| l.starts_with("G2X") || l.starts_with("G3X")) {
+        for l in with.gcode.lines().filter(|l| ["G2X", "G3X", "G2 X", "G3 X"].iter().any(|a| l.starts_with(a))) {
             let x: f64 = l[l.find('X').unwrap() + 1..l.find('Y').unwrap()].parse().unwrap();
             let y: f64 = l[l.find('Y').unwrap() + 1..l.find('I').unwrap()].parse().unwrap();
             let r = ((x - 100.0).powi(2) + (y - 300.0).powi(2)).sqrt();

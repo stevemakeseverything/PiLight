@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { getState, setState, toast, useStore } from "../lib/store";
+import { isPlasma, plasmaOf } from "../lib/plasma";
+import { PlasmaLayerFields } from "./PlasmaFields";
 import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, forModel, importJson, importLightBurn, isFavorite, LIBRARY_TYPES, libraryType, libraryTypePatch, suitsLaser, summary, thicknessLabel, typeAndName, type LibraryType, type MaterialEntry } from "../lib/library";
 import { catalogWith, type CatalogMaker } from "../lib/laserCatalog";
 import { loadVendors } from "../lib/lbvendor";
@@ -25,6 +27,7 @@ export function MaterialLibrary() {
   const entries = useStore((s) => s.library.entries);
   const units = useStore((s) => s.units);
   const su = useSpeedUnit();
+  const plasmaSu = useSpeedUnit("plasma.speed", "mm/min");
   const machine = useStore((s) => s.machine);
   const activeLayer = useStore((s) => findLayer(s.doc.layers, s.activeLayerId));
   const [scope, setScope] = useState<Scope>("machine");
@@ -126,7 +129,7 @@ export function MaterialLibrary() {
     const e: MaterialEntry = {
       id: entryId(), material: tr("New material"), thickness: null, name: "",
       machineId: machine?.id ?? "", machineName: machine?.name ?? "",
-      settings: { ...DEFAULT_SETTINGS }, notes: "", tested: false,
+      settings: { ...DEFAULT_SETTINGS, ...(isPlasma(machine) ? { plasma: plasmaOf({}, machine) } : {}) }, ...(isPlasma(machine) ? { cut: true } : {}), notes: "", tested: false,
       favoriteFor: [], source: "user", created: now, updated: now,
     };
     addEntries([e]);
@@ -138,6 +141,9 @@ export function MaterialLibrary() {
   };
 
   const up = (patch: Partial<MaterialEntry>) => current && updateEntry(current.id, patch);
+  // a plasma cutter's setting has a kerf, heights and a pierce, and no power
+  const owner = current && machines.find((m) => m.id === current.machineId);
+  const plasma = !!current && (owner ? isPlasma(owner) : !!current.settings.plasma);
   const upS = (patch: Partial<MaterialEntry["settings"]>) => current && up({ settings: { ...current.settings, ...patch } });
 
   return (
@@ -200,7 +206,7 @@ export function MaterialLibrary() {
                               <span className="lib-op">
                                 {[e.thickness != null ? thicknessLabel(e.thickness, units) : "", e.name].filter(Boolean).join(" · ") || tr("Any thickness")}
                               </span>
-                              <span className="lib-sum">{summary(e.settings, units, su)}</span>
+                              <span className="lib-sum">{summary(e.settings, units, e.settings.plasma ? plasmaSu : su)}</span>
                               {!!e.photos?.length && <PhotoImg className="lib-thumb" id={e.photos[e.photos.length - 1].id} />}
                             </div>
                           ))}
@@ -255,19 +261,20 @@ export function MaterialLibrary() {
                   <datalist id="mat-names">{[...new Set(entries.map((e) => e.material).filter(Boolean))].sort().map((n) => <option key={n} value={n} />)}</datalist>
                   <div className="grid2">
                     <Num label={tr("Thickness")} unit="mm" value={current.thickness ?? 0} min={0} step={0.5} onChange={(v) => up({ thickness: v > 0 ? v : null })} hint={tr("0 = doesn't matter")} />
-                    <Select<LibraryType>
+                    {!plasma && <Select<LibraryType>
                       label={tr("Type")}
                       value={libraryType(current)}
                       onChange={(c) => up(libraryTypePatch(current, c))}
                       options={LIBRARY_TYPES.map(([v, label]) => [v, label] as [LibraryType, string])}
                       hint={LIBRARY_TYPES.find(([v]) => v === libraryType(current))?.[2]}
-                    />
+                    />}
                   </div>
                   <label className="field">
                     <span className="field-label">{tr("Name (optional)")}</span>
                     <input value={current.name} onChange={(e) => up({ name: e.target.value })} placeholder={tr("Tells apart settings of the same type, e.g. Deep, Blue, Fast")} />
                   </label>
-                  <div className="grid3">
+                  {plasma && <PlasmaLayerFields layer={current.settings} machine={owner ?? machine} up={(p) => upS(p)} />}
+                  {!plasma && <div className="grid3">
                     <Num label={tr("Speed")} unit="mm/s" value={current.settings.speed} min={0.1} onChange={(speed) => upS({ speed })} />
                     <Num label={tr("Power")} unit="%" value={current.settings.powerMax} min={0} max={100} onChange={(powerMax) => upS({ powerMax })} />
                     <Num label={tr("Passes")} value={current.settings.passes} min={1} onChange={(v) => upS({ passes: Math.round(v) })} />
@@ -280,10 +287,10 @@ export function MaterialLibrary() {
                     {(layerFieldsFor(machine).has("frequency") || current.settings.frequencyKhz !== 30) && (
                       <Num label={tr("Frequency")} unit="kHz" value={current.settings.frequencyKhz} min={1} onChange={(frequencyKhz) => upS({ frequencyKhz })} />
                     )}
-                  </div>
-                  <div className="toggles">
+                  </div>}
+                  {!plasma && <div className="toggles">
                     <Toggle label={tr("Air assist")} value={current.settings.airAssist} onChange={(airAssist) => upS({ airAssist })} />
-                  </div>
+                  </div>}
                   <label className="field"><span className="field-label">{tr("Notes")}</span>
                     <textarea rows={2} value={current.notes} onChange={(e) => up({ notes: e.target.value })} placeholder={tr("Focus, air, supplier, what to watch for…")} />
                   </label>

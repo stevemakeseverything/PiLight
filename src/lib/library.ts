@@ -5,7 +5,8 @@ import { MATERIALS } from "./materials";
 import type { Dither, Layer, LayerMode, Machine } from "./types";
 import { fromOperation, MODE_CHOICES, modeChoice, modeLabel, type ModeChoice } from "./layerMode";
 import type { MaterialPhoto } from "./materialPhotos";
-import { plasmaOf, type PlasmaCut } from "./plasma";
+import { t } from "./i18n";
+import { isPlasma, plasmaOf, type PlasmaCut } from "./plasma";
 import { bladeOf, type BladeCut } from "./blade";
 import { defaultSpeedUnit, fmtSpeed, type SpeedUnit, type Units } from "./units";
 
@@ -86,20 +87,22 @@ export function settingsToApply(s: Partial<CutSettings>): Partial<CutSettings> {
   return out as Partial<CutSettings>;
 }
 
-export function settingsOf(l: Layer): CutSettings {
+/** `m`: the machine they're for. A plasma layer whose settings were never touched still gets them written down. */
+export function settingsOf(l: Layer, m?: Machine | null): CutSettings {
   const s = {} as Record<string, unknown>;
   for (const k of SETTING_KEYS) s[k] = l[k];
   if (modeChoice(l) !== "cut") s.kerfOffset = 0;
+  if (isPlasma(m)) s.plasma = plasmaOf(l, m);
   return s as CutSettings;
 }
 
 /** Keys where the layer no longer matches the entry it was applied from (Cut and Line count as different types). */
-export function differences(l: Layer, e: MaterialEntry): (keyof CutSettings)[] {
+export function differences(l: Layer, e: MaterialEntry, m?: Machine | null): (keyof CutSettings)[] {
   return SETTING_KEYS.filter((k) => {
     if (k === "mode") return modeChoice(l) !== libraryType(e);
     // only cuts have a kerf offset; one saved without it counts as 0, which is what applying it sets
     if (k === "kerfOffset") return modeChoice(l) === "cut" && libraryType(e) === "cut" && Math.abs((l.kerfOffset ?? 0) - (e.settings.kerfOffset ?? 0)) > 1e-9;
-    if (k === "plasma") return !!e.settings.plasma && Object.entries(plasmaOf(l)).some(([x, v]) => v !== plasmaOf(e.settings)[x as keyof PlasmaCut]);
+    if (k === "plasma") return !!e.settings.plasma && Object.entries(plasmaOf(l, m)).some(([x, v]) => v !== plasmaOf(e.settings, m)[x as keyof PlasmaCut]);
     if (k === "blade") return !!e.settings.blade && Object.entries(bladeOf(l)).some(([x, v]) => v !== bladeOf(e.settings)[x as keyof BladeCut]);
     const a = l[k], b = e.settings[k];
     if (b === undefined) return false; // entry saved before this setting existed
@@ -160,6 +163,8 @@ export const thicknessLabel = (mm: number, u: Units = "mm") => (u === "in" ? `${
 
 export function summary(s: Partial<CutSettings>, u: Units = "mm", su: SpeedUnit = defaultSpeedUnit(u)): string {
   const sp = s.speed == null ? "?" : fmtSpeed(s.speed, su);
+  const p = s.plasma;
+  if (p) return [sp, `${t("Kerf")} ${u === "in" ? `${(p.kerf / 25.4).toFixed(3)} in` : `${p.kerf} mm`}`, p.amps ? `${p.amps} A` : ""].filter(Boolean).join(" · ");
   // the type (Cut, Fill…) is shown beside it, so it isn't repeated here
   const parts = [sp, `${s.powerMax ?? "?"}%`];
   if (s.passes && s.passes > 1) parts.push(`×${s.passes}`);

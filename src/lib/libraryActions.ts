@@ -110,7 +110,7 @@ export function saveLayerAsEntry(layerId: string, meta: { material: string; thic
     tested: true,
     machineId: m?.id ?? "",
     machineName: m?.name ?? "",
-    settings: settingsOf(l),
+    settings: settingsOf(l, m),
     // not a favorite until its star is clicked (the user, 2026-12-07; it used to be starred straight away)
     favoriteFor: [],
     source: "user",
@@ -127,6 +127,6 @@ export function saveLayerAsEntry(layerId: string, meta: { material: string; thic
 export function updateEntryFromLayer(entryId: string, layerId: string) {
   const l = findLayer(getState().doc.layers, layerId);
   if (!l) return;
-  updateEntry(entryId, { settings: settingsOf(l), cut: l.mode === "line" ? !!l.cut : undefined });
+  updateEntry(entryId, { settings: settingsOf(l, getState().machine), cut: l.mode === "line" ? !!l.cut : undefined });
   toast(t("Library entry updated with this layer's settings."));
 }

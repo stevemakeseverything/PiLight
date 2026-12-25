@@ -1,15 +1,15 @@
 //! Plasma jobs: the torch is only ever on between a pierce and the end of that cut, and each cut is on its scrap side.
 use pilight_core::machine::{presets, LaserKind, Machine, Origin};
 use pilight_core::model::{Doc, Item, Layer, Path, Pt, VectorItem};
-use pilight_core::plasma::{is_job, PlasmaCut, PlasmaMachine, RunsOn, Side, MARK};
+use pilight_core::plasma::{is_job, LeadShape, PlasmaCut, PlasmaMachine, RunsOn, Side, MARK};
 use pilight_core::raster::ImageStore;
 use pilight_core::{generate, Output};
 
 fn cutter() -> Machine {
-    Machine { kind: LaserKind::Plasma, bed_w: 740.0, bed_h: 830.0, origin: Origin::FrontLeft, plasma: PlasmaMachine { safe_z: 8.0, plunge_feed: 60.0, ..Default::default() }, ..presets().remove(0) }
+    Machine { kind: LaserKind::Plasma, bed_w: 740.0, bed_h: 830.0, origin: Origin::FrontLeft, arc_fitting: false, plasma: PlasmaMachine { safe_z: 8.0, plunge_feed: 60.0, ..Default::default() }, ..presets().remove(0) }
 }
 fn layer(side: Side) -> Layer {
-    Layer { id: "a".into(), speed: 10.0, cut: true, plasma: Some(PlasmaCut { kerf: 2.0, side, pierce_height: 1.0, pierce_delay: 1.0, cut_height: 0.1, lead_in: 2.0, overcut: 0.0 }), ..Default::default() }
+    Layer { id: "a".into(), speed: 10.0, cut: true, plasma: Some(PlasmaCut { kerf: 2.0, side, pierce_height: 1.0, pierce_delay: 1.0, cut_height: 0.1, lead_in: 2.0, overcut: 0.0, ..Default::default() }), ..Default::default() }
 }
 fn rect(x: f64, y: f64, w: f64, h: f64) -> Path {
     Path::new(vec![Pt::new(x, y), Pt::new(x + w, y), Pt::new(x + w, y + h), Pt::new(x, y + h)], true)
@@ -54,6 +54,24 @@ fn torch(g: &str, safe: f64) -> Vec<Vec<(f64, f64)>> {
                     xy = (x, y);
                     cuts.last_mut().unwrap().push(xy);
                 }
+            }
+            // an arc, as short lines along it
+            ('G', v) if v == 2.0 || v == 3.0 => {
+                assert!(on && z < 1.0, "an arc with the torch off or up: {line}");
+                let (x, y) = (get('X').unwrap(), get('Y').unwrap());
+                let (cx, cy) = (xy.0 + get('I').unwrap(), xy.1 + get('J').unwrap());
+                let (r, r1) = ((xy.0 - cx).hypot(xy.1 - cy), (x - cx).hypot(y - cy));
+                assert!((r - r1).abs() < 0.05, "the arc doesn't end on its circle: {line}");
+                let from = (xy.1 - cy).atan2(xy.0 - cx);
+                let turn = std::f64::consts::TAU;
+                let mut by = (y - cy).atan2(x - cx) - from;
+                if v == 3.0 && by <= 0.0 { by += turn }
+                if v == 2.0 && by >= 0.0 { by -= turn }
+                for i in 1..=32 {
+                    let a = from + by * i as f64 / 32.0;
+                    cuts.last_mut().unwrap().push((cx + r * a.cos(), cy + r * a.sin()));
+                }
+                xy = (x, y);
             }
             ('G', v) if v == 38.2 => assert!(!on),
             _ => {}
@@ -204,7 +222,7 @@ fn langmuir() -> Machine {
 /// own path (arcs round the corners, another lead-in).
 #[test]
 fn a_file_for_firecontrol() {
-    let cut = PlasmaCut { kerf: 1.4732, side: Side::Auto, pierce_height: 3.81, pierce_delay: 0.5, cut_height: 1.524, lead_in: 2.0, overcut: 0.0 };
+    let cut = PlasmaCut { kerf: 1.4732, side: Side::Auto, pierce_height: 3.81, pierce_delay: 0.5, cut_height: 1.524, lead_in: 2.0, overcut: 0.0, ..Default::default() };
     let l = Layer { speed: 110.0 * 25.4 / 60.0, plasma: Some(cut), ..layer(Side::Auto) };
     let g = run(&doc(l, vec![rect(50.8, 50.8, 50.8, 50.8)]), &langmuir()).gcode;
     let (start, rest) = g.split_once("G0 X").unwrap();
@@ -244,4 +262,118 @@ fn every_firecontrol_cut_stands_by_itself() {
     let mut low = d.clone();
     low.layers[0].plasma = Some(PlasmaCut { cut_height: 0.0, ..Default::default() });
     assert!(generate(&low, &m, &ImageStore::default()).is_err());
+}
+
+fn circle(x: f64, y: f64, r: f64) -> Path {
+    Path::new((0..180).map(|i| { let a = (i as f64 * 2.0).to_radians(); Pt::new(x + r * a.cos(), y + r * a.sin()) }).collect(), true)
+}
+fn plate() -> Vec<Path> {
+    vec![rect(100.0, 100.0, 100.0, 100.0), circle(150.0, 150.0, 12.0)]
+}
+
+#[test]
+fn curves_as_arcs() {
+    let d = doc(layer(Side::Auto), plate());
+    let lines = run(&d, &cutter());
+    let m = Machine { arc_fitting: true, ..cutter() };
+    let arcs = run(&d, &m);
+    assert_eq!((lines.stats.arcs, arcs.stats.arcs), (0, 8)); // the hole in quarters, and the corners
+    assert!(arcs.gcode.contains("\nG3 X") && arcs.gcode.contains("\nG2 X"), "{}", arcs.gcode);
+    assert!(arcs.gcode.lines().count() < 60 && lines.gcode.lines().count() > 200);
+    // the same cuts, to a few hundredths
+    let (a, b) = (torch(&arcs.gcode, 8.0), torch(&lines.gcode, 8.0));
+    assert_eq!(a.len(), 2);
+    for (a, b) in a.iter().zip(&b) {
+        let (a, b) = (size(&a[1..]), size(&b[1..]));
+        assert!((a.0 - b.0).abs() < 0.05 && (a.1 - b.1).abs() < 0.05, "{a:?} {b:?}");
+    }
+    // inches for FireControl, from where the torch is to the middle: a 12 mm hole with a 1.5 mm kerf is an 11.25 mm circle
+    let g = run(&doc(Layer { plasma: None, ..layer(Side::Auto) }, plate()), &Machine { arc_fitting: true, ..langmuir() }).gcode;
+    let arc = g.lines().find(|l| l.starts_with("G3 X")).unwrap();
+    let get = |c: char| arc.split(' ').find_map(|w| w.strip_prefix(c)).unwrap().parse::<f64>().unwrap();
+    assert!((get('I').hypot(get('J')) - 11.25 / 25.4).abs() < 0.001, "{arc}");
+}
+
+#[test]
+fn round_the_other_way() {
+    let mut l = layer(Side::Auto);
+    l.plasma.as_mut().unwrap().reverse = true;
+    let g = run(&doc(l, plate()), &cutter()).gcode;
+    let cuts = torch(&g, 8.0);
+    // the hole still first, and the same sizes
+    assert!(clockwise(&cuts[0][1..]) && !clockwise(&cuts[1][1..]));
+    let (hole, part) = (size(&cuts[0][1..]), size(&cuts[1][1..]));
+    assert!((hole.0 - 22.0).abs() < 0.05 && (part.0 - 102.0).abs() < 0.05, "{hole:?} {part:?}");
+}
+
+/// A lead-in along the cut comes from the scrap and is already going the cut's way when it gets there.
+#[test]
+fn a_lead_in_along_the_cut() {
+    for (reverse, arcs) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut l = layer(Side::Auto);
+        l.plasma = Some(PlasmaCut { lead_shape: LeadShape::Along, reverse, lead_in: 3.0, ..l.plasma.unwrap() });
+        let out = run(&doc(l, plate()), &Machine { arc_fitting: arcs, ..cutter() });
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        let cuts = torch(&out.gcode, 8.0);
+        assert_eq!(cuts.len(), 2);
+        // the pierce: in the hole's scrap, and outside the plate
+        let (h, p) = (cuts[0][0], cuts[1][0]);
+        let (hx, hy) = (150.0, 830.0 - 150.0);
+        assert!((h.0 - hx).hypot(h.1 - hy) < 9.0, "{h:?}");
+        let (x, y) = (p.0 - 100.0, 730.0 - p.1);
+        assert!(!(-2.9..102.9).contains(&x) || !(-2.9..102.9).contains(&y), "{x} {y}");
+        for c in &cuts {
+            // no sharp turn on the way in: only the plate's own corners turn, and those are rounded by the kerf
+            let far = |q: &&(f64, f64)| (q.0 - c[0].0).hypot(q.1 - c[0].1) < 6.0;
+            let near: Vec<_> = c.iter().take_while(far).collect();
+            for w in near.windows(3) {
+                let (a, b) = ((w[1].0 - w[0].0, w[1].1 - w[0].1), (w[2].0 - w[1].0, w[2].1 - w[1].1));
+                if a.0.hypot(a.1) > 0.02 && b.0.hypot(b.1) > 0.02 {
+                    let turn = (a.0 * b.1 - a.1 * b.0).atan2(a.0 * b.0 + a.1 * b.1).to_degrees();
+                    assert!(turn.abs() < 25.0, "a turn of {turn} degrees, reverse {reverse}, arcs {arcs}: {w:?}");
+                }
+            }
+            // and it never goes into the part
+            if c[0] == h {
+                assert!(c.iter().all(|q| (q.0 - hx).hypot(q.1 - hy) < 11.05));
+            } else {
+                let away = |q: &(f64, f64)| (100.0 - q.0).max(q.0 - 200.0).max(0.0).hypot((630.0 - q.1).max(q.1 - 730.0).max(0.0));
+                assert!(c.iter().all(|q| away(q) > 0.95), "{c:?}");
+            }
+        }
+    }
+    // a hole with no room for all of it gets a shorter one, and is said so
+    let mut l = layer(Side::Auto);
+    l.plasma = Some(PlasmaCut { lead_shape: LeadShape::Along, lead_in: 8.0, ..l.plasma.unwrap() });
+    assert!(run(&doc(l, plate()), &cutter()).warnings.iter().any(|w| w.contains("shorter lead-in")));
+}
+
+#[test]
+fn a_wait_once_the_torch_is_off() {
+    let d = doc(layer(Side::Auto), plate());
+    let mut m = cutter();
+    let before = run(&d, &m).stats.time_s;
+    m.plasma.off_delay = 0.1;
+    let o = run(&d, &m);
+    assert_eq!(o.gcode.matches("M5\nG4 P0.1\nG0 Z8\n").count(), 2);
+    assert!((o.stats.time_s - before - 0.2).abs() < 0.01);
+    let mut m = langmuir();
+    m.plasma.off_delay = 0.1;
+    assert_eq!(run(&d, &m).gcode.matches("H0\nM5\nG4 P0.1\nG0 Z1\n").count(), 2);
+    m.plasma.off_delay = -1.0;
+    assert!(generate(&d, &m, &ImageStore::default()).is_err());
+}
+
+/// The amps are a note in the file, nothing the cutter acts on.
+#[test]
+fn amps_are_only_a_note() {
+    let mut l = layer(Side::Auto);
+    let mut words = vec![];
+    for amps in [0.0, 45.0] {
+        l.plasma.as_mut().unwrap().amps = amps;
+        let g = run(&doc(l.clone(), plate()), &langmuir()).gcode;
+        assert_eq!(g.contains("(Cut 1, 45 A)"), amps > 0.0);
+        words.push(g.replace(", 45 A", ""));
+    }
+    assert_eq!(words[0], words[1]);
 }

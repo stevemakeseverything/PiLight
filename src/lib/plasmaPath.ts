@@ -103,6 +103,21 @@ export function readPlasma(gcode: string, maxRate: number, own?: { torchOn: stri
     if (!xyKnown && (has("X") || has("Y"))) { xyKnown = true; if (mode !== 0) pos = [to[0], to[1], pos[2]]; }
     const flat = Math.hypot(to[0] - pos[0], to[1] - pos[1]), dz = to[2] - pos[2];
     if (flat < 1e-9 && Math.abs(dz) < 1e-9) return;
+    if ((mode === 2 || mode === 3) && (has("I") || has("J"))) {
+      // round its middle, as short lines (the file's arcs never change the height)
+      const [cx, cy] = [pos[0] + (get("I") ?? 0) * unit, pos[1] + (get("J") ?? 0) * unit];
+      const r = Math.hypot(pos[0] - cx, pos[1] - cy), from = Math.atan2(pos[1] - cy, pos[0] - cx);
+      let by = Math.atan2(to[1] - cy, to[0] - cx) - from;
+      if (mode === 3 && by <= 0) by += 2 * Math.PI;
+      if (mode === 2 && by >= 0) by -= 2 * Math.PI;
+      const n = Math.max(1, Math.ceil(Math.abs(by) / 0.1));
+      low = Math.min(low, to[2]);
+      for (let i = 1; i <= n; i++) {
+        const a = from + (by * i) / n;
+        add(torch ? "cut" : "travel", i === n ? to : [cx + r * Math.cos(a), cy + r * Math.sin(a), to[2]], ((Math.abs(by) * r) / n / Math.max(1, feed)) * 60, line);
+      }
+      return;
+    }
     high = Math.max(high, to[2], pos[2]);
     low = Math.min(low, to[2]);
     if (mode === 0) {

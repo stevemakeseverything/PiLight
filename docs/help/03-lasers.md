@@ -148,12 +148,23 @@ PiLight saves the job as a file, and you run it with the program that drives you
 - **Any other, on a GRBL board**: PiLight saves a G-code file.
 
 Set the **Cutting speed**, **Kerf width**, **Pierce height**, **Pierce delay** and **Cut height** on each layer, from your
-plasma cutter's cut chart. The amps are set on the cutter itself. Holes are cut before the shape around them, and each cut
-starts in the scrap. The design is placed from the front left corner of the work area: that corner is the zero you set on
+plasma cutter's cut chart. The amps are set on the cutter itself; **Amps** on the layer is a note for you, also written in
+the file. Holes are cut before the shape around them, and each cut starts in the scrap. The design is placed from the front left corner of the work area: that corner is the zero you set on
 the table.
 
+Two more settings on the layer change how the torch goes round:
+
+- **Cutting direction**: a torch leaves a cleaner edge on one side, usually its right as it moves. **Usual** goes round
+  outlines clockwise and holes counterclockwise, which keeps that edge on the part. If the slanted edge ends up on your
+  parts, try **Reversed**.
+- **Lead-in shape**: **Square to the edge** goes straight at the cut from the pierce. **Along the cut** joins it already
+  going the right way, in line with a corner or round a quarter circle.
+
+Save a setting that works to the **Material Library**: it keeps the speed, kerf, heights, pierce, lead-in and amps.
+
 The table's own settings are in **Device Settings ▸ Work Area & Motion ▸ Plasma**. For another Langmuir table with a
-motorized Z axis, add the CrossFire PRO and change its work area there.
+motorized Z axis, add the CrossFire PRO and change its work area there. **Torch off delay** is how long the torch stays in place after it's
+switched off. **Arcs as G2/G3**, under **Advanced**, saves curves as arcs instead of many short lines.
 
 Always run a new file with the torch switched off first.
 

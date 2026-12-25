@@ -27,7 +27,7 @@ pub fn num(v: f64) -> String {
 }
 
 /// Arc-fitting tolerance, mm.
-const ARC_TOL: f64 = 0.02;
+pub(crate) const ARC_TOL: f64 = 0.02;
 
 /// Controller-specific lines around the motion body.
 pub struct Dialect {
@@ -108,7 +108,7 @@ impl RotaryMap {
 pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usize) -> String {
     // a torch is never left to S0 between cuts, whatever the board
     if crate::plasma::is_plasma(m) {
-        return crate::plasma::emit(job, m);
+        return crate::plasma::emit(job, m, arc_count);
     }
     if crate::blade::is_blade(m) {
         return crate::blade::emit(job, m);

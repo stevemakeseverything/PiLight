@@ -34,7 +34,7 @@ import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 import { parseLbdev } from "../src/lib/lbdev";
 import { parseLbrn } from "../src/lib/lbrn";
 import { expandSubLayers, findLayer, fullName, moveSub, pictureOutline } from "../src/lib/subLayers";
-import { DEFAULT_SETTINGS, normalizeEntry } from "../src/lib/library";
+import { DEFAULT_SETTINGS, differences, normalizeEntry, settingsOf, summary } from "../src/lib/library";
 import { PARAM_INFO, cutLayerSettings, defaultAxis, defaultsKey, freshBase, freshCut, fromPreset, labelBase, labelWidth, leftParams, settingTexts, testParams, planTest, testShades, axesFor, withAxis, type TestParam } from "../src/lib/materialTest";
 
 let failed = 0;
@@ -1431,6 +1431,18 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   ok(!usesFireControl(grbl) && grbl.gcode!.start === "G54", "any other plasma cutter stays as it was");
   ok(plasmaOf({}, m).cutHeight === 1.5 && plasmaOf({}, grbl).cutHeight === 0.1 && plasmaOf({ plasma: { ...plasmaOf({}, grbl), kerf: 2 } }, m).kerf === 2, "a new layer cuts clear of the sheet on a Langmuir table");
   const cut = (x: number) => `\n(Cut)\nG0 X${x} Y1\nG92 Z0\nG38.2 Z-5 F100\nG38.4 Z0.5 F20\nG92 Z0\nG0 Z0.02\nG92 Z0\nG0 Z0.15 (Pierce Height)\nM3\nG4 P0.5\nG1 Z0.06 F50 (Cut Height)\nH1\nG1 X${x} Y3 F110\nH0\nM5\nG0 Z1\n`;
+  // arcs play round their middle: a quarter circle to the left, and a whole one but for a bit
+  const arc = readPlasma("G21\nG90\nG0 X10 Y0 Z5\nM3\nG3 X0 Y10 I-10 J0 F600\nG2 X10 Y0 I0 J-10\nM5\n", 6000);
+  const cutting = arc.steps.filter((x) => x.phase === "cut");
+  ok(cutting.length > 20 && cutting.every((x) => Math.abs(Math.hypot(x.b[0], x.b[1]) - 10) < 1e-6) && Math.abs(cutting.reduce((n, x) => n + x.t1 - x.t0, 0) - Math.PI) < 1e-6, "arcs in a plasma file are played as arcs");
+  ok(m.arcFitting && !grbl.arcFitting && m.plasma!.offDelay === 0.1 && grbl.plasma!.offDelay === 0, "Langmuir: arcs, and a short wait once the torch is off");
+  {
+    // a plasma setting in the library: a layer never touched is saved with the table's own heights, and nothing differs after
+    const lay = { ...DEFAULT_SETTINGS, enabled: true, cut: true } as never as import("../src/lib/types").Layer;
+    const entry = { settings: settingsOf(lay, m), cut: true } as never as import("../src/lib/library").MaterialEntry;
+    ok(entry.settings.plasma?.cutHeight === 1.5 && !differences(lay, entry, m).length && settingsOf(lay, base).plasma === undefined, "a plasma layer is saved with its heights");
+    ok(differences({ ...lay, plasma: { ...entry.settings.plasma!, amps: 45 } }, entry, m).join() === "plasma" && !/%/.test(summary({ ...entry.settings, plasma: { ...entry.settings.plasma!, amps: 45 } })) && /45 A/.test(summary({ ...entry.settings, plasma: { ...entry.settings.plasma!, amps: 45 } })), "its summary has the amps and no power");
+  }
   const run = readPlasma(`(v1.6-sc)\nG90 G94\nG17\nG20 (Units: Inches)\nH0\n${cut(1)}${cut(4)}M5 M30\n(PS110)\n`, 6000);
   const cuts = run.steps.filter((s) => s.phase === "cut");
   ok(run.cuts === 2 && !run.problems.length && cuts.length === 2, `FireControl's file: two cuts, nothing wrong (${run.problems})`);

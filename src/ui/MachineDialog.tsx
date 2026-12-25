@@ -491,7 +491,7 @@ function ControllerSection({ m, up }: DeviceTabProps) {
       {!faint && <div className="muted-text">{t("This machine's driver handles its own connection settings.")}</div>}
       {grbl && (
         <>
-          <Toggle label={t("Dynamic power (M4)")} value={m.dynamicPower} onChange={(dynamicPower) => up({ dynamicPower })} hint={t("Power follows speed through corners — best for engraving. Off = constant power (M3)")} />
+          {!isPlasma(m) && <Toggle label={t("Dynamic power (M4)")} value={m.dynamicPower} onChange={(dynamicPower) => up({ dynamicPower })} hint={t("Power follows speed through corners — best for engraving. Off = constant power (M3)")} />}
           <Toggle label={t("Arcs as G2/G3")} value={m.arcFitting} onChange={(arcFitting) => up({ arcFitting })} hint={t("Smaller files and smoother curves on controllers that handle arcs well")} />
           <div className="row">
             <button className="btn small" disabled={!connected || sim || reading} onClick={readController} title={t("Send $$ and fill in the work area, max power, speed and acceleration")}>

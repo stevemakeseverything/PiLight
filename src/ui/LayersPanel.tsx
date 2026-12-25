@@ -818,7 +818,7 @@ export function MaterialPicker({ layerId, cuts }: { layerId: string; cuts?: bool
   // only the materials starred for this laser in the material library
   const favs = entries.filter((e) => isFavorite(e, machine?.id) && (!cuts || ["cut", "line"].includes(libraryType(e))));
   const linked = layer.material ? entries.find((e) => e.id === layer.material!.entryId) : undefined;
-  const diff = linked ? differences(layer, linked) : [];
+  const diff = linked ? differences(layer, linked, machine) : [];
   const byMaterial = (list: typeof entries) => {
     const m = new Map<string, typeof entries>();
     [...list].sort((a, b) => a.material.localeCompare(b.material) || (a.thickness ?? 0) - (b.thickness ?? 0)).forEach((e) => m.set(e.material, [...(m.get(e.material) ?? []), e]));

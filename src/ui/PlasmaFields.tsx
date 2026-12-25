@@ -5,8 +5,9 @@ import { FIRECONTROL, PLASMA_MACHINE, plasmaMachineOf, plasmaOf, type PlasmaCut,
 import type { Layer, Machine } from "../lib/types";
 import { Num, Select, Toggle } from "./fields";
 
-export function PlasmaLayerFields({ layer, up }: { layer: Layer; up: (p: Partial<Layer>) => void }) {
-  const machine = useStore((s) => s.machine);
+export function PlasmaLayerFields({ layer, up, machine: other }: { layer: Pick<Layer, "speed" | "plasma">; up: (p: Partial<Pick<Layer, "speed" | "plasma">>) => void; machine?: Machine | null }) {
+  const now = useStore((s) => s.machine);
+  const machine = other ?? now;
   const c = plasmaOf(layer, machine);
   const set = (p: Partial<PlasmaCut>) => up({ plasma: { ...c, ...p } });
   return (
@@ -22,12 +23,27 @@ export function PlasmaLayerFields({ layer, up }: { layer: Layer; up: (p: Partial
         options={[["auto", t("Automatic: outside parts, inside holes")], ["outside", t("Outside the line")], ["inside", t("Inside the line")], ["on", t("On the line")]]}
         hint={t("Automatic looks at this layer's own shapes: one inside another is a hole. For holes on a layer of their own, choose Inside")}
       />
+      <Select<"usual" | "reverse">
+        label={t("Cutting direction")}
+        value={c.reverse ? "reverse" : "usual"}
+        onChange={(v) => set({ reverse: v === "reverse" })}
+        options={[["usual", t("Usual: outside clockwise, holes counterclockwise")], ["reverse", t("Reversed: outside counterclockwise, holes clockwise")]]}
+        hint={t("Most torches leave the cleaner edge on the right as they move, and Usual keeps that edge on the part. If your parts have the slanted edge, try Reversed")}
+      />
+      <Select<PlasmaCut["leadShape"]>
+        label={t("Lead-in shape")}
+        value={c.leadShape}
+        onChange={(leadShape) => set({ leadShape })}
+        options={[["straight", t("Square to the edge")], ["along", t("Along the cut")]]}
+        hint={t("Along the cut: the torch is already going the right way when it reaches the part, in line with a corner or round a quarter circle. Square is used where there's no room for it")}
+      />
       <div className="grid2">
         <Num label={t("Pierce height")} unit="mm" pick="plasma.pierceHeight" value={c.pierceHeight} step={0.1} onChange={(pierceHeight) => set({ pierceHeight })} hint={t("Torch height while it pierces, above the sheet")} />
         <Num label={t("Pierce delay")} unit="s" value={c.pierceDelay} min={0} step={0.1} onChange={(pierceDelay) => set({ pierceDelay })} hint={t("How long it waits there with the torch on")} />
         <Num label={t("Cut height")} unit="mm" pick="plasma.cutHeight" value={c.cutHeight} step={0.1} onChange={(cutHeight) => set({ cutHeight })} hint={t("Torch height while it cuts")} />
         <Num label={t("Lead-in")} unit="mm" pick="plasma.leadIn" value={c.leadIn} min={0} step={0.5} onChange={(leadIn) => set({ leadIn })} hint={t("Pierce this far out in the scrap, so the pierce mark stays off the part. 0 = pierce on the line")} />
         <Num label={t("Overcut")} unit="mm" pick="plasma.overcut" value={c.overcut} min={0} step={0.5} onChange={(overcut) => set({ overcut })} hint={t("Carry closed cuts past where they started, so the last bit is sure to be through")} />
+        <Num label={t("Amps")} unit="A" value={c.amps} min={0} step={5} onChange={(amps) => set({ amps })} hint={t("A note for you, also written in the file: set the amps on the plasma cutter itself. 0 = no note")} />
       </div>
     </>
   );
@@ -50,6 +66,7 @@ export function PlasmaMachineFields({ m, up }: { m: Machine; up: (p: Partial<Mac
       <div className="grid2">
         <Num label={t("Safe height")} unit="mm" value={p.safeZ} min={0.1} step={1} onChange={(safeZ) => set({ safeZ })} hint={t("Height the torch travels at between cuts. Z0 is the top of the sheet")} />
         <Num label={t("Plunge speed")} unit="mm/min" value={p.plungeFeed} min={1} step={10} onChange={(plungeFeed) => set({ plungeFeed })} hint={t("From the pierce height down to the cut height, with the torch on. Too slow widens the pierce hole")} />
+        <Num label={t("Torch off delay")} unit="s" value={p.offDelay} min={0} step={0.1} onChange={(offDelay) => set({ offDelay })} hint={t("How long the torch stays in place after it's switched off, before it goes up")} />
       </div>
       {fire && <Toggle label={t("Torch height control")} value={p.heightControl} onChange={(heightControl) => set({ heightControl })} hint={t("Lets the table's torch height control follow the sheet during each cut. Off: the torch stays at the cut height")} />}
       {!fire && <Toggle label={t("Find the sheet before every cut")} value={p.probe} onChange={(probe) => set({ probe })} hint={t("Lowers the torch until the probe switch trips (G38.2) and sets Z zero there. Only for machines with a floating head or a probe wired to the board")} />}
