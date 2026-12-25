@@ -28,10 +28,22 @@ export interface BladeMachine {
   /** what lowers and lifts a blade on a servo or solenoid (both empty: Z) */
   downCmd: string;
   upCmd: string;
+  /** Z only: how far the blade comes up while it swings round a corner, mm (0: not at all) */
+  cornerLift: number;
+  /** a short cut beside the design first, to point the blade along the first cut */
+  lineUp: boolean;
+  /** HPGL: Y before X */
+  swapXy: boolean;
+  /** HPGL: what the file starts and ends with (empty: the usual, HPGL_START and HPGL_END) */
+  hpglStart: string;
+  hpglEnd: string;
 }
 
+export const HPGL_START = "IN;PA;SP1;";
+export const HPGL_END = "SP0;";
+
 export const BLADE_CUT: BladeCut = { offset: 0.25, overcut: 1, cornerAngle: 10, weedBox: false, weedMargin: 5 };
-export const BLADE_MACHINE: BladeMachine = { format: "hpgl", force: 0, zDown: 0, zUp: 3, plungeFeed: 300, downCmd: "", upCmd: "" };
+export const BLADE_MACHINE: BladeMachine = { format: "hpgl", force: 0, zDown: 0, zUp: 3, plungeFeed: 300, downCmd: "", upCmd: "", cornerLift: 0, lineUp: true, swapXy: false, hpglStart: "", hpglEnd: "" };
 
 export const isBlade = (m: Pick<Machine, "kind"> | null | undefined) => m?.kind === "blade";
 /** A machine that cuts with something other than a beam: it only cuts lines, and PiLight only saves its file. */

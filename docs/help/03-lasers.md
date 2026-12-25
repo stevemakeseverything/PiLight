@@ -172,6 +172,22 @@ Always run a new file with the torch switched off first.
 
 For vinyl cutters and drag knives. PiLight saves an HPGL or G-code file, and you send it with your usual program.
 
+Check a new cutter with a test cut first. In **Device Settings**, under **Blade cutter**, press **Save a test F…** and cut
+the file on a scrap. It's a letter F, 30 mm wide and 50 mm tall.
+
+- **It's mirrored**: turn **Swap X and Y** on (or off again) and save a new test F.
+- **It's only turned**: that's fine. Your designs come out turned the same way, at the right size.
+- **It's the wrong size**: check the units or scale set on the cutter.
+
+Other settings there:
+
+- **Line up the blade first** makes a short cut beside the design before anything else. The blade then points the right
+  way when the first cut starts. Leave some spare material round the design.
+- **Lift at corners** (G-code, blade on Z) raises the blade a little while it swings round a sharp corner. Use it for thick
+  material, with a little less than the material's thickness: the tip has to stay in, or the blade won't turn.
+- **Start commands** and **End commands** (HPGL) replace what the file starts and ends with, if your cutter's manual asks
+  for it.
+
 ### After you press Add Device
 
 The new laser is picked in the **Laser** panel, ready to connect. To check that it works with PiLight, use

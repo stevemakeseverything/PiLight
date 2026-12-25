@@ -94,6 +94,7 @@ fn a_weeding_box_is_cut_last() {
 #[test]
 fn gcode_with_z_or_a_servo() {
     let mut m = cutter(BladeFormat::Gcode);
+    m.blade.line_up = false;
     let d = doc(layer(BladeCut::default()), vec![rect(10.0, 10.0, 20.0, 20.0)]);
     let g = run(&d, &m).gcode;
     assert!(g.starts_with(pilight_core::blade::MARK));
@@ -114,4 +115,112 @@ fn only_lines() {
     let mut l = layer(BladeCut::default());
     l.mode = pilight_core::model::LayerMode::Fill;
     assert!(generate(&doc(l, vec![rect(10.0, 10.0, 20.0, 20.0)]), &m, &ImageStore::default()).is_err());
+}
+
+/// The blade behind the pivot, as it's dragged along `path` (tip, pivot): it always trails towards the pivot.
+fn drag(tip: &mut Pt, path: &[(f64, f64)], r: f64, mut each: impl FnMut(Pt)) {
+    for w in path.windows(2) {
+        let n = ((w[1].0 - w[0].0).hypot(w[1].1 - w[0].1) / 0.01).ceil().max(1.0) as usize;
+        for k in 1..=n {
+            let f = k as f64 / n as f64;
+            let p = Pt::new(w[0].0 + (w[1].0 - w[0].0) * f, w[0].1 + (w[1].1 - w[0].1) * f);
+            let l = tip.dist(p);
+            *tip = Pt::new(p.x + (tip.x - p.x) * r / l, p.y + (tip.y - p.y) * r / l);
+            each(*tip);
+        }
+    }
+}
+
+#[test]
+fn the_blade_points_along_every_cut_before_it_starts() {
+    let r = 6.0;
+    let c = BladeCut { offset: r, overcut: 0.0, ..Default::default() };
+    let squares = [rect(150.0, 150.0, 60.0, 60.0), rect(300.0, 200.0, 50.0, 50.0), Path::new(vec![Pt::new(420.0, 150.0), Pt::new(400.0, 260.0)], false)];
+    let mut m = cutter(BladeFormat::Hpgl);
+    // how far the tip gets from the lines it should cut, the blade pointing any way to begin with
+    let worst = |m: &Machine, turned: f64| {
+        let cuts = hpgl_cuts(&run(&doc(layer(c), squares.to_vec()), m).gcode);
+        let mut behind = (r * turned.cos(), r * turned.sin());
+        let mut far = 0.0f64;
+        let on = cuts.len() - squares.len(); // the cut beside the design isn't one of them
+        for (i, cut) in cuts.iter().enumerate() {
+            let mut tip = Pt::new(cut[0].0 + behind.0, cut[0].1 + behind.1);
+            drag(&mut tip, cut, r, |t| {
+                if i < on {
+                    return;
+                }
+                let t = Pt::new(t.x, 1000.0 - t.y);
+                let d = squares.iter().flat_map(|p| (0..if p.closed { p.pts.len() } else { 1 }).map(|k| to_line(t, p.pts[k], p.pts[(k + 1) % p.pts.len()]))).fold(f64::MAX, f64::min);
+                far = far.max(d);
+            });
+            let end = cut[cut.len() - 1];
+            behind = (tip.x - end.0, tip.y - end.1);
+        }
+        (on, far)
+    };
+    for turned in [0.1, 1.0, 2.5, 4.0, 5.5] {
+        let (first, far) = worst(&m, turned);
+        assert!(first == 1 && far < 0.15, "{turned}: {far}");
+    }
+    m.blade.line_up = false;
+    let (first, far) = worst(&m, 0.1);
+    assert!(first == 0 && far > 1.0, "{far}");
+}
+fn to_line(p: Pt, a: Pt, b: Pt) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let f = (((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+    p.dist(Pt::new(a.x + dx * f, a.y + dy * f))
+}
+
+#[test]
+fn lining_up_stays_beside_the_design_and_on_the_work_area() {
+    let c = BladeCut { offset: 0.25, ..Default::default() };
+    let mut m = cutter(BladeFormat::Hpgl);
+    let d = doc(layer(c), vec![rect(0.0, 0.0, 40.0, 30.0)]);
+    let o = run(&d, &m);
+    let cuts = hpgl_cuts(&o.gcode);
+    assert_eq!(cuts.len(), 2);
+    assert!(cuts[0].iter().all(|&(x, y)| (0.0..=600.0).contains(&x) && (0.0..=1000.0).contains(&y) && (x > 40.5 || 1000.0 - y > 30.5)), "{:?}", cuts[0]);
+    assert!(!o.warnings.iter().any(|w| w.contains("line the blade up")));
+    // a design that fills the work area leaves no room for it
+    m.bed_w = 41.0;
+    m.bed_h = 31.0;
+    let o = run(&doc(layer(c), vec![rect(0.5, 0.5, 40.0, 30.0)]), &m);
+    assert_eq!(hpgl_cuts(&o.gcode).len(), 1);
+    assert!(o.warnings.iter().any(|w| w.contains("line the blade up")), "{:?}", o.warnings);
+}
+
+#[test]
+fn the_blade_lifts_a_little_at_corners() {
+    let mut m = cutter(BladeFormat::Gcode);
+    m.blade = BladeMachine { z_down: -5.0, z_up: 3.0, corner_lift: 4.5, line_up: false, ..m.blade };
+    let d = doc(layer(BladeCut { offset: 5.5, overcut: 0.0, ..Default::default() }), vec![rect(50.0, 50.0, 80.0, 80.0)]);
+    let g = run(&d, &m).gcode;
+    // down once, then up and down again at the three corners it goes round
+    assert_eq!(g.matches("G0 Z-0.5\n").count(), 3, "{g}");
+    assert_eq!(g.matches("G1 Z-5 F300\n").count(), 4, "{g}");
+    // every move at the lifted height keeps its distance from the corner; every move after a plunge says its speed
+    let lines: Vec<&str> = g.lines().collect();
+    lines.windows(2).filter(|w| w[0].contains("Z-")).for_each(|w| assert!(w[1].contains(" F3000"), "{w:?}"));
+    // a second cut lands lifted, swings, and only then goes down
+    let two = run(&doc(layer(BladeCut { offset: 5.5, overcut: 0.0, ..Default::default() }), vec![rect(50.0, 50.0, 80.0, 80.0), rect(200.0, 50.0, 80.0, 80.0)]), &m).gcode;
+    assert_eq!(two.matches("G1 Z-0.5 F300\n").count(), 1, "{two}");
+    m.blade.corner_lift = 0.0;
+    assert_eq!(run(&d, &m).gcode.matches("G0 Z-").count(), 0);
+    m.blade.corner_lift = 9.0;
+    assert!(generate(&d, &m, &ImageStore::default()).is_err());
+}
+
+#[test]
+fn hpgl_with_y_first_and_its_own_start_and_end() {
+    let mut m = cutter(BladeFormat::Hpgl);
+    let d = doc(layer(BladeCut { offset: 0.0, ..Default::default() }), vec![rect(10.0, 900.0, 50.0, 40.0)]);
+    let plain = hpgl_cuts(&run(&d, &m).gcode);
+    m.blade.swap_xy = true;
+    m.blade.hpgl_start = "IN;\nPA".into();
+    m.blade.hpgl_end = "!PG;".into();
+    let g = run(&d, &m).gcode;
+    assert!(g.starts_with("IN; PA;VS5;") && g.ends_with("PU;!PG;\n"), "{g}");
+    let swapped: Vec<Vec<(f64, f64)>> = hpgl_cuts(&g).into_iter().map(|c| c.into_iter().map(|(a, b)| (b, a)).collect()).collect();
+    assert_eq!(plain, swapped);
 }

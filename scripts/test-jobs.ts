@@ -453,6 +453,13 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
     check(box(drawn) === "0,260,100,300" && drawn[0].slice(0, 2).join() === "50,280" && drawn[2].slice(2, 4).join() === "50,280", "planned where it's drawn, it starts and ends at the job's own point");
     check(previewAtZero([[0, 0, 5, 5, -1, 0, 1]], m, true).length === 1, "a job that burns nothing is left alone");
   }
+  {
+    // the blade cutter's test F: upright, on the work area, near the cutter's zero
+    const { bladeTestDoc } = await import("../src/lib/bladeTest");
+    const at = (origin: string) => { const d = bladeTestDoc({ bedW: 600, bedH: 1000, origin } as never, { blade: { offset: 6, weedBox: true } } as never); const p = (d.items[0] as import("../src/lib/types").VectorItem).paths[0].pts; return { d, box: [Math.min(...p.map((q) => q.x)), Math.min(...p.map((q) => q.y)), Math.max(...p.map((q) => q.x)), Math.max(...p.map((q) => q.y))].join() }; };
+    check(at("frontLeft").box === "20,930,50,980" && at("rearLeft").box === "20,20,50,70" && at("rearRight").box === "550,20,580,70" && at("center").box === "285,475,315,525", "the test F is 30 x 50 mm beside the cutter's zero");
+    check(at("frontLeft").d.layers[0].blade!.offset === 6 && !at("frontLeft").d.layers[0].blade!.weedBox, "the test F is cut with the design's own blade, without a weeding box");
+  }
   const { jobOrigin } = await import("../src/lib/frame");
   const box = (layerId: string, x: number, y: number, w: number, h: number) =>
     ({ kind: "image", id: `${layerId}${x}`, layerId, x, y, w, h }) as never;

@@ -191,9 +191,12 @@ fn plan_holding(doc: &Doc, machine: &Machine, images: &ImageStore, hold: usize) 
         all.items.append(&mut all.left_out);
         burned_box(&unplaced(&all, machine, images, hold)?.0)
     };
-    let (mut job, notes) = unplaced(doc, machine, images, hold)?;
+    let (mut job, mut notes) = unplaced(doc, machine, images, hold)?;
     let moved = place(&mut job, machine, whole);
     keep_on_bed(&mut job, machine);
+    if crate::blade::is_blade(machine) {
+        notes.extend(crate::blade::line_up(&mut job, machine));
+    }
     Ok((job, notes, moved))
 }
 
