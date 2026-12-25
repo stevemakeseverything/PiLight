@@ -58,6 +58,33 @@ core in a native desktop app (Tauri 2).
 
 ## What's new
 
+### 1.1.0
+
+- **Marlin and Smoothieware lasers:** PiLight now drives lasers on 3D printer boards (Marlin) and K40 upgrade boards (Smoothieware), over USB
+  or the network: jobs, framing, moving, homing, pause and stop. Both are first versions.
+- **WeCreat Lumos Fiber over Wi-Fi:** jobs, frames, pause and stop. You start each job with the button on the laser.
+- **Langmuir plasma tables:** add a CrossFire PRO, and PiLight saves a file for FireControl, with torch height control.
+- **Add Laser is now Add Device:** say first whether it's a laser, a plasma cutter or a blade cutter.
+- **Speed and power while a job runs:** on GRBL lasers, turn either up or down from the Laser panel.
+- **Hold an arrow to keep moving:** on GRBL lasers the head moves until you let go. **Go to Origin** is a new button in the Move panel.
+- **A clearer Material Test:** the settings are in popups, the rows count up from the bottom left, and the test engraves the
+  settings it was made with.
+- **Text and interface size:** set both in the theme editor. This started as moyashi's work. Thank you!
+- **100 layer colors** that are easy to tell apart, in a picker that sorts them by hue. **Shift-click** a layer to select everything on it.
+- **One laser, several tabs:** connecting in another tab offers to move the connection there.
+- **Start from, explained:** PiLight says so when the job will land somewhere else than you drew it.
+- **Try fonts on your text:** the selected text changes as you move through the font list.
+- **Holes in letters stay empty** on the canvas, also when the hole is an object of its own.
+- **More camera sizes:** 4:3 and larger pictures for USB cameras.
+- **More lasers:** the AlgoLaser Pixi IR and Monport GQ 30 W are new. The NEJE Master 2S Plus and Atomstack A10 Pro are marked as
+  working. The Sculpfun S9's power is corrected, and 31 lasers that had no power now show it.
+- **Also:** closing a panel asks first. Centering uses the first object you selected. Combine and Offset have different icons. On
+  Linux, PiLight says what to do when it isn't allowed to use a USB port. A damaged SVG no longer freezes PiLight.
+
+Not tried on a real machine yet: Marlin, Smoothieware, the Lumos over Wi-Fi, FireControl files, speed and power while a job runs, held arrows,
+Go to Origin, moving a connection between tabs, the new camera sizes, the Start from messages on a Ruida, and the new Material Test. Stay at
+the machine, and start with a small job at low power. Run a new plasma file with the torch off first.
+
 ### 1.0.0
 
 - **Print & Cut, step by step:** seven steps take you from printing two marks with your artwork to cutting round it. PiLight adds
