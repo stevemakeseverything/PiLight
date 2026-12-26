@@ -36,6 +36,11 @@ export default async function (check: Check) {
   {
     const m = readManifest(JSON.stringify({ ...good, permissions: ["design.read", "focus"], contributes: { tools: [{ id: "a", title: "A", hint: "drag", icon: "i.svg" }], steps: [{ at: "focus.measure", title: "Gauge", lasers: [{ maker: "xTool" }] }] } }), () => '<svg viewBox="0 0 24 24"><path d="M0 0L9 9"/></svg>');
     check(m.tools[0].hint === "drag" && m.tools[0].icon && m.steps[0].title === "Gauge" && m.steps[0].lasers[0].maker === "xTool", "tools and steps are read");
+    const pb = (panelButtons: unknown) => readManifest(JSON.stringify({ ...good, contributes: { ...good.contributes, panelButtons } }), () => null).panelButtons;
+    check(JSON.stringify(pb([{ panel: "job", command: "go", whileRunning: true }, { panel: "move", command: "go" }])) === '[{"panel":"job","command":"go","whileRunning":true},{"panel":"move","command":"go","whileRunning":false}]', "buttons for PiLight's own panels are read");
+    for (const [v, w] of [[[{ panel: "run", command: "go" }], "a panel there isn't"], [[{ panel: "job", command: "nope" }], "no such command"], [[{ panel: "job", command: "go", whileRunning: 1 }], "whileRunning 1"], [Array(3).fill({ panel: "job", command: "go" }), "three in one panel"]] as const) check(await why(() => pb(v)), `refused: ${w}`);
+    const { PANES } = await import("../src/lib/dock");
+    check(Object.keys(PANES).sort().join() === [...(await import("../src/lib/plugins/manifest")).HOST_PANELS].sort().join(), "all of PiLight's panels can have them");
     const M = await import("../src/lib/plugins/manifest"), cr = { maker: "Creality", model: "Falcon A1", kind: "diode" };
     const l = readManifest(JSON.stringify({ ...good, lasers: [{ type: "diode" }], contributes: { panels: [{ id: "p", title: "P", lasers: [{ maker: "Creality", model: "falcon a1" }, { type: "uv", maker: "xTool" }] }], commands: [{ id: "go", title: "Go", lasers: [{ type: "fiber" }] }] } }), () => null);
     check(M.madeFor(l.lasers, cr) && M.madeFor(l.panels[0].lasers, cr) && !M.madeFor(l.commands[0].lasers, cr), "what's for which lasers is read");

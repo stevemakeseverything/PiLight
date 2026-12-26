@@ -1,11 +1,13 @@
 // Plugins' panels on the right, and their settings in a layer's settings. PiLight draws both from plain data.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useDock, type PaneId } from "../lib/dock";
 import { t } from "../lib/i18n";
-import { closePanel, layerHere, layerPlugins, openPanel, paneOf, panelValues, pressPanel, setPanelValues, usePlugins } from "../lib/plugins/host";
+import { closePanel, layerHere, layerPlugins, openPanel, panelButtonsFor, paneOf, panelValues, pressPanel, runPluginCommand, setPanelValues, usePlugins } from "../lib/plugins/host";
 import { valuesOf } from "../lib/plugins/form";
 import { layerType, pluginSettings } from "../lib/plugins/layerShapes";
+import { useStore } from "../lib/store";
 import type { Layer } from "../lib/types";
+import { PluginIcon } from "./PluginsDialog";
 import { Toggle } from "./fields";
 import { PluginFields, PluginResult } from "./PluginFields";
 
@@ -31,6 +33,25 @@ export function PluginPanel({ id }: { id: PaneId }) {
         </>
       ) : view && <PluginResult p={view} />}
       <div className="muted-text by">{t("{name} plugin", { name: at.p.manifest.name })}</div>
+    </div>
+  );
+}
+
+const SHOWN = 4;
+/** Plugins' buttons in one of PiLight's own panels: a row of their own at the bottom, away from Start and Stop */
+export function PanelButtons({ id }: { id: PaneId }) {
+  const all = panelButtonsFor(usePlugins(), id), [more, setMore] = useState(false);
+  const some = useStore((s) => s.selection.length > 0), busy = useStore((s) => !!s.progress?.running || s.framing || !!s.upload);
+  if (!all.length) return null;
+  return (
+    <div className="panel-buttons">
+      {(more ? all : all.slice(0, SHOWN)).map((b, i) => (
+        <button key={b.id + i} className="btn small" title={b.plugin ? `${b.title} (${b.plugin})` : b.title} disabled={(busy && !b.whileRunning) || (b.command.needs === "selection" && !some)} onClick={() => runPluginCommand(b.id)}>
+          {b.command.icon && <PluginIcon icon={b.command.icon} size={16} />}
+          <span>{b.title}</span>
+        </button>
+      ))}
+      {!more && all.length > SHOWN && <button className="btn small" onClick={() => setMore(true)}>{t("More")}</button>}
     </div>
   );
 }

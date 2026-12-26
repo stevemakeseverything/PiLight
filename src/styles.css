@@ -1630,5 +1630,8 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .plugin-rows > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); }
 .plugin-rows dt { color: var(--muted); }
 .plugin-rows dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.panel-buttons { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.panel-buttons .btn { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.panel-buttons .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer-plugin { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .layer-plugin .by { font-size: 11px; }

@@ -655,6 +655,14 @@ export const buttonsFor = (s: State, bar: string): Button[] =>
       return { id: commandId(p, b.command), title: command.title, plugin: p.included ? "" : p.manifest.name, command };
     }));
 
+export interface OwnPanelButton extends Button { whileRunning: boolean }
+/** The buttons plugins put at the bottom of one of PiLight's own panels */
+export const panelButtonsFor = (s: State, panel: PaneId): OwnPanelButton[] =>
+  runs(s).flatMap((p) => p.manifest.panelButtons.filter((b) => b.panel === panel && here(p, commandOf(p, b.command).lasers)).map((b) => {
+    const command = commandOf(p, b.command);
+    return { id: commandId(p, b.command), title: command.title, plugin: p.included ? "" : p.manifest.name, command, whileRunning: b.whileRunning };
+  }));
+
 /** A plugin's menu item or button was pressed ("plugin:<its id>:<command>"). */
 export function runPluginCommand(id: string) {
   const [, plugin, name] = id.split(":");

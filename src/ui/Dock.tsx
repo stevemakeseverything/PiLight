@@ -23,7 +23,7 @@ import { t } from "../lib/i18n";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { LayersPanel } from "./LayersPanel";
 import { ConsolePane, HistoryPane, JobPane, LaserPane, MovePane, RotaryPane } from "./LaserPanel";
-import { PluginPanel } from "./PluginPanel";
+import { PanelButtons, PluginPanel } from "./PluginPanel";
 import { PrintCutPane } from "./PrintCut";
 
 const CONTENT: Record<string, () => ReactNode> = {
@@ -36,7 +36,7 @@ const CONTENT: Record<string, () => ReactNode> = {
   printcut: () => <PrintCutPane />,
   rotary: () => <RotaryPane />,
 };
-const content = (id: PaneId) => (CONTENT[id] ? CONTENT[id]() : <PluginPanel id={id} />);
+const content = (id: PaneId) => (CONTENT[id] ? <>{CONTENT[id]()}<PanelButtons id={id} /></> : <PluginPanel id={id} />);
 
 /** The × on a panel: it asks first, as it's easily hit when going to a tab (PiLight#177). */
 async function closeAsking(id: PaneId, title: string) {

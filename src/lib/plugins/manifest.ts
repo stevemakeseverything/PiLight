@@ -9,6 +9,7 @@ import { cleanIcon, type PluginIcon } from "./icon";
 import { STEPS, type StepAt } from "./steps";
 import { metered } from "./wasm";
 import { LIMITS } from "./engine";
+import type { OwnPane } from "../dock";
 
 export const PERMISSIONS = {
   "design.read": t("See your design: its shapes, pictures, layers and the project's name"),
@@ -38,6 +39,11 @@ export type MenuName = (typeof MENUS)[number];
 /** the toolbars its buttons can go on ("plugins": the toolbar only plugins have) */
 export const BARS = ["file", "edit", "view", "arrange", "shape", "modes", "settings", "plugins"] as const;
 export type BarName = (typeof BARS)[number];
+/** PiLight's own panels its buttons can go in, in a row at the bottom (the user, 2026-12-26) */
+export const HOST_PANELS = ["layers", "laser", "console", "move", "job", "history", "printcut", "rotary"] as const satisfies readonly OwnPane[];
+export type HostPanel = (typeof HOST_PANELS)[number];
+/** `whileRunning`: it can be pressed while the laser works too */
+export interface PanelButton { panel: HostPanel; command: string; whileRunning: boolean }
 
 /** The lasers something is for: any of these (none given: every laser). What's left empty doesn't matter. */
 export interface LaserSpec { maker: string; model: string; type: string }
@@ -72,6 +78,7 @@ export interface Manifest {
   commands: Command[];
   menus: { menu: MenuName; command: string }[];
   toolbar: { bar: BarName; command: string }[];
+  panelButtons: PanelButton[];
   panels: PanelSpec[];
   layer: LayerSpec | null;
   tools: ToolSpec[];
@@ -137,7 +144,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
     return { maker, model, type };
   });
   const c = obj(m.contributes ?? {}, "contributes");
-  known(c, ["commands", "menus", "toolbar", "panels", "layer", "tools", "steps"], "contributes");
+  known(c, ["commands", "menus", "toolbar", "panelButtons", "panels", "layer", "tools", "steps"], "contributes");
   const iconOf = (v: unknown, of: string): PluginIcon => {
     const svg = typeof v === "string" ? icon(v) : null;
     if (svg === null) throw bad(`the icon of ${of} isn't in the package.`);
@@ -173,6 +180,14 @@ export function readManifest(text: string, icon: (path: string) => string | null
   });
   // a few places, not a whole toolbar of one plugin's
   if (menus.length > 20 || toolbar.length > 10) throw bad("at most 20 menu items and 10 toolbar buttons.");
+  const panelButtons = list(c.panelButtons, "panelButtons").map((v): PanelButton => {
+    const o = obj(v, "a panel's button");
+    known(o, ["panel", "command", "whileRunning"], "panelButtons");
+    if (!HOST_PANELS.includes(o.panel as HostPanel)) throw bad(`panel must be one of ${HOST_PANELS.join(", ")}.`);
+    if (o.whileRunning !== undefined && typeof o.whileRunning !== "boolean") throw bad("whileRunning is true or false.");
+    return { panel: o.panel as HostPanel, command: command(o.command), whileRunning: o.whileRunning === true };
+  });
+  if (HOST_PANELS.some((p) => panelButtons.filter((b) => b.panel === p).length > 2)) throw bad("at most 2 buttons in each of PiLight's panels.");
 
   const fieldsOf = (v: unknown, what: string, buttons: boolean) => {
     try { return readFields(v ?? [], buttons); } catch (e) { throw bad(`${what}: ${e instanceof Error ? e.message : String(e)}`); }
@@ -226,7 +241,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
       events.push(what);
     } else throw bad(`activate: ${plain(String(v), 60)} isn't command:… or event:….`);
   }
-  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panels, layer, tools, steps };
+  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panelButtons, panels, layer, tools, steps };
 }
 
 /** Read a .piplugin file. Throws with a message to show. `checked`: its compiled code too (done again when it starts). */

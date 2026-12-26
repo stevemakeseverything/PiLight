@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { t } from "./i18n";
 
-type OwnPane = "layers" | "laser" | "console" | "move" | "job" | "history" | "printcut" | "rotary";
+export type OwnPane = "layers" | "laser" | "console" | "move" | "job" | "history" | "printcut" | "rotary";
 /** PiLight's own, or a feature plugin's panel ("plugin:<its id>:<panel>") */
 export type PaneId = OwnPane | `plugin:${string}`;
 export type Where = "top" | "bottom";
