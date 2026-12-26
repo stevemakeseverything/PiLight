@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import wasmUrl from "@jitl/quickjs-wasmfile-release-sync/wasm?url";
+import nodeOptimizer from "./included/node-optimizer.piplugin?url";
 import { getState, setState, toast, type Tool } from "../store";
 import { getPrefs } from "../prefs";
 import { dropPluginPanes, setPluginPanes, showPane, type PaneId } from "../dock";
@@ -19,7 +20,9 @@ import { readForm, readPreview, readToolView, valuesOf, type Form, type Preview,
 import { carryOut, isWrite, laserOut, rate, type Caller } from "./gate";
 import { iconFile } from "./icon";
 import { plain } from "./check";
+import { WithPixels } from "./pictures";
 import { readDevices, readRequest } from "./network";
+import { newer } from "../pidev/load";
 import { blockOf, readBlocked, readList, type Block, type Listed, type PluginList } from "./online";
 import { tryPlugins, whyWithout } from "./startup";
 import { stepping, type StepResult, type Stepper } from "./steps";
@@ -29,6 +32,8 @@ import type { FromWorker, ToWorker } from "./worker";
 export interface LogLine { at: number; kind: "info" | "error"; text: string }
 export interface Plugin extends Package {
   on: boolean;
+  /** it came with PiLight: it can be turned off, not removed */
+  included: boolean;
   running: boolean;
   /** why PiLight ended it, until it's started again */
   ended: string | null;
@@ -44,7 +49,7 @@ export interface Plugin extends Package {
 /** The window a plugin has open; only one at a time */
 export interface OpenForm {
   plugin: string;
-  /** its plugin's name, always shown, so it can't pass for PiLight's own */
+  /** its plugin's name, always shown, so it can't pass for PiLight's own; empty for PiLight's own */
   by: string;
   form: Form;
   /** what the plugin said of the values so far; null: it doesn't show a picture, or hasn't yet */
@@ -97,7 +102,7 @@ class Running implements Caller {
   /** messages it hasn't dealt with yet: the time by which the oldest has to be */
   private owed: number[] = [];
   private watch = 0;
-  private asked: { id: number; method: string; args: string }[] = [];
+  private asked: { id: number; method: string; args: string; pixels: Uint8Array | null }[] = [];
   private busy = false;
   private runs = new Map<number, { tab: string; command: { title: string }; changes: number; forms: number; canceled: boolean; refused?: Set<string>; tool?: Tool; step?: { quiet: boolean; done(r: StepResult): void; fail(e: Error): void } }>();
   /** its open window: the request it came with, whether a picture is on its way, and the values to ask about next */
@@ -150,7 +155,7 @@ class Running implements Caller {
   private post(m: ToWorker, ms: number) {
     // each is allowed its time after the ones before it
     this.owed.push(Math.max(Date.now(), this.owed[this.owed.length - 1] ?? 0) + ms + GRACE);
-    this.worker!.postMessage(m, m.do === "step" && m.pixels ? [m.pixels] : []);
+    this.worker!.postMessage(m, (m.do === "step" || m.do === "answer") && m.pixels ? [m.pixels] : []);
   }
 
   private heard(m: FromWorker) {
@@ -189,8 +194,8 @@ class Running implements Caller {
   private async answerAll() {
     this.busy = true;
     while (this.asked.length && this.worker) {
-      const { id, method, args } = this.asked.shift()!, t0 = performance.now();
-      let ok = true, text: string;
+      const { id, method, args, pixels } = this.asked.shift()!, t0 = performance.now();
+      let ok = true, text: string, picture: ArrayBuffer | undefined;
       try {
         // answered when the user closes it; the plugin's other requests go on meanwhile
         if (method === "ui.form") { this.openForm(id, args); continue; }
@@ -200,19 +205,21 @@ class Running implements Caller {
             .then(([ok, text]) => { if (this.worker) this.send({ do: "answer", id, ok, text, long: this.runs.size > 0 }); });
           continue;
         }
-        text = JSON.stringify(await this.carry(method, args)) ?? "null";
+        const r = await this.carry(method, args, pixels);
+        if (r instanceof WithPixels) picture = r.pixels;
+        text = JSON.stringify(r instanceof WithPixels ? r.value : r) ?? "null";
       } catch (e) {
         ok = false;
         text = e instanceof Error ? e.message : String(e);
       }
       if (!this.worker) break;
-      this.send({ do: "answer", id, ok, text, long: this.runs.size > 0 });
+      this.send({ do: "answer", id, ok, text, long: this.runs.size > 0, pixels: picture });
       await new Promise((r) => setTimeout(r, Math.min(1000, performance.now() - t0)));
     }
     this.busy = false;
   }
 
-  private async carry(method: string, args: string): Promise<unknown> {
+  private async carry(method: string, args: string, pixels: Uint8Array | null): Promise<unknown> {
     if (method === "events.on") {
       const [name] = JSON.parse(args) as unknown[];
       if (typeof name !== "string" || !Object.prototype.hasOwnProperty.call(EVENTS, name)) throw new Error(`There's no event ${String(name).slice(0, 60)}.`);
@@ -221,7 +228,7 @@ class Running implements Caller {
       this.listens.add(name);
       return null;
     }
-    if (method === "ui.preview") return this.previewed(args);
+    if (method === "ui.preview") return this.previewed(args, pixels);
     if (method === "panel.view") return this.drawn(args);
     if (method === "panel.values") {
       const [panel] = JSON.parse(args) as [string], p = find(this.id);
@@ -245,7 +252,7 @@ class Running implements Caller {
       else s?.done(v);
       return null;
     }
-    if (!isWrite(method)) return carryOut(this, method, args);
+    if (!isWrite(method)) return carryOut(this, method, args, pixels);
     if (this.form) throw new Error("The design can't change while the plugin's window is open.");
     const run = [...this.runs.values()].pop();
     if (this.tool) throw new Error("The design can't change until the mouse is let go.");
@@ -264,7 +271,7 @@ class Running implements Caller {
     }
     watcher?.flush(null); // what the user did before this isn't the plugin's doing
     try {
-      return await carryOut(this, method, args);
+      return await carryOut(this, method, args, pixels);
     } finally {
       watcher?.flush(this.id);
     }
@@ -335,7 +342,7 @@ class Running implements Caller {
     const [v, pictures] = JSON.parse(args) as unknown[], form = readForm(v);
     this.form = { id, asked: false, next: null };
     set({ form: {
-      plugin: this.id, by: this.name, form, preview: null, pictures: pictures === true,
+      plugin: this.id, by: find(this.id)?.included ? "" : this.name, form, preview: null, pictures: pictures === true,
       change: (x) => { if (pictures === true && this.form?.id === id) this.ask(x); },
       close: (x) => {
         if (this.form?.id !== id) return;
@@ -354,14 +361,14 @@ class Running implements Caller {
     f.asked = true;
     this.send({ do: "preview", id: f.id, json: JSON.stringify(v) });
   }
-  private previewed(args: string) {
+  private previewed(args: string, pixels: Uint8Array | null) {
     const f = this.form;
     if (!f?.asked) return null; // closed meanwhile, or never asked for
     if (args.length > 2_000_000) throw new Error("The picture has too much detail.");
     const [id, v] = JSON.parse(args) as unknown[];
     if (id !== f.id) return null;
     // a picture that can't be shown isn't the values' fault, so they can still be used
-    const preview = this.read(v, "preview");
+    const preview = this.read(v, "preview", pixels);
     f.asked = false;
     const next = f.next;
     f.next = null;
@@ -370,9 +377,9 @@ class Running implements Caller {
     return null;
   }
 
-  private read(v: unknown, what: string): Preview {
-    try { return readPreview(v); } catch (e) { note(this.id, "error", `${what}: ${e instanceof Error ? e.message : String(e)}`); }
-    return { picture: null, rows: [], note: "", problem: "" };
+  private read(v: unknown, what: string, pixels: Uint8Array | null = null): Preview {
+    try { return readPreview(v, pixels); } catch (e) { note(this.id, "error", `${what}: ${e instanceof Error ? e.message : String(e)}`); }
+    return { picture: null, image: null, rows: [], note: "", problem: "" };
   }
 
   // -------- its panels
@@ -563,8 +570,9 @@ const active = () => runs(state);
 function settle() {
   const l = active();
   for (const id of [...running.keys()]) if (!l.some((p) => p.manifest.id === id)) { halt(id); if (find(id)) patch(id, { running: false }); }
-  if (l.length && !watcher) watcher = watch(tell);
-  else if (!l.length) { watcher?.stop(); watcher = null; }
+  const listen = l.some((p) => !p.included || p.manifest.events.length > 0); // no work for the ones everybody has
+  if (listen && !watcher) watcher = watch(tell);
+  else if (!listen) { watcher?.stop(); watcher = null; }
   const items = l.flatMap((p) => p.manifest.menus.filter((m) => m.menu !== "workspace").map((m) => ({ menu: m.menu, id: commandId(p, m.command), title: titleOf(p, m.command) })));
   // its panels: tabs on the right, and in the View menu
   const panes = l.flatMap((p) => p.manifest.panels.map((x) => ({ id: paneId(p, x.id), title: x.title, hint: t("{name} plugin", { name: p.manifest.name }) })));
@@ -576,7 +584,7 @@ function settle() {
   const pluginJob = l.filter((p) => p.manifest.layer).map((p) => `${p.manifest.id}@${p.manifest.version}:${p.stamp}`).join();
   if (getState().pluginJob !== pluginJob) setState({ pluginJob });
   const icons = Object.fromEntries(l.flatMap((p) => p.manifest.commands.filter((c) => c.icon).map((c) => [commandId(p, c.id), iconFile(c.icon!)])));
-  void Promise.resolve(invoke("set_plugin_menu", { items, icons, any: state.plugins.length > 0 })).catch(() => {});
+  void Promise.resolve(invoke("set_plugin_menu", { items, icons, any: state.plugins.some((p) => !p.included) })).catch(() => {});
 }
 
 function tell(name: string, data: unknown, by: string | null) {
@@ -602,7 +610,7 @@ export const buttonsFor = (s: State, bar: string): Button[] =>
   runs(s).flatMap((p) =>
     [...(bar === "workspace" ? p.manifest.menus.filter((m) => m.menu === bar) : p.manifest.toolbar.filter((b) => b.bar === bar))].map((b) => {
       const command = p.manifest.commands.find((c) => c.id === b.command)!;
-      return { id: commandId(p, b.command), title: command.title, plugin: p.manifest.name, command };
+      return { id: commandId(p, b.command), title: command.title, plugin: p.included ? "" : p.manifest.name, command };
     }));
 
 /** A plugin's menu item or button was pressed ("plugin:<its id>:<command>"). */
@@ -719,7 +727,7 @@ export function layerShapes(p: Plugin, json: string, auto: boolean): Promise<unk
 
 const LIST = "plugins.json";
 const fileOf = (id: string) => `plugin-${id}.json`;
-const save = () => invoke("appdata_save", { name: LIST, json: JSON.stringify({ plugins: [...state.plugins.map((p) => ({ id: p.manifest.id, on: p.on, permissions: p.manifest.permissions, values: p.values, devices: p.devices })), ...closed.filter((x) => !find(x.id))] }, null, 1) }).catch((e) => toast(String(e), "error"));
+const save = () => invoke("appdata_save", { name: LIST, json: JSON.stringify({ plugins: [...state.plugins.map((p) => ({ id: p.manifest.id, included: p.included || undefined, on: p.on, permissions: p.manifest.permissions, values: p.values, devices: p.devices })), ...closed.filter((x) => !find(x.id))] }, null, 1) }).catch((e) => toast(String(e), "error"));
 /** in the list, but this PiLight couldn't read them (a signed one in a build without the keys, say): kept for one that can */
 let closed: { id: string }[] = [];
 const bytesOf = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -734,25 +742,44 @@ async function openFile(b64: string, checked = false): Promise<Package> {
   return { ...p, signed: o.key };
 }
 
+/** PiLight's own plugins that come with it (made in PiLight-plugins, plugins/pack.sh) */
+const INCLUDED = [nodeOptimizer];
+const readIncluded = async () => (await Promise.all(INCLUDED.map(async (url) => {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.statusText);
+    return [await readPackage(new Uint8Array(await r.arrayBuffer()))];
+  } catch (e) { console.warn("plugin", url, e); return []; }
+}))).flat();
+
 /** At start, once the lasers are known (so they aren't told as new). */
 export async function loadPlugins(version: string) {
   APP_VERSION = version;
   const raw = await invoke<string>("appdata_load", { name: LIST }).catch(() => "");
   let v: { plugins?: unknown } = {};
   try { v = JSON.parse(raw || "{}"); } catch { /* none, then */ }
-  const plugins: Plugin[] = [];
+  const plugins: Plugin[] = [], own = await readIncluded();
   closed = [];
-  for (const x of (Array.isArray(v.plugins) ? v.plugins : []) as { id?: unknown; on?: unknown; permissions?: unknown; values?: unknown; devices?: unknown }[]) {
+  const kept = (Array.isArray(v.plugins) ? v.plugins : []) as { id?: unknown; included?: unknown; on?: unknown; permissions?: unknown; values?: unknown; devices?: unknown }[];
+  for (const p of own) {
+    const x = kept.find((k) => k?.id === p.manifest.id);
+    plugins.push({ ...p, included: true, on: x?.on !== false, running: false, ended: null, log: [], views: {}, values: (x?.values && typeof x.values === "object" ? x.values : {}) as Plugin["values"], devices: readDevices(x?.devices), stamp: ++stamps });
+  }
+  for (const x of kept) {
     if (typeof x?.id !== "string") continue;
+    const mine = plugins.findIndex((p) => p.manifest.id === x.id);
+    if (mine >= 0 && x.included === true) continue;
     try {
       const p = await openFile(JSON.parse(await invoke<string>("appdata_load", { name: fileOf(x.id) })).file);
       if (p.manifest.id !== x.id) continue;
+      // PiLight's own is used unless there's a newer one from PiLight's list
+      if (mine >= 0) { if (p.signed === null || newer(p.manifest.version, plugins[mine].manifest.version) <= 0) continue; plugins.splice(mine, 1); }
       // off if it asks for more than the user agreed to
       const agreed = Array.isArray(x.permissions) ? x.permissions : [];
-      plugins.push({ ...p, on: x.on === true && p.manifest.permissions.every((q) => agreed.includes(q)), running: false, ended: null, log: [], views: {}, values: (x.values && typeof x.values === "object" ? x.values : {}) as Plugin["values"], devices: readDevices(x.devices), stamp: ++stamps });
+      plugins.push({ ...p, included: false, on: x.on === true && p.manifest.permissions.every((q) => agreed.includes(q)), running: false, ended: null, log: [], views: {}, values: (x.values && typeof x.values === "object" ? x.values : {}) as Plugin["values"], devices: readDevices(x.devices), stamp: ++stamps });
     } catch (e) {
       console.warn("plugin", x.id, e);
-      closed.push({ ...x, id: x.id });
+      if (mine < 0) closed.push({ ...x, id: x.id });
     }
   }
   try {
@@ -762,7 +789,7 @@ export async function loadPlugins(version: string) {
   } catch { /* none seen yet */ }
   set({ paused: await whyWithout(), plugins, hasList: await invoke<boolean>("plugin_has_list").then((x) => x === true, () => false) });
   if (state.paused) toast(state.paused === "asked" ? t("PiLight started without plugins.") : t("PiLight stopped right after its plugins started last time, so they're off. Turn them on in the Plugins window."), state.paused === "asked" ? undefined : "error");
-  else if (active().length) await tryPlugins();
+  else if (active().some((p) => !p.included)) await tryPlugins();
   settle();
   // what PiLight has turned off since, and what's newer; quietly, as with PiLight's own updates
   if (state.hasList && getPrefs().checkUpdatesOnStart && plugins.some((p) => p.signed !== null)) void checkList().catch((e) => console.warn("plugin list", e));
@@ -799,7 +826,7 @@ export async function fetchListed(e: Listed) {
 /** Turn the plugins on again after a start without them. */
 export async function resumePlugins() {
   set({ paused: null });
-  if (active().length) await tryPlugins();
+  if (active().some((p) => !p.included)) await tryPlugins();
   settle();
 }
 
@@ -807,9 +834,10 @@ export async function resumePlugins() {
 export async function installPlugin(p: Package, b64: string, on = true) {
   const { id } = p.manifest, block = blockedIn(state, p);
   if (block) throw new Error(t("PiLight turned off {name}: {why}", { name: p.manifest.name, why: block.why }));
+  if (p.signed === null && find(id)?.included) throw new Error(t("{name} comes with PiLight, so another one can't take its place.", { name: find(id)!.manifest.name }));
   halt(id);
   await invoke("appdata_save", { name: fileOf(id), json: JSON.stringify({ file: b64 }) });
-  const had = find(id), next: Plugin = { ...p, on, running: false, ended: null, log: [], views: {}, values: had?.values ?? {}, devices: p.manifest.permissions.includes("network.local") ? had?.devices ?? [] : [], stamp: ++stamps };
+  const had = find(id), next: Plugin = { ...p, included: false, on, running: false, ended: null, log: [], views: {}, values: had?.values ?? {}, devices: p.manifest.permissions.includes("network.local") ? had?.devices ?? [] : [], stamp: ++stamps };
   set({ plugins: find(id) ? state.plugins.map((x) => (x.manifest.id === id ? next : x)) : [...state.plugins, next] });
   settle();
   // a new panel shows itself, once
@@ -826,6 +854,7 @@ export function setPluginOn(id: string, on: boolean) {
   void save();
 }
 export async function removePlugin(id: string) {
+  if (find(id)?.included) return;
   halt(id);
   dropPluginPanes(id);
   set({ plugins: state.plugins.filter((p) => p.manifest.id !== id) });

@@ -27,8 +27,8 @@ export const LIMITS: Limits = {
 
 /** What the plugin does reaches PiLight through these, and nothing else. */
 export interface Hooks {
-  /** it asks for something; `answer(id, …)` replies */
-  call(id: number, method: string, args: string): void;
+  /** it asks for something, with a picture's pixels if it's about one; `answer(id, …)` replies */
+  call(id: number, method: string, args: string, pixels: Uint8Array | null): void;
   log(kind: "info" | "error", text: string): void;
   /** a command it was given is finished (or failed: `error`) */
   done(run: number, error: string | null): void;
@@ -39,7 +39,8 @@ export interface Hooks {
 /** What it's told about itself and PiLight */
 export interface Info { id: string; name: string; version: string; pilight: string }
 
-/** the biggest picture it can give back, bytes */
+/** the biggest picture it can give back, bytes, and how many it can have on their way at a time */
+const MOST_ON_WAY = 4;
 const MOST_PIXELS = 16 << 20;
 
 /** the memory the engine is made to start with, in 64 KB pages */
@@ -89,22 +90,22 @@ export class Engine {
     // stopped part-way, a promise says only "interrupted"
     const wrong = (error: QuickJSHandle) => (this.late ? LATE : ctx.typeof(error) === "string" ? ctx.getString(error).slice(0, limits.logChars) : null);
     const host = [
-      ctx.newFunction("call", (id, method, args) => {
+      ctx.newFunction("call", (id, method, args, bytes) => {
         const text = ctx.getString(args);
         if (text.length > limits.callChars) throw new Error("That's too much data in one request.");
-        hooks.call(ctx.getNumber(id), ctx.getString(method), text);
+        const pixels = this.pixels(bytes), n = ctx.getNumber(id);
+        if (pixels) {
+          if (this.onWay.size >= MOST_ON_WAY) throw new Error("Too many pictures at once: wait for some to finish (await).");
+          this.onWay.add(n);
+        }
+        hooks.call(n, ctx.getString(method), text, pixels);
       }),
       ctx.newFunction("log", (kind, text) => { hooks.log(ctx.getString(kind) === "error" ? "error" : "info", ctx.getString(text).slice(0, limits.logChars)); }),
       ctx.newFunction("done", (run, error) => { hooks.done(ctx.getNumber(run), wrong(error)); }),
       ctx.newFunction("step", (run, json, error, pixels) => {
         const text = ctx.getString(json);
         if (text.length > limits.logChars) throw new Error("That's too much data.");
-        let bytes: Uint8Array | null = null;
-        if (pixels && ctx.typeof(pixels) === "object") {
-          const l = ctx.getArrayBuffer(pixels);
-          try { if (l.value.length > MOST_PIXELS) throw new Error("The picture is too big."); bytes = l.value.slice(); } finally { l.dispose(); }
-        }
-        hooks.step(ctx.getNumber(run), text, wrong(error), bytes);
+        hooks.step(ctx.getNumber(run), text, wrong(error), this.pixels(pixels));
       }),
       // its compiled code: (name, kind, value, kind, value, …)
       ctx.newFunction("native", (name, ...given) => {
@@ -128,6 +129,15 @@ export class Engine {
     const ways = ctx.unwrapResult(ctx.callFunction(boot, ctx.undefined, ...host));
     this.entry = Object.fromEntries(WAYS.map((w) => [w, ctx.getProp(ways, w)])) as Record<Way, QuickJSHandle>;
     [boot, ways, ...host].forEach((h) => h.dispose());
+  }
+
+  /** requests with a picture that aren't answered yet */
+  private onWay = new Set<number>();
+  /** The pixels it gave with something, copied out of its memory */
+  private pixels(v: QuickJSHandle | undefined): Uint8Array | null {
+    if (!v || this.ctx.typeof(v) !== "object") return null;
+    const l = this.ctx.getArrayBuffer(v);
+    try { if (l.value.length > MOST_PIXELS) throw new Error("The picture is too big."); return l.value.slice(); } finally { l.dispose(); }
   }
 
   /** Run the plugin's file, once. */
@@ -174,8 +184,9 @@ export class Engine {
     this.enter("shape", this.limits.commandMs, [this.ctx.newNumber(id), this.ctx.newString(json)]);
   }
   /** PiLight's reply to a request: the result as JSON, or what went wrong. `long`: a command is still running. */
-  answer(id: number, ok: boolean, text: string, long: boolean) {
-    this.enter("answer", long ? this.limits.commandMs : this.limits.eventMs, [this.ctx.newNumber(id), ok ? this.ctx.true : this.ctx.false, this.ctx.newString(text)]);
+  answer(id: number, ok: boolean, text: string, long: boolean, pixels: ArrayBuffer | null = null) {
+    this.onWay.delete(id);
+    this.enter("answer", long ? this.limits.commandMs : this.limits.eventMs, [this.ctx.newNumber(id), ok ? this.ctx.true : this.ctx.false, this.ctx.newString(text), pixels ? this.ctx.newArrayBuffer(pixels) : this.ctx.undefined]);
   }
 
   private enter(way: Way, ms: number, args: QuickJSHandle[]) {

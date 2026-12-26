@@ -6,7 +6,7 @@ export const API = 1;
 
 /** the functions a plugin can call, as `pilight.<group>.<name>` */
 export const FUNCTIONS = {
-  design: ["info", "list", "get", "add", "redraw", "update", "remove", "select", "group", "combine", "offset", "addLayer"],
+  design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "setPicture", "update", "remove", "select", "group", "combine", "offset", "addLayer"],
   laser: ["current", "list"],
   ui: ["message", "form"],
   network: ["request"],
@@ -19,10 +19,12 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
   let shaper = null, opened = null;
   let seq = 0;
   const say = (e) => (e && typeof e === "object" && "message" in e ? String(e.message) : String(e));
-  const call = (method, args) => new Promise((resolve, reject) => {
+  // a picture's pixels go beside the request, as they are
+  const bytesOf = (v) => (ArrayBuffer.isView(v) ? v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) : undefined);
+  const call = (method, args, bytes) => new Promise((resolve, reject) => {
     if (waiting.size >= 64) throw new Error("Too many requests at once: wait for some to finish (await).");
     const id = ++seq;
-    hostCall(id, method, stringify(args));
+    hostCall(id, method, stringify(args), bytes);
     waiting.set(id, { resolve, reject });
   });
   const show = (a) => { try { return typeof a === "string" ? a : a instanceof Error ? say(a) : stringify(a) ?? String(a); } catch { return String(a); } };
@@ -56,6 +58,11 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
     pilight[group] = {};
     for (const n of names) pilight[group][n] = (...args) => call(group + "." + n, args);
   }
+  pilight.design.setPicture = (id, p) => {
+    const { pixels, opacity, ...rest } = p ?? {}, bytes = bytesOf(pixels ?? opacity);
+    if (!bytes || (pixels && opacity)) return Promise.reject(new TypeError("Give the picture's pixels, or its opacity, as a Uint8Array."));
+    return call("design.setPicture", [id, { ...rest, cut: !pixels }], bytes);
+  };
   // a window with fields; preview(values), if there is one, is asked for a picture each time a value changes
   pilight.ui.form = (form, preview) => {
     if (preview !== undefined) wants(preview);
@@ -96,7 +103,10 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
       for (const f of [...(listeners.get(name) ?? [])]) Promise.resolve().then(() => f(data)).catch((e) => hostLog("error", name + ": " + say(e)));
     },
     preview(id, text) {
-      const f = previews.get(id), tell = (p) => call("ui.preview", [id, p]);
+      const f = previews.get(id), tell = (p) => {
+        const { pixels, ...image } = p?.image ?? {}, bytes = bytesOf(pixels);
+        return bytes ? call("ui.preview", [id, { ...p, image }], bytes) : call("ui.preview", [id, p]);
+      };
       if (f) Promise.resolve().then(() => f(parse(text))).then((p) => tell(p ?? null)).catch((e) => tell({ problem: say(e) })).catch((e) => hostLog("error", "preview: " + say(e)));
     },
     draw(name, text) {
@@ -131,11 +141,11 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
       Promise.resolve().then(() => { if (!shaper) throw new Error("The plugin has nothing set up for layers."); return shaper(parse(text)); })
         .then((l) => call("layer.shapes", [id, l ?? null])).catch((e) => call("layer.shapes", [id, null, say(e)])).catch((e) => hostLog("error", say(e)));
     },
-    answer(id, ok, text) {
+    answer(id, ok, text, pixels) {
       const w = waiting.get(id);
       if (!w) return;
       waiting.delete(id);
-      if (ok) w.resolve(parse(text)); else w.reject(new Error(text));
+      if (ok) { const r = parse(text); if (pixels) r.pixels = new Uint8ClampedArray(pixels); w.resolve(r); } else w.reject(new Error(text));
     },
   };
 })`;

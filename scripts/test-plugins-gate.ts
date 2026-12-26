@@ -190,6 +190,41 @@ export default async function (check: Check) {
   const other = { ...all, id: "com.x.other" };
   check(/isn't one this plugin/.test((await why(() => G.carryOut(other, "design.redraw", JSON.stringify([ed.id, { d: "M0 0h5", values: {} }])))) ?? ""), "another plugin can't redraw it");
   check(await why(() => ask("design.redraw", two[0].id, { d: "M0 0h5", values: {} })), "nor can a plugin redraw a plain shape");
+
+  {
+  // reading a shape's own curves, and giving shapes new outlines
+  const round = "M0 0C0 5 5 10 10 10L20 10L20 0Z", bent = (await ask("design.add", { type: "path", d: round, name: "Bent", x: 7, y: 9 }))[0];
+  const curved = (await ask("design.get", bent.id, { curves: true })).path, open = (await ask("design.add", { type: "path", d: "M0 0L5 5C6 6 7 6 8 5" }))[0];
+  check(curved === "M7 9C7 14 12 19 17 19L27 19L27 9Z", `curves come as they are (${curved})`);
+  check(/^M0 0L5 5C6 6 7 6 8 5$/.test((await ask("design.get", open.id, { curves: true })).path), "of an open one too");
+  check(!/C/.test((await ask("design.get", bent.id)).path) && (await why(() => ask("design.get", bent.id, { all: true }))), "without asking, only short lines; and nothing else can be asked");
+  const undo = S.getState().doc;
+  const redrawn = await ask("design.reshape", [{ id: bent.id, d: curved }, { id: ed.id, d: "M1 1L9 1L9 5Z" }]);
+  const now = (id: string) => S.getState().doc.items.find((i) => i.id === id) as any;
+  check(redrawn.length === 2 && JSON.stringify(now(bent.id).paths) === JSON.stringify((undo.items.find((i) => i.id === bent.id) as any).paths), "the same outline back changes nothing");
+  check(now(ed.id).paths[0].pts.length === 3 && !now(ed.id).made && now(ed.id).layerId === (undo.items.find((i) => i.id === ed.id) as any).layerId, "one that could be edited is a plain shape after it, on its layer");
+  S.undo();
+  check(S.getState().doc.items === undo.items || JSON.stringify(S.getState().doc.items) === JSON.stringify(undo.items), "and one Undo brings them all back");
+  check((await ask("design.get", ed.id)).editable === true && !("editable" in (await ask("design.get", bent.id))), "a plugin can tell which ones can still be edited");
+  for (const bad of [[], [{ id: "nope", d: round }], [{ id: bent.id, d: "x" }], [{ id: bent.id, d: "" }], [{ id: bent.id }], [{ id: bent.id, d: round }, { id: bent.id, d: round }], [{ id: bent.id, d: round, layer: "L1" }], "x"]) check(await why(() => ask("design.reshape", bad)), `no reshaping with ${JSON.stringify(bad).slice(0, 60)}`);
+  check(/needs the permission/.test((await why(() => G.carryOut(none, "design.reshape", "[]"))) ?? ""), "reshaping needs its permission");
+  const oval = { type: "ellipse", x: 10, y: 20, width: 30, height: 30 };
+  await ask("design.reshape", [{ id: bent.id, shape: oval }]);
+  check(now(bent.id).shape?.type === "ellipse" && now(bent.id).paths[0].nodes.length === 4 && near(itemBox(now(bent.id)).minX, 10) && near(itemBox(now(bent.id)).maxY, 50) && now(bent.id).name === "Bent", "a shape can become one of the shape tool's");
+  S.undo();
+  {
+    const all0 = S.getState().doc.items, at0 = all0.findIndex((i) => i.id === bent.id);
+    S.setState({ selection: [bent.id] });
+    const l = await ask("design.reshape", [{ id: bent.id, d: round, apart: [oval, { ...oval, type: "rect", height: 9 }] }]), items = S.getState().doc.items as any[], [a, b, c] = items.slice(at0);
+    check(l.length === 3 && items.length === all0.length + 2 && a.id === bent.id && b.name === "Circle" && c.name === "Rectangle" && c.shape.h === 9 && a.groupId && a.groupId === b.groupId && b.groupId === c.groupId && b.layerId === a.layerId && b.id !== c.id, "shapes come out of an object, grouped with it");
+    check(S.getState().selection.join() === [a.id, b.id, c.id].join(), "and selected with it");
+    S.undo();
+    check(S.getState().doc.items.length === all0.length && !(now(bent.id).groupId), "one Undo puts them back");
+    for (const apart of [oval, [{ ...oval, width: 0 }], Array(2001).fill(oval)]) check(await why(() => ask("design.reshape", [{ id: bent.id, d: round, apart }])), "not with a wrong list");
+  }
+  for (const bad of [{ id: bent.id, shape: oval, d: round }, { id: bent.id, shape: { ...oval, type: "path" } }, { id: bent.id, shape: { ...oval, width: 0 } }, { id: bent.id, shape: { ...oval, sides: 2 } }, { id: bent.id, shape: { ...oval, type: "polygon", sides: 40 } }, { id: bent.id, shape: { ...oval, inner: 1 } }, { id: bent.id, shape: { ...oval, base: [] } }, { id: bent.id, shape: { type: "rect" } }])
+    check(await why(() => ask("design.reshape", [bad])), `it refuses ${JSON.stringify(bad).slice(0, 90)}`);
+  }
   for (const [e, what] of [[{ command: "nope", values: {} }, "a command there isn't"], [{ command: "make" }, "no values"], [{ command: "make", values: [1] }, "a list"], [{ command: "make", values: { a: "x".repeat(20001) } }, "too much"], [{ command: "make", values: {}, plugin: "x" }, "another plugin's name"], [{ command: "make", values: {}, box: { x: 0 } }, "half a box"]] as [unknown, string][])
     check(await why(() => ask("design.add", { type: "path", d: "M0 0h5", edit: e })), `edit refuses ${what}`);
   for (const m of [null, 5, {}, { plugin: "a", command: "b", values: {}, frame: "x" }, { plugin: "a", command: "b", values: {}, frame: [1, 2, 3] }, { plugin: "a", command: "b", values: null, frame: [] }]) {
@@ -223,9 +258,46 @@ export default async function (check: Check) {
   check(JSON.stringify(F.valuesOf(again.fields)) === '{"n":9,"c":true}', "a window can start with other values, held to its limits");
   check(await why(() => win([n1], { value: {} })), "but not with a setting there isn't");
 
+  const sq = (id: string, layerId: string) => ({ kind: "vector" as const, id, layerId, name: id, groupId: "g1", text: { content: "x" } as never, paths: [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] }] });
+  // ---- pictures and the brush
+  {
+    const Pi = await import("../src/lib/plugins/pictures"), all = { id: "com.x.all", name: "All", can: () => true, has: () => false }, none = { ...all, can: () => false };
+    const real = { ...Pi.pictures }, seen: any[] = [];
+    Pi.pictures.read = async (_it, size) => ({ width: 2, height: 1, fullWidth: size, fullHeight: 1, pixels: new ArrayBuffer(8) });
+    Pi.pictures.write = async (it, p) => { seen.push([it.id, p.width, p.cut, p.bytes.length]); return "new"; };
+    const was = doc(), l0 = was.layers[0];
+    S.commit({ ...was, items: [...was.items, { kind: "image", id: "pic", layerId: l0.id, name: "Pic", imageId: "old", x: 1, y: 2, w: 30, h: 15, brightness: 0.1, contrast: 0, gamma: 1, invert: true } as never, sq("vec", l0.id) as never] });
+    const go = (who: typeof all, method: string, a: unknown[], b: Uint8Array | null = null) => G.carryOut(who, method, JSON.stringify(a), b);
+    const got = (await go(all, "design.picture", ["pic"])) as InstanceType<typeof Pi.WithPixels>;
+    check(got instanceof Pi.WithPixels && got.value.fullWidth === 1024 && got.value.negative === true && got.pixels.byteLength === 8 && !("pixels" in got.value), "a picture is read, 1024 across if it doesn't say");
+    for (const [a, what] of [[["vec"], "a shape"], [["gone"], "one that isn't there"], [["pic", { size: 5000 }], "one too big"], [["pic", { size: 1.5 }], "half pixels"], [["pic", { x: 1 }], "other settings"]] as [unknown[], string][]) check(await why(() => go(all, "design.picture", a)), `it refuses ${what}`);
+    check(await why(() => go(none, "design.picture", ["pic"])) && await why(() => go(none, "design.setPicture", ["pic", { width: 1, height: 1, cut: true }], new Uint8Array(1))), "each needs its permission");
+    await go(all, "design.setPicture", ["pic", { width: 2, height: 2, cut: true }], new Uint8Array(4));
+    const now = doc().items.find((i) => i.id === "pic") as any;
+    check(now.imageId === "new" && now.w === 30 && now.brightness === 0.1 && seen[0].join() === "pic,2,true,4", "a picture is changed in its place, with its adjustments");
+    S.undo();
+    check((doc().items.find((i) => i.id === "pic") as any).imageId === "old", "and Undo brings the old one back");
+    for (const [a, b, what] of [[{ width: 2, height: 2, cut: true }, new Uint8Array(3), "too few bytes"], [{ width: 2, height: 2, cut: false }, new Uint8Array(4), "one byte for a color"], [{ width: 2, height: 2, cut: true }, null, "no bytes"], [{ width: 0, height: 2, cut: true }, new Uint8Array(0), "no width"], [{ width: 4096, height: 1, cut: true }, new Uint8Array(4096), "one too wide"]] as [object, Uint8Array | null, string][])
+      check(await why(() => go(all, "design.setPicture", ["pic", a], b)), `a new picture is refused: ${what}`);
+    S.setState({ doc: { ...doc(), layers: doc().layers.map((l) => (l.id === l0.id ? { ...l, locked: true } : l)) } });
+    check(await why(() => go(all, "design.setPicture", ["pic", { width: 1, height: 1, cut: true }], new Uint8Array(1))) && seen.length === 1, "or on a locked layer");
+    S.setState({ doc: was, selection: [] });
+    Object.assign(Pi.pictures, real);
+
+    const brush = { type: "brush", id: "b", options: ["keep", { value: "away", label: "Away" }] }, stroke = { kind: "away", size: 10, points: [1, 2, 3, 4] };
+    const f = win([brush]).fields[0] as any;
+    check(f.size === 40 && f.value.length === 0 && f.options[1].label === "Away", "a brush is read");
+    check(JSON.stringify(F.valuesOf([f], { b: [stroke] }).b) === JSON.stringify([stroke]) && (F.valuesOf([f], { b: [{ ...stroke, kind: "x" }] }).b as unknown[]).length === 0, "strokes are kept if they're right");
+    for (const [v, what] of [[[brush, { ...brush, id: "c" }], "two brushes"], [[{ ...brush, options: [] }], "one without kinds"], [[{ ...brush, size: 9999 }], "one too wide"], [[{ ...brush, value: [{ ...stroke, points: [1] }] }], "half a point"]] as [unknown, string][]) check(await why(() => win(v)), `a window refuses ${what}`);
+    check(await why(() => F.readFields([brush])) && await why(() => F.readFields([brush], true)), "a brush is only for windows");
+    check(F.withStroke([], stroke).length === 1 && F.withStroke(Array(500).fill(stroke), stroke).length === 500, "there are only so many strokes");
+    const im = F.readPreview({ image: { width: 1, height: 2 }, note: "x" }, new Uint8Array(8));
+    check(im.image?.pixels.length === 8 && im.picture === null, "a window's picture of pixels is read");
+    check(await why(() => F.readPreview({ image: { width: 1, height: 2 } }, new Uint8Array(4))) && await why(() => F.readPreview({ image: { width: 1, height: 1 } })), "not with other sizes, or without pixels");
+  }
+
   // ---- layers' shapes
   const Lay = await import("../src/lib/plugins/layerShapes");
-  const sq = (id: string, layerId: string) => ({ kind: "vector" as const, id, layerId, name: id, groupId: "g1", text: { content: "x" } as never, paths: [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] }] });
   const lay = (id: string, over: object) => ({ ...doc().layers[0], id, name: id, enabled: true, mode: "line" as const, plugins: undefined, ...over }) as never;
   const on = { plugins: { "com.x.wave": { on: true, name: "Wave", values: {} } } };
   const d = (layers: never[], items: object[]) => ({ layers, items }) as never;

@@ -11,7 +11,7 @@ import { metered } from "./wasm";
 import { LIMITS } from "./engine";
 
 export const PERMISSIONS = {
-  "design.read": t("See your design: its shapes, layers and the project's name"),
+  "design.read": t("See your design: its shapes, pictures, layers and the project's name"),
   "design.write": t("Add, change and remove things in your design (you can undo it)"),
   "job.shapes": t("Change the shapes a layer cuts or engraves, on layers where you turn it on"),
   "camera": t("Do its part when you take a photo of the bed, and see that photo"),

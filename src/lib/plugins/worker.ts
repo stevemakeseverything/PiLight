@@ -15,12 +15,12 @@ export type ToWorker =
   | { do: "drop"; run: number; tool: string; json: string }
   | { do: "step"; run: number; when: string; json: string; pixels: ArrayBuffer | null }
   | { do: "shape"; id: number; json: string }
-  | { do: "answer"; id: number; ok: boolean; text: string; long: boolean };
+  | { do: "answer"; id: number; ok: boolean; text: string; long: boolean; pixels?: ArrayBuffer };
 export type FromWorker =
   | { is: "ready" }
   /** a signed plugin wants to know whether this is PiLight */
   | { is: "asks"; question: string }
-  | { is: "call"; id: number; method: string; args: string }
+  | { is: "call"; id: number; method: string; args: string; pixels: Uint8Array | null }
   | { is: "log"; kind: "info" | "error"; text: string }
   | { is: "done"; run: number; error: string | null }
   | { is: "step"; run: number; json: string; error: string | null; pixels: Uint8Array | null }
@@ -51,7 +51,7 @@ async function handle(m: ToWorker) {
   try {
     if (m.do === "start") {
       engine = await Engine.create(m.wasm, m.info, {
-        call: (id, method, args) => post({ is: "call", id, method, args }),
+        call: (id, method, args, pixels) => post({ is: "call", id, method, args, pixels }),
         log: (kind, text) => post({ is: "log", kind, text }),
         done: (run, error) => post({ is: "done", run, error }),
         step: (run, json, error, pixels) => post({ is: "step", run, json, error, pixels }),
@@ -73,7 +73,7 @@ async function handle(m: ToWorker) {
     else if (m.do === "drop") engine?.drop(m.run, m.tool, m.json);
     else if (m.do === "step") engine?.step(m.run, m.when, m.json, m.pixels);
     else if (m.do === "shape") engine?.shape(m.id, m.json);
-    else engine?.answer(m.id, m.ok, m.text, m.long);
+    else engine?.answer(m.id, m.ok, m.text, m.long, m.pixels);
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
     // a mistake in the plugin's own file means it never started; anything the engine can't go on from ends it too

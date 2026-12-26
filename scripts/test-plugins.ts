@@ -11,9 +11,9 @@ const wasm = () => { const b = readFileSync("node_modules/@jitl/quickjs-wasmfile
 const quick = { ...LIMITS, memory: 16 << 20, startMs: 300, commandMs: 300, eventMs: 300 };
 
 async function box(source: string, limits = quick) {
-  const calls: { id: number; method: string; args: any }[] = [], logs: string[] = [], done: [number, string | null][] = [], steps: { run: number; json: string; error: string | null; pixels: Uint8Array | null }[] = [];
+  const calls: { id: number; method: string; args: any; pixels?: Uint8Array | null }[] = [], logs: string[] = [], done: [number, string | null][] = [], steps: { run: number; json: string; error: string | null; pixels: Uint8Array | null }[] = [];
   const e = await Engine.create(wasm(), { id: "a.b", name: "Test", version: "1.0.0", pilight: "1.0.0" }, {
-    call: (id, method, args) => calls.push({ id, method, args: JSON.parse(args) }), log: (_k, x) => logs.push(x), done: (r, x) => done.push([r, x]), step: (run, json, error, pixels) => steps.push({ run, json, error, pixels }),
+    call: (id, method, args, pixels) => calls.push({ id, method, args: JSON.parse(args), pixels }), log: (_k, x) => logs.push(x), done: (r, x) => done.push([r, x]), step: (run, json, error, pixels) => steps.push({ run, json, error, pixels }),
   }, limits);
   let error: unknown = null;
   try { e.start(source); } catch (x) { error = x; }
@@ -22,6 +22,29 @@ async function box(source: string, limits = quick) {
 const fails = (f: () => void) => { try { f(); return null; } catch (e) { return e as Error; } };
 
 (async () => {
+  // ---- pictures
+  {
+    const b = await box(`pilight.commands.on("go", async () => { const p = await pilight.design.picture("i", { size: 2 }); console.log(p.width, p.pixels instanceof Uint8ClampedArray, [...p.pixels].join());
+      await pilight.design.setPicture("i", { width: 2, height: 1, opacity: p.pixels.subarray(1, 3) }); await pilight.design.setPicture("i", { width: 1, height: 1, pixels: p.pixels }); });
+      pilight.commands.on("bad", () => pilight.design.setPicture("i", { width: 1, height: 1, opacity: [1] }));
+      pilight.commands.on("many", () => { for (let i = 0; i < 9; i++) pilight.design.setPicture("i", { width: 1, height: 1, opacity: new Uint8Array(1) }).catch((e) => console.log(e.message)); });
+      pilight.commands.on("big", () => pilight.design.setPicture("i", { width: 1, height: 1, opacity: new Uint8Array(17 << 20) }));
+      pilight.commands.on("win", () => pilight.ui.form({ title: "x", fields: [] }, () => ({ note: "n", image: { width: 1, height: 1, pixels: new Uint8Array([1, 2, 3, 4]) } })));`, { ...quick, memory: 48 << 20 });
+    b.e.command(1, "go");
+    b.e.answer(b.calls[0].id, true, '{"width":2}', true, new Uint8Array([9, 8, 7, 6]).buffer);
+    check(b.logs[0] === "2 true 9,8,7,6", `a picture's pixels arrive (${b.logs[0]})`);
+    check(b.calls[1]?.method === "design.setPicture" && b.calls[1].args[1].cut === true && !("opacity" in b.calls[1].args[1]) && [...(b.calls[1].pixels ?? [])].join() === "8,7", "an opacity goes out as bytes, only its own part");
+    b.e.answer(b.calls[1].id, true, "{}", true);
+    check(b.calls[2]?.args[1].cut === false && b.calls[2].pixels?.length === 4, "so do new pixels");
+    b.e.answer(b.calls[2].id, true, "{}", true);
+    b.e.command(2, "bad"); b.e.command(3, "big");
+    check(/Uint8Array/.test(b.done[1]?.[1] ?? "") && /too big/.test(b.done[2]?.[1] ?? "") && b.calls.length === 3, `anything else, or too much, is refused (${b.done.slice(1)})`);
+    b.e.command(5, "win");
+    b.e.preview(b.calls[3].id, "{}");
+    check(b.calls[4]?.args[1].image.width === 1 && !b.calls[4].args[1].image.pixels && b.calls[4].pixels?.[3] === 4, "a window's picture goes out as bytes");
+    b.e.command(4, "many");
+    check(b.calls.filter((c) => c.method === "design.setPicture").length < 9 && b.logs.some((l) => /Too many pictures/.test(l)), "only a few at a time");
+  }
   // ---- ordinary use
   {
     const b = await box(`pilight.commands.on("go", async () => { const l = await pilight.design.list({ selected: true }); console.log("n", l.length); });`);

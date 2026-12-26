@@ -429,7 +429,7 @@ function Bar({ id }: { id: ToolbarId }) {
       {BODY[id]()}
       {added.length > 0 && id !== "plugins" && <span className="tb-sep" />}
       {added.map((b, i) => (
-        <button key={b.id + i} className="tb-btn" title={`${b.title} (${b.plugin})`} disabled={b.command.needs === "selection" && !some} onClick={() => handleMenu(b.id)}>
+        <button key={b.id + i} className="tb-btn" title={b.plugin ? `${b.title} (${b.plugin})` : b.title} disabled={b.command.needs === "selection" && !some} onClick={() => handleMenu(b.id)}>
           <PluginIcon icon={b.command.icon} />
         </button>
       ))}

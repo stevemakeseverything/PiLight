@@ -142,10 +142,10 @@ export function PluginsDialog() {
                     {update && update.api <= API && <button className="btn small primary" disabled={busy !== null} onClick={() => get(update)}>{busy === id ? t("Fetching…") : t("Update to {version}", { version: update.version })}</button>}
                     {!block && <Toggle label={t("On")} value={p.on} onChange={(on) => setPluginOn(id, on)} />}
                     <button className="btn small" onClick={() => setShown(shown === id ? null : id)}>{shown === id ? t("Hide details") : t("Show details")}</button>
-                    <button className="btn small" onClick={() => remove(p)}>{t("Remove")}</button>
+                    {!p.included && <button className="btn small" onClick={() => remove(p)}>{t("Remove")}</button>}
                   </div>
                   {description && <div>{description}</div>}
-                  {p.signed === null && <div className="muted-text">{t("Not checked by PiLight")}</div>}
+                  {p.included ? <div className="muted-text">{t("Comes with PiLight")}</div> : p.signed === null && <div className="muted-text">{t("Not checked by PiLight")}</div>}
                   {block && <div className="plugin-warn">{t("Turned off by PiLight: {why}", { why: block.why })}</div>}
                   {p.ended && <div className="plugin-warn">{t("Stopped: {why}", { why: p.ended })}</div>}
                   {shown === id && (

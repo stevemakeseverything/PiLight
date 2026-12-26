@@ -408,6 +408,19 @@ nothing is selected, except objects on locked and hidden layers.
 - {{tools.dedupe}} **Delete Duplicates** (**Tools ▸ Delete Duplicates**) removes shapes and lines lying on top of each other, so nothing
   is cut twice.
 
+### Optimize Nodes
+
+**Tools ▸ Optimize Nodes…** draws the selected shapes with as few nodes as possible, without changing how they look. That helps
+with traced pictures and with files from other programs that come with thousands of nodes. It's also in the right-click menu and on
+the Arrange toolbar.
+
+- The window shows the new outline and its nodes, and how many it saves. Nothing changes until you press **Optimize**, and one
+  Undo brings the old outline back.
+- **May differ by up to** is how far the new outline may be from the old one. More saves more nodes. Small shapes are kept closer.
+- **Turn basic shapes into PiLight shapes** finds circles, rectangles, stars and other basic shapes and gives them their settings
+  back, such as a corner radius.
+- **Rough ones may differ by up to** is for shapes traced from a picture, where a circle is never quite round.
+
 Both join the selected objects on each layer into one object.
 
 ### Tangent circles

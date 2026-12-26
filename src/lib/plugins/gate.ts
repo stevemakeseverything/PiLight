@@ -4,9 +4,10 @@
 // without its own rules (the plugin spec, "Security"). Requests to devices on the network are network.ts's and host.ts's.
 import { designOp, itemSummary, makeShape, makeText, placeDelta, svgPathData, layerForNew } from "../mcp";
 import { addItems, commit, getState, holdTab, newId, pickable, setState, tabHeld, toast } from "../store";
-import { UI_TOL, withNodes } from "../bezier";
-import { itemBox, mapItem, scaleAbout, translate, unionBox } from "../geom";
+import { nodesOf, segment, UI_TOL, withNodes } from "../bezier";
+import { itemBox, mapItem, scaleAbout, shapePaths, translate, unionBox } from "../geom";
 import { pushGroup } from "../groups";
+import { libInfo } from "../shapeLibrary";
 import { parsePathNodes } from "../svg";
 import { workArea } from "../workArea";
 import { modeChoice } from "../layerMode";
@@ -14,7 +15,8 @@ import { frameOf, intoPlace, madeOf, MOST_VALUES, type Made, type MadeBox } from
 import { projectTitle } from "./events";
 import { FAR, No, num, object, oneOf, optional, plain, type Args } from "./check";
 import type { Permission } from "./manifest";
-import type { Item, Layer, Machine, Path, VectorItem } from "../types";
+import { MOST_SIDE, pictures, WithPixels } from "./pictures";
+import type { ImageItem, Item, Layer, Machine, Path, ShapeSpec, VectorItem } from "../types";
 
 export interface Caller { id: string; name: string; can(p: Permission): boolean; /** it has this command */ has(command: string): boolean }
 const name = (v: unknown) => plain(v, 80) || "Object";
@@ -30,6 +32,14 @@ function objects(v: unknown, change: boolean): Item[] {
     return it;
   });
 }
+
+/** The picture with this id */
+function picture(id: unknown, change: boolean): ImageItem {
+  const [it] = objects([id], change);
+  if (it.kind !== "image") throw new No(`${it.name} isn't a picture.`);
+  return it;
+}
+const side = (v: unknown, what: string) => { const n = num(v, what, 1, MOST_SIDE); if (!Number.isInteger(n)) throw new No(`${what} must be a whole number.`); return n; };
 
 /** The layer new or moved objects go on, by id; without one, the layer in use. */
 function layer(v: unknown, mode: "line" | "fill"): string {
@@ -66,6 +76,25 @@ export function drawPath(d: unknown): Path[] {
   return drawn.map((p) => withNodes(p.nodes!, p.closed));
 }
 
+const MOST_TEXT = 6 << 20;
+/** A shape's outlines as path data in mm, with its curves as they are (`svgPathData` gives short lines) */
+export function curveData(paths: Path[]): string {
+  const f = (v: number) => String(+v.toFixed(5)), at = (p: { x: number; y: number }) => `${f(p.x)} ${f(p.y)}`, all: string[] = [];
+  let size = 0;
+  for (const p of paths) {
+    const nodes = nodesOf(p), n = nodes.length, l = n ? [`M${at(nodes[0])}`] : [];
+    for (let i = 0; i < (p.closed ? n : n - 1); i++) {
+      const c = segment(nodes, i);
+      if (c) l.push(`C${at(c[1])} ${at(c[2])} ${at(c[3])}`);
+      else if (i < n - 1) l.push(`L${at(nodes[i + 1])}`); // Z draws the last one
+    }
+    const d = l.join("") + (p.closed && n ? "Z" : "");
+    if ((size += d.length) > MOST_TEXT) throw new No("That shape has too much detail.");
+    if (d) all.push(d);
+  }
+  return all.join(" ");
+}
+
 /** A layer's new shapes (jobShapes.ts), from what the plugin gave: each belongs to the one it was made from, and keeps its name and group */
 export function readShapes(v: unknown, from: VectorItem[]): VectorItem[] {
   if (!Array.isArray(v) || v.length > 50_000) throw new No("The shapes must be a list of at most 50000.");
@@ -99,6 +128,19 @@ function editable(who: Caller, v: unknown, it: VectorItem): Made {
   if (typeof o.command !== "string" || !who.has(o.command)) throw new No("edit.command must be one of the commands in plugin.json.");
   return { plugin: who.id, command: o.command, values: keep(o.values), frame: frameOf(drawnBox(o.box, it)) };
 }
+
+/** The shape tool's own shapes that an outline can be turned into: exactly that box, as `makeShape` draws it */
+const SHAPES = ["rect", "ellipse", "polygon", "star", "triangle", "rtriangle", "diamond", "trapezoid", "arrow", "darrow", "cross", "ring"] as const;
+function shapeSpec(v: unknown): ShapeSpec {
+  const o = object(v, "shape", ["type", "x", "y", "width", "height", "cornerRadius", "sides", "inner"]), type = oneOf(o.type, "shape.type", SHAPES);
+  const [w, h] = [num(o.width, "shape.width", 0.001), num(o.height, "shape.height", 0.001)];
+  return {
+    type, x: num(o.x, "shape.x"), y: num(o.y, "shape.y"), w, h, radius: Math.min(optional(o.cornerRadius, (r) => num(r, "shape.cornerRadius", 0)) ?? 0, w / 2, h / 2),
+    sides: Math.round(optional(o.sides, (n) => num(n, "shape.sides", 3, type === "polygon" ? 10 : 64)) ?? (type === "star" ? 5 : 6)), inner: optional(o.inner, (n) => num(n, "shape.inner", 0.05, 0.95)) ?? 0.45,
+  };
+}
+
+const shapeName = (s: ShapeSpec) => (s.type === "ellipse" ? (Math.abs(s.w - s.h) < 1e-3 ? "Circle" : "Ellipse") : { rect: "Rectangle", polygon: "Polygon", star: "Star" }[s.type as string] ?? libInfo(s.type)?.name ?? "Shape");
 
 /** One new object, from what the plugin asked for; not in the design yet */
 async function make(who: Caller, v: unknown): Promise<VectorItem> {
@@ -135,14 +177,14 @@ async function make(who: Caller, v: unknown): Promise<VectorItem> {
 }
 
 const layerOut = (l: Layer) => ({ id: l.id, name: l.name, color: l.color, type: { cut: "cut", line: "line", fill: "engrave", image: "image", tool: "tool" }[modeChoice(l) as string] ?? "line", hidden: !!l.hidden, locked: !!l.locked });
-const out = (it: Item) => { const { layer_id, ...o } = itemSummary(it); return { ...o, layer: layer_id }; };
+const out = (it: Item) => { const { layer_id, ...o } = itemSummary(it); return { ...o, layer: layer_id, ...(it.kind === "vector" && madeOf(it) ? { editable: true } : {}) }; };
 /** Only what a plugin may know of a laser: no address, serial number or token. */
 export const laserOut = (m: Machine, connected: boolean) => {
   const a = workArea(m);
   return { id: m.id, name: plain(m.name, 80), maker: plain(m.maker, 60), model: plain(m.model, 60), type: m.kind, motion: m.motion, watts: m.watts, width: a.w, height: a.h, connected };
 };
 
-const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: Caller, a: unknown[]) => unknown }> = {
+const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: Caller, a: unknown[], pixels: Uint8Array | null) => unknown }> = {
   "design.info": {
     needs: "design.read",
     f: () => {
@@ -162,7 +204,10 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   },
   "design.get": {
     needs: "design.read",
-    f: (_, [id]) => { const [it] = objects([id], false); return { ...out(it), ...(it.kind === "vector" ? { path: svgPathData(it, 4 << 20) } : {}) }; },
+    f: (_, [id, v]) => {
+      const o = object(v ?? {}, "The settings", ["curves"]), [it] = objects([id], false);
+      return { ...out(it), ...(it.kind === "vector" ? { path: o.curves ? curveData(it.paths) : svgPathData(it, 4 << 20) } : {}) };
+    },
   },
   "design.add": {
     needs: "design.write", writes: true,
@@ -197,6 +242,55 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       const box = drawnBox(o.box, fresh), it = mapItem({ ...fresh, made: { ...made, values: keep(o.values), frame: frameOf(box) } }, intoPlace(made, box));
       const { doc } = getState();
       commit({ ...doc, items: doc.items.map((i) => (i.id === it.id ? it : i)) }, { selection: [it.id] }); // one step for Undo
+      return out(it);
+    },
+  },
+  "design.reshape": {
+    needs: "design.write", writes: true,
+    f: (_, [v]) => {
+      if (!Array.isArray(v) || !v.length || v.length > 5000) throw new No("Give a list of 1 to 5000 shapes.");
+      const news = v.map((x) => object(x, "A shape", ["id", "d", "shape", "apart"])), was = objects(news.map((o) => o.id), true);
+      if (was.length !== news.length) throw new No("Each object can be in the list only once.");
+      let points = 0;
+      const apart = news.map((o) => { if (o.apart != null && !Array.isArray(o.apart)) throw new No("apart must be a list of shapes."); return ((o.apart as unknown[] | undefined) ?? []).slice(0, 2001).map(shapeSpec); });
+      if (apart.reduce((n, a) => n + a.length, 0) > 2000) throw new No("Take 2000 shapes apart at most.");
+      if (getState().doc.items.length + apart.reduce((n, a) => n + a.length, 0) > 50000) throw new No("The design has too many objects.");
+      const fresh = new Map(was.map((it, i): [string, Item[]] => {
+        if (it.kind !== "vector") throw new No(`${it.name} is a picture.`);
+        if ((news[i].d == null) === (news[i].shape == null)) throw new No("Give each shape either d or shape.");
+        const shape = news[i].shape == null ? null : shapeSpec(news[i].shape), paths = shape ? shapePaths(shape) : drawPath(news[i].d);
+        if ((points += paths.reduce((n, p) => n + p.pts.length, 0)) > MOST_POINTS) throw new No("That's too much detail to change at once.");
+        // a plain shape from now on, as after editing its points, or one of the shape tool's
+        const { text: _t, barcode: _b, shape: _s, made: _m, ...rest } = it;
+        const now: VectorItem = { ...rest, paths, ...(shape ? { shape } : {}) };
+        if (!apart[i].length) return [it.id, [now]];
+        // the shapes that come out of it go right after it, in a group with it
+        const { id: _i, name: _n, paths: _p, ...like } = rest, g = newId("g");
+        return [it.id, [now, ...apart[i].map((s): VectorItem => ({ ...like, id: newId(), name: shapeName(s), paths: shapePaths(s), shape: s }))].map((x) => pushGroup(x, g))];
+      }));
+      const { doc, selection } = getState();
+      // one step for Undo; what came out of a selected one is selected with it
+      commit({ ...doc, items: doc.items.flatMap((i) => fresh.get(i.id) ?? [i]) }, { selection: selection.flatMap((id) => fresh.get(id)?.map((i) => i.id) ?? [id]) });
+      return [...fresh.values()].flat().map(out);
+    },
+  },
+  "design.picture": {
+    needs: "design.read",
+    f: async (_, [id, v]) => {
+      const o = object(v ?? {}, "The settings", ["size"]), it = picture(id, false), { pixels, ...r } = await pictures.read(it, optional(o.size, (n) => side(n, "size")) ?? 1024);
+      return new WithPixels({ ...r, negative: it.invert }, pixels);
+    },
+  },
+  "design.setPicture": {
+    needs: "design.write", writes: true,
+    f: async (_, [id, v], bytes) => {
+      const o = object(v, "The picture", ["width", "height", "cut"]), was = picture(id, true), width = side(o.width, "width"), height = side(o.height, "height"), cut = o.cut === true;
+      if (bytes?.length !== width * height * (cut ? 1 : 4)) throw new No(cut ? "opacity must have one byte for each pixel." : "pixels must have four bytes for each pixel.");
+      const { tabId, pageId } = getState(), imageId = await pictures.write(was, { width, height, bytes, cut });
+      if (getState().tabId !== tabId || getState().pageId !== pageId) throw new No("Another design came to the front meanwhile.");
+      // the user may have moved it meanwhile, or taken it out
+      const it = { ...picture(id, true), imageId }, { doc } = getState();
+      commit({ ...doc, items: doc.items.map((i) => (i.id === it.id ? it : i)) }); // one step for Undo
       return out(it);
     },
   },
@@ -279,7 +373,7 @@ const messages = rate(5, 10_000);
 export const isWrite = (method: string) => Object.prototype.hasOwnProperty.call(CALLS, method) && !!CALLS[method].writes;
 
 /** Do what a plugin asks, if it may. `args`: as it sent them (JSON). The result is plain data. */
-export async function carryOut(who: Caller, method: string, args: string): Promise<unknown> {
+export async function carryOut(who: Caller, method: string, args: string, pixels: Uint8Array | null = null): Promise<unknown> {
   const c = Object.prototype.hasOwnProperty.call(CALLS, method) ? CALLS[method] : null;
   if (!c) throw new No(`There's no ${plain(method, 60)}.`);
   if (c.needs && !who.can(c.needs)) throw new No(`${method} needs the permission ${c.needs} in plugin.json.`);
@@ -287,5 +381,5 @@ export async function carryOut(who: Caller, method: string, args: string): Promi
   if (!Array.isArray(a)) throw new No("The request can't be read.");
   // a job or frame being got ready reads the design: it stays as it is until that's done
   if (c.writes && tabHeld()) throw new No("PiLight is getting a job ready. Try again in a moment.");
-  return (await (c.writes ? holdTab(async () => c.f(who, a)) : c.f(who, a))) ?? null;
+  return (await (c.writes ? holdTab(async () => c.f(who, a, pixels)) : c.f(who, a, pixels))) ?? null;
 }
