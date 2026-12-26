@@ -92,6 +92,10 @@ export const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.pl
 export const maybeNoLocalNetwork = (why: string, mac = isMac): boolean => mac && /\(os error 65\)/.test(why);
 export const isWindows = typeof navigator !== "undefined" && /^Win/.test(navigator.platform);
 
+/** Linux: Shift with a digit or a sign types another character (Ctrl+Shift+0 comes as Ctrl + ")"), so the menu never sees
+ *  its key; the page tells keys by their place and runs it instead (PiLight#207). */
+export const menuMisses = (accel: string, linux = !isMac && !isWindows): boolean => linux && /\bShift\+[^A-Za-z]$/.test(accel);
+
 /** The laser shortcut a key press means, if any. */
 export function laserKey(e: KeyboardEvent): string | null {
   if (e.shiftKey || e.altKey || !(isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return null;

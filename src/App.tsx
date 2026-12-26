@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { api, events, inTauri } from "./lib/api";
-import { accelFromEvent, commandForKey, effectiveKeys, isPluginsKey, isWindows, oncePerPress, plainZoom, tipKey, toolKeyLabel } from "./lib/shortcuts";
+import { accelFromEvent, commandForKey, effectiveKeys, isPluginsKey, isWindows, menuMisses, oncePerPress, plainZoom, tipKey, toolKeyLabel } from "./lib/shortcuts";
 import { runKey } from "./lib/runOnly";
 import "./lib/plugins/jobShapes";
 import { getState, inBackground, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
@@ -312,8 +312,8 @@ export default function App() {
       // AltGr types a character (ć is AltGr + C) and Windows calls it Ctrl + Alt
       if (inField() && e.getModifierState("AltGraph")) return;
       // the menus' keys are taken here too on Windows, where the page gets them and the menus don't, and in the
-      // panels' own window, which has no menu bar on Windows and Linux
-      const noMenu = isWindows || (!!e.view && e.view === panelsWin() && !/Mac/.test(navigator.platform));
+      // panels' own window, which has no menu bar on Windows and Linux; and the ones Linux's menus miss
+      const noMenu = isWindows || menuMisses(a) || (!!e.view && e.view === panelsWin() && !/Mac/.test(navigator.platform));
       const id = commandForKey(st.keyMap, new Set(noMenu ? [] : st.menuItems.map(([i]) => i)), a, true);
       if (!id) {
         if (!isPluginsKey(a) || Object.values(st.keyMap).some((ks) => ks.some((k) => isPluginsKey(k)))) return;
