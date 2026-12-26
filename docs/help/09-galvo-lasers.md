@@ -147,7 +147,8 @@ lines start and stop cleanly and corners stay sharp. They live in **Device Setti
   the start is missing.
 - **Laser off delay:** too short, lines stop short; too long, a dot where each line ends.
 - **End delay**.
-- **Corner delay:** a pause at sharp corners. Too short: rounded corners. Too long: a burned dot in each corner.
+- **Corner delay:** a pause at sharp corners. Too short: rounded corners. Too long: a burned dot in each corner. On a
+  BSL card, corners of 90° or sharper get all of it, gentler ones less, and curves almost none.
 
 Your laser's values come with it. To find better ones, burn the test grid in **Tools ▸ Calibrate Laser… ▸ Laser
 timing** and click the cleanest squares (see [Laser timing](10-calibration.md#laser-timing)).

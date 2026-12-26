@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::arcs;
 use crate::geom::BBox;
-use crate::machine::{Machine, Motion};
+use crate::machine::{Controller, Machine, Motion};
 use crate::model::{LayerMode, Pt};
 use crate::plan::Job;
 
@@ -615,8 +615,13 @@ fn for_each_galvo_move(job: &Job, m: &Machine, mut f: impl FnMut(&[Timed])) {
             let us = if len <= 1e-9 {
                 0.0
             } else if !mv.rapid && mv.power > 0.0 {
-                let on = moves.peek().is_some_and(|n| !n.rapid && n.power > 0.0);
-                len / (mv.feed / 60.0).max(0.1) * 1e6 + if on { g.polygon_delay } else { g.laser_off_delay }
+                let wait = match moves.peek() {
+                    // a BSL card is told each pause (`bsl::corner_delay`)
+                    Some(n) if !n.rapid && n.power > 0.0 && m.controller == Controller::Bsl => crate::bsl::corner_delay(g.polygon_delay, (pos.x, pos.y), (to.x, to.y), (n.x, n.y)),
+                    Some(n) if !n.rapid && n.power > 0.0 => g.polygon_delay,
+                    _ => g.laser_off_delay,
+                };
+                len / (mv.feed / 60.0).max(0.1) * 1e6 + wait
             } else {
                 len / g.jump_speed.max(1.0) * 1e6 + if len > g.jump_distance_limit { g.max_jump_delay } else { g.min_jump_delay }
             };

@@ -395,6 +395,18 @@ pub fn after_moves(m: &Machine) -> Vec<Vec<u8>> {
     v
 }
 
+/// The pause where the burn goes from `a` to `b` and on to `c`: the whole corner delay where it turns 90° or more, less
+/// the less it turns, none straight on. A curve is many short lines, so a whole pause after each one burned small text
+/// far too deep (issue 208: 100 µs after lines that take 10–50 µs).
+pub(crate) fn corner_delay(full: f64, a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
+    let (u, v) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
+    let lengths = u.0.hypot(u.1) * v.0.hypot(v.1);
+    if lengths < 1e-12 {
+        return full;
+    }
+    full * (1.0 - (u.0 * v.0 + u.1 * v.1) / lengths).clamp(0.0, 1.0)
+}
+
 /// Each record of the job's moves with its µs; `out` says whether to go on.
 fn job_moves(job: &Job, m: &Machine, out: &mut dyn FnMut(Vec<u8>, u32) -> bool) {
     let mut f = Field::new(m);
@@ -468,8 +480,10 @@ fn job_moves(job: &Job, m: &Machine, out: &mut dyn FnMut(Vec<u8>, u32) -> bool) 
                 let total = d / speed * 1e6;
                 let pieces = (total / PIECE_US).ceil().max(1.0) as usize;
                 // the delay after this line: a corner if the next move burns on, else the line's end
-                let next_burns = moves.peek().is_some_and(|nx| !nx.rapid && nx.power > 0.0);
-                let end_delay = if next_burns { g.polygon_delay } else { g.laser_off_delay };
+                let end_delay = match moves.peek() {
+                    Some(nx) if !nx.rapid && nx.power > 0.0 => corner_delay(g.polygon_delay, at, to, (nx.x, nx.y)),
+                    _ => g.laser_off_delay,
+                };
                 for k in 1..=pieces {
                     let r = k as f64 / pieces as f64;
                     let p = (at.0 + (to.0 - at.0) * r, at.1 + (to.1 - at.1) * r);
@@ -1012,6 +1026,38 @@ mod tests {
             assert!(all.contains(&laser_rec(2400, 360)) && all.contains(&hex("02 10 08 00 01 00 00 00")));
             assert!(!all.iter().any(|r| r[0] == 2 && [0x13, 0x14, 0x16].contains(&r[1])), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_curve_has_no_corners_to_wait_at() {
+        use crate::plan::{Mv, Section};
+        let m = Machine { bed_w: 140.0, bed_h: 140.0, galvo: GalvoSettings { polygon_delay: 100.0, ..Default::default() }, ..Default::default() };
+        // the pauses after the burned lines but the last, at 4000 mm/s
+        let run = |pts: &[(f64, f64)]| {
+            let mv = |&(x, y): &(f64, f64), burn: bool| Mv { x: 70.0 + x, y: 70.0 + y, power: if burn { 0.85 } else { 0.0 }, feed: 240_000.0, rapid: !burn };
+            let moves: Vec<Mv> = pts.iter().enumerate().map(|(i, p)| mv(p, i > 0)).collect();
+            let layer = crate::model::Layer { frequency_khz: 30.0, ..Default::default() };
+            let job = Job { sections: vec![Section { layer, moves: moves.into(), depth: 0.0, repeat: 1 }], start: crate::model::Pt::new(70.0, 70.0) };
+            let word = |r: &Vec<u8>, i: usize| u16::from_be_bytes([r[i], r[i + 1]]) as f64;
+            let r = encode_job(&job, &m);
+            // PiLight's own estimate says the same
+            let est = Machine { controller: crate::machine::Controller::Bsl, motion: crate::machine::Motion::Galvo, ..m.clone() };
+            let us = crate::gcode::move_times(&job, &est)[1..].iter().sum::<f64>() * 1e6;
+            let sent: f64 = r.moves[1..].iter().map(|r| word(r, 4) + word(r, 6)).sum();
+            assert!((us - sent).abs() <= pts.len() as f64, "{us} {sent}");
+            r.moves[1..r.moves.len() - 1].iter().map(|r| word(r, 6)).collect::<Vec<_>>()
+        };
+        // a square's corners keep theirs, a line in pieces has none
+        assert_eq!(run(&[(0.0, 0.0), (5.0, 0.0), (5.0, 5.0), (0.0, 5.0)]), [100.0, 100.0]);
+        assert_eq!(run(&[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (3.0, 0.0)]), [0.0, 0.0]);
+        // turning back is a corner; 45° has under a third
+        assert_eq!(run(&[(0.0, 0.0), (5.0, 0.0), (1.0, 0.0), (1.0, 3.0)]), [100.0, 100.0]);
+        assert_eq!(run(&[(0.0, 0.0), (5.0, 0.0), (8.0, 3.0)]), [29.0]);
+        // the bowl of a small letter, 0.3 mm in radius: 12 lines waited 1100 µs for 470 µs of burning
+        let bowl: Vec<_> = (0..=12).map(|i| (i as f64 * 30f64.to_radians()).sin_cos()).map(|(s, c)| (0.3 * c, 0.3 * s)).collect();
+        let waits = run(&bowl);
+        assert_eq!(waits.len(), 11);
+        assert!(waits.iter().sum::<f64>() < 160.0, "{waits:?}");
     }
 
     #[test]
