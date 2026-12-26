@@ -346,13 +346,10 @@ fn job_outline(job: &Job) -> Vec<(f64, f64)> {
     vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
 }
 
-/// A small white thumbnail for the laser's screen.
-fn preview_jpg() -> Vec<u8> {
-    let img = image::RgbImage::from_pixel(64, 64, image::Rgb([255, 255, 255]));
-    let mut out = Vec::new();
-    let _ = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&img);
-    out
-}
+/// A small white picture for the laser's screen. Its colors are stored at half size (4:2:0), as xTool Studio's are: an
+/// F2 Ultra's screen got striped with the full size (4:4:4) the `image` crate writes, which has no other (PiLight#213).
+/// A real picture of the job needs 4:2:0 too.
+const PREVIEW_JPG: &[u8] = include_bytes!("../assets/xf-preview.jpg");
 
 /// The complete `tmp.xf` (a tar) for a job.
 pub fn build_xf(job: &Job, m: &Machine, focus_z: Option<f64>) -> Result<Vec<u8>, String> {
@@ -378,7 +375,7 @@ pub fn write_xf(job: &Job, m: &Machine, focus_z: Option<f64>, out: &mut dyn crat
         std::io::ErrorKind::StorageFull => "There isn't enough free disk space to build this job.".to_string(),
         _ => format!("The job file could not be written: {e}"),
     };
-    tar_file(out, "preview.jpg", &preview_jpg()).map_err(full)?;
+    tar_file(out, "preview.jpg", PREVIEW_JPG).map_err(full)?;
     tar_file(out, "border.gcode", border.as_bytes()).map_err(full)?;
     // its size goes in its header once it's known
     let at = out.stream_position().map_err(full)?;
@@ -444,6 +441,16 @@ mod tests {
     }
 
     #[test]
+    fn the_picture_stores_its_colors_as_studio_does() {
+        let img = image::load_from_memory_with_format(PREVIEW_JPG, image::ImageFormat::Jpeg).unwrap().to_rgb8();
+        assert_eq!(img.dimensions(), (64, 64));
+        assert!(img.pixels().all(|p| p.0 == [255; 3]));
+        // the frame header: 3 colors, the first at 2×2, the others at 1×1 (4:2:0)
+        let at = PREVIEW_JPG.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
+        assert_eq!((PREVIEW_JPG[at + 9], PREVIEW_JPG[at + 11], PREVIEW_JPG[at + 14], PREVIEW_JPG[at + 17]), (3, 0x22, 0x11, 0x11));
+    }
+
+    #[test]
     fn xf_is_a_tar_with_studios_four_files() {
         let m = crate::machine::presets().into_iter().find(|m| m.id == "xtool-f2ultra").unwrap();
         let mut job = Job::default();
@@ -461,6 +468,7 @@ mod tests {
         });
         let xf = build_xf(&job, &m, None).unwrap();
         assert_eq!(&xf[257..262], b"ustar");
+        assert!(xf.windows(PREVIEW_JPG.len()).any(|w| w == PREVIEW_JPG), "the picture is in it as it is");
         for name in ["preview.jpg", "border.gcode", "motion.bgcode", "description.json"] {
             assert!(xf.windows(name.len()).any(|w| w == name.as_bytes()), "{name}");
         }
