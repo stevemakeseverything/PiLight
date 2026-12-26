@@ -1,0 +1,22 @@
+{
+  "pidev": 1,
+  "id": "com.flux.beambox",
+  "version": "1.0.0",
+  "manufacturer": "FLUX",
+  "model": "Beambox",
+  "author": "PiLight",
+  "app": "Beam Studio",
+  "about": "Enclosed CO2 laser. Connect it the way FLUX describes for LightBurn: with a USB cable that has an FTDI serial chip, at 230400 baud (PiLight sets that). It homes when it connects. The start and end G-code are from FLUX's LightBurn settings, shared by an owner. Its camera isn't used by PiLight, and Wi-Fi hasn't been set up yet. Not tried with PiLight yet.",
+  "laser": { "kind": "co2", "motion": "gantry", "watts": [40], "workArea": { "x": 400, "y": 375, "origin": "rearLeft" } },
+  "driver": {
+    "id": "grbl",
+    "settings": {
+      "baud": 230400,
+      "sMax": 1000,
+      "maxRate": 18000,
+      "homeOnConnect": true,
+      "gcode": { "start": "M171\nB1\nB5", "end": "M172\nB34\nB2\nB6" }
+    }
+  },
+  "connect": { "start": "usb", "usb": {} }
+}

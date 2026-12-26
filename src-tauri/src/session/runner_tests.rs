@@ -501,6 +501,38 @@ fn a_marlin_laser_is_told_apart_and_let_go() {
     assert!(!slow.0 && !slow.1.contains("M5"), "{}", slow.1);
 }
 
+/// The port opens, but nothing readable comes back (another baud rate, or switched off): PiLight says so, once
+/// (PiLight#197). A laser that answers late, or that is homing, isn't called silent.
+#[test]
+fn a_silent_laser_is_said_to_be() {
+    let run = |answer: &'static [u8], first: Option<&'static str>| {
+        let app = tauri::test::mock_app();
+        let h = app.handle().clone();
+        let log = record(&h, &["laser-alert"]);
+        let (sent, says) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+        let link: Box<dyn Link> = Box::new(Scripted { sent, says: says.clone() });
+        let (tx, rx) = channel();
+        let t = std::thread::spawn(move || run_grbl(h, link, Machine::default(), rx, Flow::grbl()));
+        if let Some(l) = first {
+            tx.send(Cmd::Line(l.into())).unwrap();
+        }
+        std::thread::sleep(Duration::from_secs(5));
+        says.lock().unwrap().extend_from_slice(answer);
+        std::thread::sleep(Duration::from_secs(5));
+        tx.send(Cmd::Disconnect).unwrap();
+        t.join().unwrap();
+        let n = log.lock().unwrap().iter().filter(|(_, p)| p.contains("isn't answering")).count();
+        n
+    };
+    let run = &run;
+    let got = std::thread::scope(|s| {
+        // the UI asks for the settings ($$) straight away, and that's never answered either
+        let all = [(&b""[..], Some("$$")), (&b"\xf8\x80\xfe\n\x9e\n"[..], None), (&b"ok\r\n"[..], None), (&b""[..], Some("$H"))].map(|(a, f)| s.spawn(move || run(a, f)));
+        all.map(|t| t.join().unwrap())
+    });
+    assert_eq!(got, [1, 1, 0, 0]);
+}
+
 /// The laser restarts in the middle of a job (a brown-out): the job has stopped, and says so.
 #[test]
 fn a_laser_that_restarts_ends_its_job() {

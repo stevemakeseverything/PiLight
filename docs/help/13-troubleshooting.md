@@ -27,6 +27,9 @@ Then look at what PiLight said:
   If it's already on, select it and remove it with **–** (macOS 27.2 and later), then quit and reopen PiLight, connect,
   and click **Allow** when macOS asks. This is separate from the firewall. If that's not it, check that the laser is on
   and its address is right.
+- **"The laser isn't answering"**: the port opened, but nothing came back. Check that the laser is switched on, then
+  check **Speed (baud)** in **Device Settings… ▸ Machine ▸ Connection**. The laser's manual or its LightBurn settings
+  usually say which speed it uses. Disconnect before you change it.
 - **"No IP address yet"**: the laser connects over the network but PiLight doesn't know its address yet. Add it in
   **Device Settings… ▸ Machine ▸ Connection**.
 - **"The laser's USB network is there …, but it didn't answer"**: switch the laser off and on, and try again.

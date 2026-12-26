@@ -47,6 +47,8 @@ pub fn run_grbl<R: Runtime>(app: AppHandle<R>, link: Box<dyn Link>, machine: Mac
         opened: Instant::now(),
         answered: false,
         nudged: false,
+        heard: false,
+        silent_after: TELL_SILENT,
         overrides: None,
         last_jog: None,
     };
@@ -92,6 +94,10 @@ struct Grbl {
     answered: bool,
     /// it was sent an empty line, to hear what it is
     nudged: bool,
+    /// a line of plain text has come from it (at the wrong baud rate there's nothing, or gibberish)
+    heard: bool,
+    /// nothing heard this long after connecting: the user is told
+    silent_after: Duration,
     /// speed and power in % of the job's own, as it last said (GRBL adds them to a report now and then)
     overrides: Option<[u32; 2]>,
     /// the last jog and when it was sent: a held arrow sends the same one many times a second
@@ -107,6 +113,13 @@ const PLAIN_SPEED_AND_POWER: [u8; 2] = [0x90, 0x99];
 /// No status report this long after connecting: an empty line shows what it is. GRBL just says `ok`; Marlin only reads whole
 /// lines, so it answers all the `?` it was sent with "Unknown command".
 const SILENT: Duration = Duration::from_secs(4);
+
+/// Nothing readable from the laser this long after connecting: PiLight says so. The port opens whatever is on it, so "Connected"
+/// is all a user saw of a laser set to another baud rate (a Flux Beambox, PiLight#197, 2026-12-25). Longer than a board takes
+/// to start when the port opens.
+const TELL_SILENT: Duration = Duration::from_secs(8);
+/// A homing laser may say nothing until it's done.
+const HOMING: Duration = Duration::from_secs(90);
 
 /// Still locked this long after the unlock that follows Stop: the laser wasn't listening yet, so it's sent again. An Ortur
 /// Aufero 2 S2 says it's ready a moment too early and drops it, and then refused the next job (2026-12-23).
@@ -210,6 +223,9 @@ impl<R: Runtime> Session<R> for Grbl {
             }
             self.last_jog = l.starts_with("$J=").then(|| (l.clone(), Instant::now()));
             self.helps_asked += usize::from(l.trim() == "$");
+            if l.starts_with("$H") {
+                self.silent_after = self.opened.elapsed() + HOMING;
+            }
             self.inflight.push_back((l.len() + 1, None, Instant::now()));
         }
         while self.prog.running && self.job_idx < self.job.len() {
@@ -238,6 +254,15 @@ impl<R: Runtime> Session<R> for Grbl {
                 let _ = self.link.write_all(b"\n");
                 self.inflight.push_back((1, None, Instant::now()));
             }
+            if !self.heard && self.opened.elapsed() > self.silent_after {
+                self.heard = true; // said once
+                let check = if self.link.describe().starts_with("serial") {
+                    format!("Check that it's switched on, then check Speed (baud) in Device Settings ▸ Machine ▸ Connection: PiLight is using {}.", self.machine.baud)
+                } else {
+                    "Check that it's switched on, and its address and controller in Device Settings ▸ Machine.".into()
+                };
+                h.alert(format!("The laser isn't answering. {check}"));
+            }
         }
 
         // ---- receive
@@ -255,6 +280,7 @@ impl<R: Runtime> Session<R> for Grbl {
             if line.is_empty() {
                 continue;
             }
+            self.heard |= line.chars().all(|c| c == '\t' || (' '..='~').contains(&c));
             // Marlin (a Snapmaker Artisan set up as a GRBL laser, PiLight#143, 2026-12-22): it doesn't know GRBL's one-byte
             // commands, so Stop wouldn't stop it, and each status question spoils the line after it. Nothing more is sent.
             if !self.answered && line.contains("Unknown command: \"?") {
