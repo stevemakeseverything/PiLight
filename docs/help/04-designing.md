@@ -785,7 +785,7 @@ a sign, or different jobs for the same customer. The page controls are at the bo
 - {{page.rename}} **Rename this page** (the pencil button), or double-click the page name.
 - {{page.add}} **Add a page**: a new empty page that starts with this page's layer settings.
 - {{page.duplicate}} **Duplicate this page**: a copy of everything on it.
-- {{page.remove}} **Remove this page**: asks first if the page has anything on it. The last page can't be removed.
+- {{page.remove}} **Remove the current page**: asks first if the page has anything on it. The last page can't be removed.
 
 The page you're on is the one you see, and the one the laser runs.
 

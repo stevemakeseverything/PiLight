@@ -249,7 +249,7 @@ export function PagesBar() {
       <button className="tb-btn" title={t("Duplicate this page")} onClick={() => setNaming({ mode: "duplicate", id: "", name: unique(`${current.name} copy`) })}>
         <MenuIcon id="page.duplicate" />
       </button>
-      <button className="tb-btn" title={pages.length < 2 ? t("The last page can't be removed") : t("Remove this page")} disabled={pages.length < 2} onClick={remove}>
+      <button className="tb-btn" title={t("Remove the current page")} disabled={pages.length < 2} onClick={remove}>
         <MenuIcon id="page.remove" />
       </button>
       {naming && (
