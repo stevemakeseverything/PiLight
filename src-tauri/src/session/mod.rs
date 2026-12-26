@@ -338,6 +338,14 @@ pub enum MeasureHow {
     },
     /// its controller's own auto focus (Ruida): nothing to tell it
     Own,
+    /// the laser is told the material's height on a card output and sets its head itself (BSL cards: the Mecpow X1);
+    /// mm, the output, and the most the laser takes (0: no limit known)
+    Height {
+        height: f64,
+        output: i32,
+        #[serde(rename = "maxHeight")]
+        max_height: f64,
+    },
 }
 
 #[derive(Clone, Serialize)]
@@ -474,6 +482,7 @@ mod tests {
         assert!(matches!(r(r#"{"kind":"sensor"}"#), MeasureHow::Sensor { distance: None, steps: None }));
         assert!(matches!(r(r#"{"kind":"sensor","distance":187.5,"steps":-1600}"#), MeasureHow::Sensor { distance: Some(d), steps: Some(k) } if d == 187.5 && k == -1600.0));
         assert!(matches!(r(r#"{"kind":"own"}"#), MeasureHow::Own));
+        assert!(matches!(r(r#"{"kind":"height","height":12.5,"output":1,"maxHeight":80}"#), MeasureHow::Height { height, output: 1, max_height } if height == 12.5 && max_height == 80.0));
         assert!(serde_json::from_str::<MeasureHow>(r#"{"kind":"guess"}"#).is_err());
     }
 }

@@ -16,7 +16,7 @@ import { backUpLaser, canJogZ, openLaserTest, readDollars, readSensor } from "..
 import { FRAME_POWER_MAX, finishOf, framePowerPct, frameSpeedMax, frameSpeedOf } from "../lib/frame";
 import { controllerPatch } from "../lib/controllerPatch";
 import { takesGcode } from "../lib/macros";
-import { canCalibrate, capsFor, galvoCard, leftoverOffset, NO_OFFSET, takesScanOffset } from "../lib/caps";
+import { canCalibrate, capsFor, galvoCard, leftoverOffset, NO_OFFSET, takesScanOffset, takesHeight } from "../lib/caps";
 import { ScanOffsetFields } from "./ScanOffsetTab";
 import { driverOf, driverOptions } from "../lib/pidev/drivers";
 import { chooseCor } from "../lib/jczFiles";
@@ -271,7 +271,9 @@ function MachinePage({ m, up }: DeviceTabProps) {
         <section>
           <h3>{t("Features")}</h3>
           {/* only switches that change something on this device */}
-          {capsFor(m).autoFocusSetting ? (
+          {takesHeight(m) ? (
+            <div className="feature-note muted-text">{t("Sets its own head height: type the material's height in the Job pane and press Focus")}</div>
+          ) : capsFor(m).autoFocusSetting ? (
             <Toggle label={t("Auto focus")} value={!!m.autoFocus} onChange={(autoFocus) => up({ autoFocus })} hint={t("The device can find its own focus: a Focus button appears under Start when it's connected")} />
           ) : capsFor(m).measure !== "none" ? (
             <div className="feature-note muted-text">{t("Measures the material and focuses itself (Measure, in the Laser pane)")}</div>
@@ -384,7 +386,7 @@ function MotionPage({ m, up }: DeviceTabProps) {
               : <div className="muted-text">{t("PiLight can't move this device's Z during a job yet.")}</div>}
             {(m.zAxis || canJogZ(m)) && capsFor(m).jobZ && !capsFor(m).galvoCard && m.options?.jobZ !== "focus" && <Toggle label={t("Reverse Z")} value={m.zReverse} onChange={(zReverse) => up({ zReverse })} hint={t("Turn on if going deeper into the material is +Z on this machine (the bed moves up), rather than −Z (the head moves down)")} />}
           </div>
-          {m.zAxis && m.galvo && capsFor(m).jobZ && capsFor(m).galvoCard && (
+          {m.zAxis && m.galvo && capsFor(m).jobZ && capsFor(m).galvoCard && !takesHeight(m) && (
             <Num label={t("Z steps per mm")} value={m.galvo.zStepsPerMm ?? 0} min={0} step={10} onChange={(zStepsPerMm) => up({ galvo: { ...m.galvo!, zStepsPerMm } })} hint={t("How many motor steps move the head 1 mm. 0 = not known: PiLight then won't run a job that steps Z. A wrong value moves the head the wrong distance, so try it with a small step, high above the material")} />
           )}
           {m.galvo && m.controller === "bsl" && (m.zAxis || canJogZ(m)) && (
@@ -406,6 +408,7 @@ function MotionPage({ m, up }: DeviceTabProps) {
               </div>
             )}
             <Num label={t("Output on during jobs")} value={m.galvo.jobOutput ?? -1} min={-1} max={31} step={1} onChange={(v) => up({ galvo: { ...m.galvo!, jobOutput: Math.round(v) } })} hint={t("A card output, counted from 0, switched on when a job starts and off when it ends or stops, such as the exhaust fan's. −1 = not used. On the Mecpow X1: 3")} />
+            <Num label={t("Focus output")} value={m.galvo.focusOutput ?? -1} min={-1} max={31} step={1} onChange={(v) => up({ galvo: { ...m.galvo!, focusOutput: Math.round(v) } })} hint={t("For lasers that set their own head height from the material's: the card output, counted from 0, that tells them it's coming. The Job pane then has the height and a Focus button. −1 = not used. On the Mecpow X1: 1")} />
           </section>
         )}
       </div>

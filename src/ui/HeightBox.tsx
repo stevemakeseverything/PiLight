@@ -1,7 +1,7 @@
 // The material height, with Measure: in the Job pane and in Print & Cut.
 import { Icon } from "./MenuIcon";
 import { cancelHeightPick, canMeasureHeight, focusLaser, setMaterialHeight, startHeightPick } from "../lib/actions";
-import { capsFor, linkCaps } from "../lib/caps";
+import { capsFor, linkCaps, takesHeight } from "../lib/caps";
 import { t } from "../lib/i18n";
 import { useStore } from "../lib/store";
 import { Num, Select } from "./fields";
@@ -32,7 +32,8 @@ export function PluginFocus({ small }: { small?: boolean }) {
   );
 }
 
-/** Material height for lasers that focus themselves (xTool X1 …): typed in, or measured with the red dot. */
+/** Material height for lasers that focus themselves (xTool X1 …): typed in, or measured with the red dot. Lasers that
+ *  are told the height and set their head (the Mecpow X1) get Focus beside it: the head moves only then, never in a job. */
 export function MaterialHeightBox() {
   const height = useStore((s) => s.materialHeight);
   const measuring = useStore((s) => s.measuring);
@@ -45,12 +46,19 @@ export function MaterialHeightBox() {
   useStore((s) => s.machine);
   const ways = stepping.at("focus.measure"), byPlugin = useStore((s) => focusKey(s)) !== PILIGHT;
   const busy = useStore((s) => measuring || !!s.progress?.running);
+  const told = useStore((s) => takesHeight(s.machine));
+  const maxHeight = useStore((s) => (takesHeight(s.machine) && s.machine?.maxHeight) || 80);
+  const canFocus = useStore((s) => s.connected && s.connKind === "usb-galvo" && !s.progress?.running && !s.framing);
   return (
     <div className="material-height">
       <div className="material-height-row">
-        <Num label={t("Height")} unit="mm" value={height} min={0} max={80} step={0.5} digits={1} onChange={setMaterialHeight}
-          hint={t("How thick the material is. The laser adjusts its focus for this thickness.")} />
-        {byPlugin ? <PluginFocus small /> : hasMeasure && (
+        <Num label={t("Height")} unit="mm" value={height} min={0} max={maxHeight} step={0.5} digits={1} onChange={setMaterialHeight}
+          hint={told ? t("How thick the material is. Focus tells the laser, which moves its head to the right height.") : t("How thick the material is. The laser adjusts its focus for this thickness.")} />
+        {byPlugin ? <PluginFocus small /> : told ? (
+          <button className="btn small" disabled={!canFocus || measuring} onClick={() => void focusLaser()} title={t("Move the head to the right height for this material (laser off). Keep the space under the head clear")}>
+            {measuring ? <><span className="spinner" />{t("Focusing…")}</> : t("Focus")}
+          </button>
+        ) : hasMeasure && (
           <button className={picking ? "btn small primary" : "btn small"} disabled={!canMeasure || measuring} onClick={picking ? cancelHeightPick : startHeightPick}
             title={picking ? t("Click on the design where the material should be measured (Esc or Measure again to cancel)") : galvoMeasure ? t("Measure the material and focus (at the center of the field)") : t("Measure the material with the laser's red dot: then click on the design where")}>
             {t("Measure")}

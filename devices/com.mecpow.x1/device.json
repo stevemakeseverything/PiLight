@@ -1,13 +1,13 @@
 {
   "pidev": 1,
   "id": "com.mecpow.x1",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manufacturer": "Mecpow",
   "model": "X1",
   "author": "PiLight",
   "about": "Galvo with a 10 W blue and a 2 W infrared laser on a BSL card: each layer picks Blue or Infrared. The infrared beam is invisible: wear glasses made for both, and keep the lid closed. PiLight doesn't watch the lid. Run Tools ▸ Calibrate Laser… once to get sizes exact.",
   "verified": true,
-  "laser": { "kind": "fiber", "motion": "galvo", "watts": [10], "workArea": { "x": 105, "y": 105 } },
+  "laser": { "kind": "fiber", "motion": "galvo", "watts": [10], "workArea": { "x": 105, "y": 105 }, "maxHeight": 80 },
   "driver": {
     "id": "bsl",
     "settings": {
@@ -17,7 +17,8 @@
       "sourceHigh": true,
       "irScale1": 89.58,
       "irScale2": 89.87,
-      "jobOutput": 3
+      "jobOutput": 3,
+      "focusOutput": 1
     }
   },
   "connect": { "start": "usb", "usb": {} },

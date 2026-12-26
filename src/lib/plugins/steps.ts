@@ -2,6 +2,7 @@
 // calls these; the plugin host fills in `stepping`, so that code doesn't depend on it.
 import { ask } from "@tauri-apps/plugin-dialog";
 import { canAutoFocus, canMeasureHeight, setMaterialHeight, setsOwnFocus } from "../actions/laser";
+import { takesHeight } from "../caps";
 import { t } from "../i18n";
 import { getState, inTab, setState, toast } from "../store";
 import { fmtLen } from "../units";
@@ -105,7 +106,7 @@ export const PILIGHT = "pilight";
 export function focusWays(s = getState()): { plugins: Stepper[]; own: boolean; now: Stepper | typeof PILIGHT | null } {
   const plugins = stepping.at("focus.instead");
   if (!plugins.length) return { plugins, own: true, now: PILIGHT };
-  const pick = s.machine && picks()[s.machine.id], own = canAutoFocus(s) || canMeasureHeight(s) || pick === PILIGHT;
+  const pick = s.machine && picks()[s.machine.id], own = canAutoFocus(s) || canMeasureHeight(s) || takesHeight(s.machine) || pick === PILIGHT;
   // picked PiLight: a plugin never takes over for it, also when the laser isn't connected and can't focus right now
   if (pick === PILIGHT) return { plugins, own, now: PILIGHT };
   return { plugins, own, now: plugins.find((p) => p.plugin === pick) ?? (plugins.length === 1 ? plugins[0] : null) };

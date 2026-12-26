@@ -180,6 +180,10 @@ impl<R: Runtime> Session<R> for Bsl {
         let first = if stepped && galvo_rotary::applies(&machine) {
             h.alert("PiLight can't step the focus down in a rotary job on this laser: set the layers' Focus offset and Z steps to 0, or switch the rotary off.".into());
             return Next::Go;
+        } else if stepped && machine.galvo.focus_output >= 0 {
+            // its Z takes the material's height, not steps of the motor
+            h.alert("This laser sets its head height by itself, so PiLight can't step the focus down in a job. Set the layers' Focus offset and Z steps to 0.".into());
+            return Next::Go;
         } else if stepped && machine.galvo.z_steps_per_mm <= 0.0 {
             h.alert("PiLight doesn't know how far this laser's Z motor moves, so it can't step the focus down. Set Z steps per mm in Device Settings, or set the layers' Focus offset and Z steps to 0.".into());
             return Next::Go;
@@ -337,7 +341,8 @@ impl<R: Runtime> Session<R> for Bsl {
         }
     }
 
-    /// Focus: the head's distance sensor, as ComMarker Studio does (see bsl.rs)
+    /// Focus: the head's distance sensor, as ComMarker Studio does, or (the Mecpow X1) the material's height for the
+    /// laser to set its head, as Mecpow's software does (see bsl.rs)
     fn measure(&mut self, h: &Host<R>, _x: f64, _y: f64, _bed_w: f64, _bed_h: f64, how: MeasureHow) {
         if self.run.is_some() {
             h.alert("The laser is busy; focus when it's idle.".into());
@@ -346,6 +351,18 @@ impl<R: Runtime> Session<R> for Bsl {
         }
         if !self.greet(h) {
             crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
+            return;
+        }
+        if let MeasureHow::Height { height, output, max_height } = how {
+            h.console("info", format!("Focusing for {height:.1} mm of material… (the head moves; the laser stays off)"));
+            let r = send_height(&mut self.link, &mut self.seq, height, output, max_height);
+            match &r {
+                Ok(true) => h.console("info", "Focused ✓".into()),
+                Ok(false) => h.alert("The laser got the material's height but didn't say when its head was done. Wait until the head stands still, and check the focus before you burn.".into()),
+                Err(e) => h.alert(e.clone()),
+            }
+            crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: r.is_ok() });
+            self.last_poll = Instant::now();
             return;
         }
         let MeasureHow::Sensor { distance: Some(target), steps } = how else {
@@ -843,6 +860,48 @@ impl Bsl {
             Err(format!("Focus ended {off:.1} mm away from the best height. Press Focus again."))
         }
     }
+}
+
+/// How long the head may take to begin moving, and to get there (4.9 s for 10 mm, recorded).
+const HEIGHT_BEGIN: Duration = Duration::from_secs(5);
+const HEIGHT_DONE: Duration = Duration::from_secs(60);
+
+/// Tell the laser the material's height, then wait while its busy input says the head is moving, as recorded from
+/// Mecpow's software (bsl.rs). Ok(false): the input never said so.
+fn send_height(link: &mut BslLink, seq: &mut u8, mm: f64, output: i32, max: f64) -> Result<bool, String> {
+    if !mm.is_finite() || mm < 0.0 || (max > 0.0 && mm > max) {
+        return Err(format!("The material's height has to be between 0 and {max:.0} mm on this laser."));
+    }
+    let (Some(on), Some(off)) = (bsl::height_signal(output, true), bsl::height_signal(output, false)) else {
+        return Err("Set this laser's focus output in Laser Settings first.".into());
+    };
+    let signalled = link.status(&on);
+    std::thread::sleep(Duration::from_millis(50));
+    // low again, whatever happened to the first
+    link.status(&off)?;
+    signalled?;
+    let [a, b] = bsl::before_motor();
+    link.status(&a)?;
+    std::thread::sleep(Duration::from_millis(10));
+    link.status(&b)?;
+    link.command(&bsl::packet(bump(seq), &bsl::height_steps(mm)))?;
+    let (sent, mut began, mut done) = (Instant::now(), false, false);
+    while sent.elapsed() < if began { HEIGHT_DONE } else { HEIGHT_BEGIN } {
+        if let Some(st) = link.poll()? {
+            let busy = st.inputs.is_some_and(|i| i >> bsl::HEIGHT_BUSY_INPUT & 1 == 1);
+            if began && !busy {
+                done = true;
+                break;
+            }
+            began |= busy;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    link.status(&a)?;
+    if began && !done {
+        return Err("The laser's head didn't finish moving in time. Check that nothing is in its way.".into());
+    }
+    Ok(done)
 }
 
 fn bump(seq: &mut u8) -> u8 {

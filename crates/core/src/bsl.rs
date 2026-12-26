@@ -61,12 +61,14 @@ pub fn status_poll() -> Vec<u8> {
 }
 
 /// What a status reply says. `state`: 1 idle, 3 ready, 4 running (recorded); `done`: the job's
-/// moves have all run (the flag goes back to 1 at the end); `free`: room left in the card's buffer.
+/// moves have all run (the flag goes back to 1 at the end); `free`: room left in the card's buffer;
+/// `inputs`: the card's input levels, bit 0 the first (None: a reply too short to have them).
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Status {
     pub state: u8,
     pub done: bool,
     pub free: u16,
+    pub inputs: Option<u32>,
 }
 
 /// Read a reply to `status_poll` (`fe ff 00 14 80 01 aa 05 …`).
@@ -75,7 +77,8 @@ pub fn parse_status(reply: &[u8]) -> Option<Status> {
     if reply[0..2] != [0xfe, 0xff] || d[0] != 0xaa || d[1] != 0x05 {
         return None;
     }
-    Some(Status { state: d[4], done: d[12] == 1, free: u16::from_be_bytes([d[14], d[15]]) })
+    let inputs = reply.get(22..26).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+    Some(Status { state: d[4], done: d[12] == 1, free: u16::from_be_bytes([d[14], d[15]]), inputs })
 }
 
 /// A command record.
@@ -739,6 +742,37 @@ pub fn rotary_start(top: u16) -> u16 {
     300.min(top / 4).max(1)
 }
 
+// ------------------------------------------------------------------ lasers that set their own head height
+//
+// The Mecpow X1 moves its head to the right height once it's told how thick the material is. Recorded from Mecpow's
+// own software focusing for 10 and 50 mm (USBPcap, 2026-12-26): the focus
+// output goes high, 50 ms later low; `before_motor`; then Z's motor record carries the height, 10 steps a mm, and a
+// list end. The card's input 2 reads high while the head moves (~4.9 s for 10 mm); when it's low again the software
+// sends `aa 10 00 01`.
+
+/// The input that's high while the head goes to its height.
+pub const HEIGHT_BUSY_INPUT: u32 = 2;
+/// Z steps per mm of material height.
+pub const HEIGHT_STEPS_PER_MM: f64 = 10.0;
+
+/// The focus output high or low, on the status channel (data after two zero bytes: mask, then level, LE). None: not an
+/// output of the card.
+pub fn height_signal(output: i32, high: bool) -> Option<Vec<u8>> {
+    let mask = 1u32.checked_shl(u32::try_from(output).ok()?)?;
+    let level = if high { mask } else { 0 };
+    Some(status_cmd(0x22, &[&[0, 0][..], &mask.to_le_bytes(), &level.to_le_bytes()].concat()))
+}
+
+/// The material's height as Z's motor record, then the list end, as recorded.
+pub fn height_steps(mm: f64) -> Vec<u8> {
+    let steps = (mm.max(0.0) * HEIGHT_STEPS_PER_MM).round() as u32;
+    let mut d = vec![0u8; 24];
+    d[6..10].copy_from_slice(&steps.to_be_bytes());
+    // the motor's speeds, as recorded
+    d[10..24].copy_from_slice(&[0x07, 0xd0, 0x27, 0x10, 0xff, 0x27, 0x10, 0x0c, 0x80, 0x58, 0x12, 0xc0, 0xe5, 0x70]);
+    [record(3, 0xa0, &d), record(0x0a, 0, &[0, 0, 0, 2])].concat()
+}
+
 /// The status commands sent before a motor record.
 pub fn before_motor() -> [Vec<u8>; 2] {
     [status_cmd(0x10, &[0, 1]), status_cmd(0x10, &[0, 3])]
@@ -812,6 +846,23 @@ mod tests {
     }
 
     #[test]
+    fn the_x1_is_told_the_material_height() {
+        // Mecpow's software focusing an X1 for 10 mm, then 50 mm (the recording, 2026-12-26)
+        assert_eq!(height_signal(1, true).unwrap(), hex("fe ff 00 14 80 00 aa 22 00 00 02 00 00 00 02 00 00 00 00 cc"));
+        assert_eq!(height_signal(1, false).unwrap(), hex("fe ff 00 14 80 00 aa 22 00 00 02 00 00 00 00 00 00 00 00 cc"));
+        assert_eq!(before_motor()[0], hex("fe ff 00 14 80 00 aa 10 00 01 00 00 00 00 00 00 00 00 00 ba"));
+        assert_eq!(before_motor()[1], hex("fe ff 00 14 80 00 aa 10 00 03 00 00 00 00 00 00 00 00 00 ba"));
+        assert_eq!(packet(7, &height_steps(10.0)), hex("fe ff 00 2c 07 00 03 a0 1c 00 00 00 00 00 00 00 00 00 00 64 07 d0 27 10 ff 27 10 0c 80 58 12 c0 e5 70 0a 00 08 00 00 00 00 02 00 a5"));
+        assert_eq!(packet(0x0c, &height_steps(50.0)), hex("fe ff 00 2c 0c 00 03 a0 1c 00 00 00 00 00 00 00 00 00 01 f4 07 d0 27 10 ff 27 10 0c 80 58 12 c0 e5 70 0a 00 08 00 00 00 00 02 00 a5"));
+        assert!([-1, 32, 1000].iter().all(|&o| height_signal(o, true).is_none()));
+        // the head moving (input 2 high), then still, in the recorded replies
+        let moving = hex("fe ff 00 28 80 01 aa 05 00 00 01 00 00 00 00 00 00 00 01 00 03 ff ff ff ff ff 00 00 00 00 00 00 00 00 00 01 00 00 00 af");
+        let still = hex("fe ff 00 28 80 01 aa 05 00 00 01 00 00 00 00 00 00 00 01 00 03 ff ff ff ff fb 00 00 00 00 00 00 00 00 00 01 00 00 00 af");
+        let busy = |r: &[u8]| parse_status(r).unwrap().inputs.map(|i| i >> HEIGHT_BUSY_INPUT & 1);
+        assert_eq!((busy(&moving), busy(&still)), (Some(1), Some(0)));
+    }
+
+    #[test]
     fn the_xlaserlab_e3s_messages() {
         // its Z moves, but for the speed values after the steps
         let sent = |r: Vec<u8>| r[4..14].to_vec();
@@ -822,7 +873,7 @@ mod tests {
         assert_eq!(q_pulse(50.0, 200.0), (960, 864));
         // a longer status than the COX's, with the same fields first
         let r = hex("fe ff 00 28 80 01 aa 05 00 00 03 00 00 00 00 00 00 00 00 00 7f f1 ff fc 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 af");
-        assert_eq!(parse_status(&r), Some(Status { state: 3, done: false, free: 0x7ff1 }));
+        assert_eq!(parse_status(&r), Some(Status { state: 3, done: false, free: 0x7ff1, inputs: Some(0xfffc0000) }));
     }
 
     #[test]
@@ -852,7 +903,7 @@ mod tests {
     #[test]
     fn status_replies() {
         let r = hex("fe ff 00 14 80 01 aa 05 00 00 04 00 00 00 00 00 00 00 00 00 7f b5");
-        assert_eq!(parse_status(&r), Some(Status { state: 4, done: false, free: 0x7fb5 }));
+        assert_eq!(parse_status(&r), Some(Status { state: 4, done: false, free: 0x7fb5, inputs: None }));
         let r = hex("fe ff 00 14 80 01 aa 05 00 00 01 00 00 00 00 00 00 00 01 00 7f ff");
         assert_eq!(parse_status(&r).map(|s| s.done), Some(true));
     }

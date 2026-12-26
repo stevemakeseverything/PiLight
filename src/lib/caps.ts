@@ -18,7 +18,9 @@ export type MeasureHow =
   /** `distance`: what the sensor reads in focus, mm; without it, it's only read */
   | { kind: "sensor"; distance?: number; steps?: number }
   /** the controller's own auto focus (Ruida) */
-  | { kind: "own" };
+  | { kind: "own" }
+  /** the Mecpow X1: told the material's height on a card output, it sets its head itself */
+  | { kind: "height"; height: number; output: number; maxHeight: number };
 
 /** How to ask this laser to measure, from its capabilities (null: it doesn't; type the height). */
 export function measureHow(c: Caps): MeasureHow | null {
@@ -160,6 +162,9 @@ export interface LinkCaps {
   /** PiLight can't move the head over it: no jog or home buttons (the xTool V2 and Aliencell Wi-Fi connections) */
   noJog: boolean;
 }
+
+/** A laser that sets its own head height once it's told the material's (BSL card with a focus output: the Mecpow X1). */
+export const takesHeight = (m: Machine | null | undefined) => m?.controller === "bsl" && (m.galvo?.focusOutput ?? -1) >= 0;
 
 export function linkCaps(s: { connKind?: string | null; machine?: Machine | null }): LinkCaps {
   const m = s.machine;
