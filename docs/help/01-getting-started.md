@@ -159,11 +159,19 @@ follow it.
 
 If you close the window, **View ▸ Virtual Laser** (**⌘2** / Ctrl+2) brings it back, burns and all.
 
-In the Virtual Laser window, drag to turn the view, right-drag to move it, and scroll to zoom. Along the bottom:
+Does your laser take several laser modules, such as a blue one and an infrared one? Add each as a laser of its own: in
+**Device Settings**, click **Duplicate**, then change the name, **Device type** and **Laser power**. Each then has its own settings
+and its own virtual laser.
 
-- **Material:** the list on the left picks what's on the bed: **Plywood 3 mm**, **MDF 3 mm**, **Black acrylic**,
-  **Anodized aluminum**, **Stainless steel** or **Slate**. Each shows burns its own way, such as dark marks on wood or
-  light marks on black acrylic.
+In the Virtual Laser window, drag to turn the view, right-drag to move it, and scroll to zoom. Along the top:
+
+- **Material:** the list on the left picks what's on the bed: woods, cardboard, leather, denim, acrylic, glass, slate,
+  coated metal, or bare steel, aluminum, brass and copper. Each shows marks its own way, such as dark ones on wood or light
+  ones on black acrylic. PiLight remembers the choice for each laser. If your type of laser hardly marks a material, such
+  as a blue diode laser on brass, the window says so and the job leaves almost nothing.
+- **New Material…** makes one of your own, starting from the one on the bed: its name, its color and the color of the
+  marks, its surface, its thickness, how easily it marks and whether a laser can cut it. The pencil beside the list
+  changes or deletes it. This is only for the picture: it isn't a guide to speed and power for your laser.
 - **Instant preview** draws the whole job at once, without waiting for it to run. It always starts from fresh
   material, so you see the job as it will come out.
 - A long job with many passes, such as a deep engraving, runs with fewer passes here so every layer gets its turn within a

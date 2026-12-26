@@ -1421,6 +1421,24 @@ function check(ok: unknown, what: string) {
     check(!L.canPaste(doc, "b") && L.canPaste(doc, "a"), "an Image layer's settings don't go on shapes");
   }
 
+  // the Virtual Laser's materials
+  {
+    const M = await import("../src/lib/simMaterials");
+    const good = { id: "own-1", name: " Ash ", base: "#AABBCC", mark: "#000000", look: "grain", marks: "easily", cuts: true, thickness: 4 };
+    const l = M.readOwn([good, good, { ...good, id: "own-2", base: "red", mark: 5, look: "x", marks: "toString", cuts: 1, thickness: -1 }, { ...good, id: "plywood" }, { ...good, id: "own-3", name: " " }, null, 5]);
+    check(l.length === 2 && l[0].name === "Ash" && l[0].base === "#AABBCC", "materials are read once each, and only the user's");
+    check(l[1].base === "#d8b07c" && l[1].mark === "#2a1608" && l[1].look === "plain" && l[1].marks === "normally" && l[1].cuts === false && l[1].thickness === 3, "what can't be right is put right");
+    check(M.readOwn("x").length === 0 && M.readOwn(null).length === 0, "none saved, or a broken list");
+    const two = M.simMaterial(l[0]), thick = M.simMaterial({ ...l[0], thickness: 8 }), whole = M.simMaterial({ ...l[0], cuts: false });
+    check(thick.cut === 2 * two.cut! && whole.cut === undefined, "a thicker one takes more to cut");
+    for (const [k, m] of Object.entries(M.BUILT_IN)) {
+      check(/^#[0-9a-f]{6}$/.test(m.base) && /^#[0-9a-f]{6}$/.test(m.mark) && m.e0 > 0 && (m.cut === undefined || m.cut > 4 * m.e0) && m.thickness > 0, `${k} can be drawn`);
+      const own = M.likeThis("own-x", m, "Mine"), back = M.simMaterial(own);
+      check(M.readOwn([own]).length === 1 && back.base === m.base && !!back.cut === !!m.cut && back.e0 / m.e0 < 2.1 && m.e0 / back.e0 < 2.1, `one made from ${k} is like it`);
+    }
+    check(M.usualMaterial({ motion: "galvo", kind: "fiber" }) === "stainless" && M.usualMaterial({ motion: "galvo", kind: "co2" }) === "plywood" && M.usualMaterial({ motion: "gantry", kind: "diode" }) === "plywood", "what starts on the bed");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

@@ -15,36 +15,63 @@ import { themeColor, useThemeSeq } from "../lib/themes";
 import type { Machine } from "../lib/types";
 import appIcon from "../assets/app-icon.svg";
 import { ICON_BLUE } from "../lib/themes";
-
-interface Mat {
-  name: string;
-  base: string;
-  grain?: string;
-  brushed?: boolean;
-  mark: string;
-  /** fluence (J/mm²) giving ~63 % mark darkness */
-  e0: number;
-  /** fluence that cuts through */
-  cut?: number;
-  thickness: number;
-}
-
-const MATERIALS: Record<string, Mat> = {
-  plywood: { name: "Plywood 3 mm", base: "#d8b07c", grain: "#b98a52", mark: "#2a1608", e0: 0.6, cut: 25, thickness: 3 },
-  mdf: { name: "MDF 3 mm", base: "#a98563", mark: "#1c0f06", e0: 0.5, cut: 30, thickness: 3 },
-  acrylic: { name: "Black acrylic", base: "#141416", mark: "#d6d6d6", e0: 0.9, cut: 20, thickness: 3 },
-  anodized: { name: "Anodized aluminum", base: "#1b1f27", mark: "#eceff3", e0: 0.35, thickness: 1.5 },
-  stainless: { name: "Stainless steel", base: "#b7bbc1", brushed: true, mark: "#26272b", e0: 1.2, thickness: 1.5 },
-  slate: { name: "Slate", base: "#3b3f45", mark: "#cfd3d8", e0: 0.8, thickness: 5 },
-};
+import { BUILT_IN, likeThis, onBed, ownMaterials, saveOwn, setOnBed, simMaterial, usualMaterial, type OwnMaterial, type SimMaterial } from "../lib/simMaterials";
+import { layerFieldsFor } from "../lib/pidev/layerFields";
+import { SimMaterialEditor } from "./SimMaterialEditor";
+import { MenuIcon } from "./MenuIcon";
 
 const BEAM_COLOR: Record<string, number> = { diode: 0x6a5cff, co2: 0xff5a2a, fiber: 0xfff0c0, mopa: 0xfff0c0, uv: 0xb070ff };
+
+/** PiLight's own materials, by name in the user's language */
+const NAMES = (): Record<string, string> => ({
+  plywood: tr("Plywood 3 mm"),
+  mdf: tr("MDF 3 mm"),
+  basswood: tr("Basswood 3 mm"),
+  walnut: tr("Walnut"),
+  bamboo: tr("Bamboo"),
+  cork: tr("Cork"),
+  cardboard: tr("Cardboard"),
+  leather: tr("Leather"),
+  fabric: tr("Denim"),
+  rubber: tr("Stamp rubber"),
+  acrylic: tr("Black acrylic"),
+  clear: tr("Clear acrylic"),
+  glass: tr("Glass"),
+  slate: tr("Slate"),
+  tile: tr("White tile, painted black"),
+  anodized: tr("Anodized aluminum"),
+  coated: tr("Powder-coated steel"),
+  stainless: tr("Stainless steel"),
+  aluminum: tr("Bare aluminum"),
+  brass: tr("Brass"),
+  copper: tr("Copper"),
+});
+
+/** The user's own materials, the same in every virtual laser's view */
+const OWN_CHANGED = "pilight-own-materials";
+function useOwn(): [OwnMaterial[], (l: OwnMaterial[]) => void] {
+  const [own, setOwn] = useState(ownMaterials);
+  useEffect(() => {
+    const read = () => setOwn(ownMaterials());
+    window.addEventListener(OWN_CHANGED, read);
+    return () => window.removeEventListener(OWN_CHANGED, read);
+  }, []);
+  return [own, (l) => { saveOwn(l); window.dispatchEvent(new Event(OWN_CHANGED)); }];
+}
+/** Its light goes through this material or bounces off. Not said of a laser with two sources: either may be used. */
+const barelyMarks = (m: Machine, mat: SimMaterial) => !!mat.hardly?.includes(m.kind) && !layerFieldsFor(m).has("laserSource");
 
 /** One virtual laser. Not `shown`: it keeps its burns, and goes on burning, unseen. */
 export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const { machine } = src;
-  const [matKey, setMatKey] = useState<string>("plywood");
+  const [own, setOwn] = useOwn();
+  const [picked, setPicked] = useState(() => onBed(machine.id));
+  const [editing, setEditing] = useState<{ material: OwnMaterial; isNew: boolean } | null>(null);
+  const mine = own.find((o) => o.id === picked);
+  const matKey = mine ? mine.id : picked && Object.prototype.hasOwnProperty.call(BUILT_IN, picked) ? picked : usualMaterial(machine);
+  const mat = mine ? simMaterial(mine) : BUILT_IN[matKey], names = NAMES();
+  const setMatKey = (k: string) => { setPicked(k); setOnBed(machine.id, k); };
   const [showTravel, setShowTravel] = useState(false);
   // the slider's own value while it's dragged; the main window keeps the speed
   const [speed, setSpeedNow] = useState(src.speed);
@@ -53,21 +80,19 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
   const [previewing, setPreviewing] = useState(false);
   const api = useRef<{ clear: () => void; preview: () => Promise<void>; setTravel: (b: boolean) => void; setBackdrop: () => void; setShown: (b: boolean) => void } | null>(null);
 
-  useEffect(() => {
-    setMatKey(machine.motion === "galvo" ? "stainless" : "plywood");
-  }, [machine.id]);
+  useEffect(() => setPicked(onBed(machine.id)), [machine.id]);
 
   // rebuilt when anything it draws from changes (turning the rotary on or off, its sizes, the work area…),
   // not just when another laser is picked; a rebuild starts on fresh material
   const sceneKey = JSON.stringify([machine.id, machine.bedW, machine.bedH, machine.kind, machine.motion, machine.origin, machine.spot, machine.watts, machine.rotary]);
   useEffect(() => {
     if (!host.current) return;
-    const s = build(host.current, src, MATERIALS[matKey]);
+    const s = build(host.current, src, mat);
     api.current = s;
     s.setTravel(showTravel);
     s.setShown(shown);
     return s.dispose;
-  }, [sceneKey, matKey]);
+  }, [sceneKey, matKey, JSON.stringify(mat)]);
 
   useEffect(() => api.current?.setTravel(showTravel), [showTravel]);
   useEffect(() => api.current?.setShown(shown), [shown]);
@@ -78,7 +103,12 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
     <div className={`sim-wrap ${shown ? "" : "away"}`}>
       <div ref={host} className="sim-host" />
       <div className="sim-toolbar">
-        <PopSelect className="auto" value={matKey} onChange={setMatKey} hint={tr("Material on the bed")} options={Object.entries(MATERIALS).map(([k, m]) => ({ value: k, label: m.name }))} />
+        <PopSelect className="auto" value={matKey} onChange={setMatKey} hint={tr("Material on the bed")} options={[
+          ...own.map((o) => ({ value: o.id, label: o.name, group: tr("Your materials") })),
+          ...Object.keys(BUILT_IN).map((k) => ({ value: k, label: names[k], group: own.length ? tr("PiLight's materials") : undefined })),
+        ]} />
+        {mine && <button className="icon-btn" title={tr("Edit this material")} aria-label={tr("Edit this material")} onClick={() => setEditing({ material: mine, isNew: false })}><MenuIcon id="edit.pencil" size={16} /></button>}
+        <button className="btn small" title={tr("Make a material of your own, starting from the one on the bed")} onClick={() => setEditing({ material: likeThis(`own-${Date.now().toString(36)}`, mat, tr("My material")), isNew: true })}>{tr("New Material…")}</button>
         <button
           className="btn small"
           disabled={previewing}
@@ -105,6 +135,14 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
           <b>{speed}×</b>
         </label>
       </div>
+      {barelyMarks(machine, mat) && <div className="sim-note">{tr("This type of laser hardly marks this material.")}</div>}
+      {editing && (
+        <SimMaterialEditor
+          material={editing.material} isNew={editing.isNew} onClose={() => setEditing(null)}
+          onSave={(m) => { setOwn(editing.isNew ? [...own, m] : own.map((o) => (o.id === m.id ? m : o))); setMatKey(m.id); setEditing(null); }}
+          onDelete={() => { setOwn(own.filter((o) => o.id !== editing.material.id)); setMatKey(usualMaterial(machine)); setEditing(null); }}
+        />
+      )}
       <div className="sim-help">{tr("Drag to orbit · right-drag to pan · scroll to zoom. Press")}{" "}<b>{tr("Start simulation")}</b>{" "}{tr("in the Job panel to watch the job run.")}</div>
     </div>
   );
@@ -118,8 +156,12 @@ function hexColor(css: string): string {
   return g.fillStyle;
 }
 
-function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
+const darker = (hex: string) => `#${new THREE.Color(hex).multiplyScalar(0.6).getHexString()}`;
+
+function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
   const m: Machine = src.machine;
+  // what reaches the material: hardly anything, if this laser's light doesn't take to it
+  const watts = m.watts * (barelyMarks(m, mat) ? 0.02 : 1);
   const W = m.bedW, H = m.bedH, big = Math.max(W, H);
   const galvo = m.motion === "galvo";
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -186,8 +228,8 @@ function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
     bctx.fillRect(0, 0, cw, ch);
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    if (mat.grain) {
-      bctx.strokeStyle = mat.grain;
+    if (mat.look === "grain") {
+      bctx.strokeStyle = mat.grain ?? darker(mat.base);
       for (let i = 0; i < 260; i++) {
         bctx.globalAlpha = 0.05 + rnd() * 0.12;
         bctx.lineWidth = 1 + rnd() * 4 * pxPerMm;
@@ -198,7 +240,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
         bctx.stroke();
       }
     }
-    if (mat.brushed) {
+    if (mat.look === "metal") {
       bctx.strokeStyle = "#ffffff";
       for (let i = 0; i < 1500; i++) {
         bctx.globalAlpha = 0.03 + rnd() * 0.05;
@@ -216,7 +258,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const sideMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(mat.base).multiplyScalar(0.8), roughness: 0.8 });
-  const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: mat.brushed ? 0.35 : 0.85, metalness: mat.brushed || mat.name.includes("alum") ? 0.5 : 0 });
+  const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: mat.look === "metal" ? 0.35 : 0.85, metalness: mat.look === "metal" ? 0.2 : mat === BUILT_IN.anodized ? 0.5 : 0 });
   const slab = new THREE.Mesh(new THREE.BoxGeometry(W, mat.thickness, H), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
   slab.position.y = -mat.thickness / 2;
   // ---- rotary: a cylinder on rollers or in a chuck, axis along X
@@ -416,7 +458,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
 
   const fluence = (power: number, feedMmMin: number) => {
     const v = Math.max(feedMmMin / 60, 0.01);
-    return (power * m.watts) / v / Math.max(m.spot, 0.02);
+    return (power * watts) / v / Math.max(m.spot, 0.02);
   };
 
   // the mark's color, for blending pixels by their energy
@@ -447,7 +489,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: Mat) {
     let [bx, by] = toC(s[2], s[3]);
     if (rot && Math.abs(bx - ax) > cw / 2) bx += bx > ax ? -cw : cw; // crosses the seam: unwrap
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay))));
-    const per = (p * m.watts * Math.max(len, 1e-3)) / v / n / pxArea;
+    const per = (p * watts * Math.max(len, 1e-3)) / v / n / pxArea;
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / n;
       let px = Math.floor(ax + (bx - ax) * t);
