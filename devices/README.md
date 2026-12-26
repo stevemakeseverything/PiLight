@@ -53,6 +53,7 @@ same laser as before, for every power. Where the data came from:
   - NEJE Master 2S Plus: an owner's laser test, all five steps, 2026-12-24 (set up as an Acmer P1, which stays unverified).
   - Atomstack A10 Pro: confirmed by an owner, 2026-12-23.
   - NEJE Master 3 Max: confirmed by an owner over USB, 2026-12-25.
+  - Monport Mega S: confirmed by an owner over USB, 2026-12-26.
 - FLUX Beambox (2026-12-25): the baud rate, work area, origin and start and end G-code from FLUX's LightBurn device file, posted
   by an owner. FLUX's own site wasn't read. Not tried with PiLight yet.
 - AlgoLaser Pixi (2026-12-19): work area and powers from AlgoLaser's site. The 15 W infrared Pixi isn't included.

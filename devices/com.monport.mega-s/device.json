@@ -1,12 +1,13 @@
 {
   "pidev": 1,
   "id": "com.monport.mega-s",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manufacturer": "Monport",
   "model": "Mega S",
   "author": "PiLight",
   "app": "M-Design Hub",
-  "about": "70 W CO2 laser, over USB or Wi-Fi. Before the first job, and for each new thickness, put the material under the ranging red light and press the Measure thickness macro in the Console. Every job starts with Monport's auto focus, which lowers the head to the thickness last measured, so an old measurement can put it at the wrong height. For Wi-Fi, join it to your network in M-Design Hub first. Camera: line it up in Calibrate Laser as a network camera at http://ADDRESS:8001/correctCapture, with the laser's IP address; if you've wired it to the computer, pick it as a USB camera. Rotary: choose A axis in the Rotary pane. Not tried with PiLight yet: start at low power on scrap.",
+  "about": "70 W CO2 laser, over USB or Wi-Fi. Before the first job, and for each new thickness, put the material under the ranging red light and press the Measure thickness macro in the Console. Every job starts with Monport's auto focus, which lowers the head to the thickness last measured, so an old measurement can put it at the wrong height. For Wi-Fi, join it to your network in M-Design Hub first. Camera: line it up in Calibrate Laser as a network camera at http://ADDRESS:8001/correctCapture, with the laser's IP address; if you've wired it to the computer, pick it as a USB camera. Rotary: choose A axis in the Rotary pane. An owner has confirmed that it works with PiLight over USB.",
+  "verified": true,
   "laser": {
     "kind": "co2",
     "motion": "gantry",
