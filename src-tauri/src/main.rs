@@ -1032,6 +1032,13 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
         });
     #[cfg(windows)]
     let main = main.additional_browser_args(BROWSER_ARGS);
+    // macOS and Windows ask the user themselves; WebKitGTK refuses a camera unless the program says yes (PiLight#209).
+    // Only PiLight's own page is ever in this window (`own_page`), and it opens a camera only when the user picks one.
+    #[cfg(target_os = "linux")]
+    let main = main.on_permission_request(|_, kind| match kind {
+        tauri::webview::PermissionKind::Camera => tauri::webview::PermissionResponse::Allow,
+        _ => tauri::webview::PermissionResponse::Default,
+    });
     let main = main.build()?;
     // WebKitGTK lets a page open windows only right after a click, unless told: not at start or from the View menu
     #[cfg(target_os = "linux")]
@@ -1782,11 +1789,24 @@ mod tests {
     }
 }
 
+/// Linux with NVIDIA's own driver: the window can freeze after a few seconds, because of how WebKitGTK shares its
+/// picture with the graphics card (PiLight#209). Its older way works. A value the user has set stays.
+#[cfg(target_os = "linux")]
+fn avoid_nvidia_freeze() {
+    const OLDER_WAY: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    if std::path::Path::new("/sys/module/nvidia").exists() && std::env::var_os(OLDER_WAY).is_none() {
+        std::env::set_var(OLDER_WAY, "1");
+    }
+}
+
 fn main() {
     // `pilight --mcp`: an AI assistant's connection to the running PiLight (no window)
     if std::env::args().skip(1).any(|a| a == "--mcp") {
         std::process::exit(mcp::stdio_bridge());
     }
+    // before anything starts a thread or a window
+    #[cfg(target_os = "linux")]
+    avoid_nvidia_freeze();
     // macOS 27+: keep the menu icons (it hides them otherwise)
     menu_images::force_visible();
     // no Start Dictation / Emoji & Symbols in the Edit menu

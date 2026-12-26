@@ -81,7 +81,8 @@ and anything newer, on a 64-bit Intel or AMD computer, and for a Raspberry Pi 4 
 - **Ubuntu, Debian, Mint:** download `PiLight_<version>_amd64.deb` and install it in a terminal with
   `sudo apt install ./PiLight_<version>_amd64.deb`
 - **Other distributions:** download `PiLight_<version>_amd64.AppImage`, make it executable with
-  `chmod +x PiLight_<version>_amd64.AppImage`, and run it.
+  `chmod +x PiLight_<version>_amd64.AppImage`, and run it. If your system can use the `.deb`, choose that: a USB camera
+  may not show up in the AppImage.
 - **Raspberry Pi and other 64-bit ARM computers:** download `PiLight_<version>_arm64.deb` and install it with
   `sudo apt install ./PiLight_<version>_arm64.deb` (a Raspberry Pi 4 or 5 needs the 64-bit Raspberry Pi OS, 12 or
   newer). Other ARM systems: `PiLight_<version>_aarch64.AppImage`. On a Pi 4 the 3D view takes a few seconds to open.

@@ -125,6 +125,7 @@ export function openCameraSizes(): { max: { w: number; h: number } | null; now: 
 /** What went wrong with opening a camera, in words. */
 export function cameraError(e: unknown): string {
   const name = (e as DOMException)?.name;
+  if (name === "NotAllowedError" && /Linux/.test(navigator.userAgent)) return tr("PiLight isn't allowed to use the camera. You can allow it in your system's privacy settings.");
   if (name === "NotAllowedError") return tr("Camera access was refused. Allow PiLight in System Settings → Privacy & Security → Camera, then try again.");
   if (name === "NotReadableError" || name === "AbortError") return tr("The camera is there, but it didn't start. Close other programs that use it, plug it straight into the computer (not the laser's USB hub), or choose a smaller picture size.");
   if (name === "NotFoundError" || name === "OverconstrainedError") return tr("The camera isn't available — is it plugged in?");
