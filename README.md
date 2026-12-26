@@ -58,6 +58,40 @@ core in a native desktop app (Tauri 2).
 
 ## What's new
 
+### 1.2.0
+
+- **Optimize Nodes:** draws the selected shapes with far fewer nodes and shows how many it saves before you press Optimize. It also finds
+  circles, rectangles and stars and gives them their settings back. It's in the **Tools** menu.
+- **Smoother tracing:** **Trace Image** now follows the real edge of the picture, with smooth curves, sharp corners and single
+  straight lines.
+- **See where a point will snap:** a small square and a label show it before you click. Points now snap to end points and midpoints too.
+- **Guidelines:** drag one out of a ruler and line things up with it. They're never engraved or cut.
+- **Lines join up:** a line or curve drawn onto the end of an open line becomes part of it.
+- **Copy a layer's settings:** right-click a layer, choose **Copy Settings**, then paste them on another layer, page or tab.
+- **SVG export keeps curves:** curves stay curves, and circles and ellipses stay what they are.
+- **21 materials in the Virtual Laser,** from leather to brass, and **New Material…** makes your own. Long jobs now show every layer.
+- **TopWisdom lasers over USB:** move the head, frame and send jobs to lasers such as the Monport Reno45 Pro. PiLight can't pause, stop
+  or home them, so use the laser's own buttons.
+- **Plasma cutting:** arcs in the file, a cutting direction, a second lead-in shape, a torch off delay, and plasma settings in the Material Library.
+- **Blade cutters:** PiLight points the blade the right way before each cut, can lift it at corners, and saves a test F that shows
+  whether anything comes out mirrored. **Line up the blade first** adds a short cut beside the design and is on from the start.
+- **Smoother curves on galvo lasers with a BSL card:** the laser now waits at corners only. Curves come out lighter than before, so
+  settings tuned for small text may need a little more power.
+- **xTool F2 Ultra:** fixes the likely cause of stripes on the laser's screen after a job. ELI7F tracked it down. Thank you!
+- **User origin:** until you set one, it's now the laser's own zero, no longer always the design's back left corner. If you use it without
+  setting it, press **Frame** first to see where the job lands.
+- **A clearer preview:** a job that starts from the head or your origin is no longer shown hanging off the work area, and
+  **Zoom to Design** fills the window with it.
+- **When a laser doesn't answer,** PiLight says so and what to check. On a Ruida that's slow to answer Stop, the warning goes away once it has stopped.
+- **More lasers:** the FLUX Beambox is new. The Monport Mega S, NEJE Master 3 Max and OMTech Pronto 75 are marked as working. The
+  Pronto 75's zero is now at the rear left. The TwoTrees TS2 has an Autofocus macro.
+- **Also:** zoom out further, and with plain **+** and **-**. Offset Fill layers from LightBurn come in as fills. You can box-select nodes inside a
+  filled shape. On Linux, the `.deb` lets PiLight use a USB camera, and PiLight avoids a freeze with NVIDIA's driver.
+
+Not tried on a real machine yet: TopWisdom over USB, the plasma and blade cutter changes, the FLUX Beambox, the TS2 Autofocus macro, the new
+F2 Ultra screen picture, the Ruida Stop change, the User origin change, and the Linux camera and NVIDIA fixes. The BSL change has engraved a
+square on one laser. Stay at the machine, and start with a small job at low power.
+
 ### 1.1.0
 
 - **Marlin and Smoothieware lasers:** PiLight now drives lasers on 3D printer boards (Marlin) and K40 upgrade boards (Smoothieware), over USB
