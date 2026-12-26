@@ -335,7 +335,7 @@ It happens straight away, without waiting for **OK**.
 ### Workspace
 
 - **Grid & snapping:** **Show the grid**, **Snap to the grid**, **Grid snap step** (0 picks one for you: 1 mm, or
-  1/16 in when you work in inches), and **Snap to objects (edges and centers)**. Hold **Alt** while dragging to skip
+  1/16 in when you work in inches), and **Snap to objects (edges, centers, end points and midpoints)**. Hold **Alt** while dragging to skip
   snapping for that move.
 - **Drawing:** **Switch to the Select tool after drawing a shape**. With it off, the drawing tool stays on so you can
   draw several shapes in a row.

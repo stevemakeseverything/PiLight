@@ -1366,6 +1366,22 @@ function check(ok: unknown, what: string) {
     const f = snapPoint({ x: 30.3, y: 90.4 }, lines, 3, null);
     check(f.at.x === 30.3 && f.at.y === 90.4 && !f.grid, "nothing near and no grid: where the mouse is");
     check(nearestLine([10, 49], lines.x, 2)?.d === 1 && nearestLine([10], lines.x, 2) === null, "any of a box's lines");
+    // an outline's own points: ends, corners and middles
+    const { spotsOf, nearestSpot } = await import("../src/lib/snap");
+    const { ellipseNodes, withNodes } = await import("../src/lib/bezier");
+    const said = (paths: any[]) => spotsOf(paths).map((q) => `${q.what} ${+q.x.toFixed(2)},${+q.y.toFixed(2)}`).join(" | ");
+    const open = [{ closed: false, pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 20 }] }];
+    check(said(open) === "end 0,0 | mid 5,0 | end 10,0 | mid 10,10 | end 10,20", `an open line's ends, corner and middles (${said(open)})`);
+    const box4 = [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 8 }, { x: 0, y: 8 }, { x: 0, y: 0 }] }];
+    check(spotsOf(box4).length === 8 && spotsOf(box4) === spotsOf(box4), "a box that repeats its first point: four corners, four middles, worked out once");
+    const round = [{ closed: true, pts: Array.from({ length: 90 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 45), y: Math.sin((i * Math.PI) / 45) })) }];
+    check(spotsOf(round).length === 0, "a curve made of short lines has none of its own");
+    const circle = [withNodes(ellipseNodes(0, 0, 10, 10), true)];
+    check(spotsOf(circle).filter((q) => q.what === "end").length === 4 && spotsOf(circle).every((q) => Math.abs(Math.hypot(q.x, q.y) - 10) < 0.01), "a circle's quarters and their middles, on the circle");
+    const near = nearestSpot({ x: 9.2, y: 0.5 }, [spotsOf(open)], 2);
+    check(near?.what === "end" && near.x === 10 && nearestSpot({ x: 5, y: 0.5 }, [spotsOf(open)], 2)?.what === "mid" && !nearestSpot({ x: 5, y: 0.5 }, [spotsOf(open)], 4), "the nearest one; not the middle of a short line");
+    const on = snapPoint({ x: 9.2, y: 0.5 }, lines, 3, whole, near);
+    check(on.at.x === 10 && on.at.y === 0 && on.x?.what === "end" && !on.grid, "before the lines and the grid");
     const tri = [{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 9 }];
     check(closesAt(tri, { x: 1, y: 1 }, 2) === tri[0] && !closesAt(tri, { x: 3, y: 1 }, 2) && !closesAt(tri.slice(0, 2), { x: 0, y: 0 }, 2), "closes near the first point, once there are three");
   }

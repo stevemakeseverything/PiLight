@@ -18,10 +18,11 @@ bottom of the design area shows where the pointer is.
   area and **View ▸ Zoom to Selection** (**⇧⌘0**, Ctrl+Shift+0) fills the view with what's selected.
 - **Pan** (move the view) by holding Space and dragging, or with the scroll wheel. Whether scrolling pans or zooms is
   set in **Preferences… ▸ General ▸ Mouse wheel**.
-- **Snapping** pulls what you draw or drag onto the grid and onto the edges and centers of other objects. Turn either
+- **Snapping** pulls what you draw or drag onto the grid and onto the edges and centers of other objects. Points you
+  draw also snap to the ends and middles of the lines and curves in other objects, corners included. Turn either
   on or off in **Preferences… ▸ Workspace ▸ Grid & snapping**. Hold Alt while dragging to skip snapping for that move.
   With a drawing tool or Measure, a small square shows where a click will put the point before you click, with a label
-  saying what it snaps to (**Object edge**, **Object center**, **Guideline**, **Work area** or **Grid**). A ring and
+  saying what it snaps to (**End point**, **Midpoint**, **Object edge**, **Object center**, **Guideline**, **Work area** or **Grid**). A ring and
   **Close the shape** show when a click will join the line to its first point.
 
 You can also drop files from your computer straight onto the window to import them (see

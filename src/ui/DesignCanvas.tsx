@@ -14,7 +14,7 @@ const boxTouches = (a: Pt, b: Pt) => { const m = getPrefs().boxSelect; return m 
 
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 import { useThemeSeq } from "../lib/themes";
-import { closesAt, nearestLine, snapPoint, type SnapLines, type Snapped } from "../lib/snap";
+import { closesAt, nearestLine, nearestSpot, snapPoint, spotsOf, type SnapLines, type Snapped } from "../lib/snap";
 import { showCanvasMenu, showGuideMenu, showNodeMenu } from "./contextMenu";
 import { guideNear, guidesOf, placeGuide, rulerAt } from "../lib/guides";
 import { TextInPlace } from "./TextInPlace";
@@ -1238,7 +1238,14 @@ export function DesignCanvas() {
   const snapped = (p: Pt, off: boolean, exclude: Set<string> = new Set()): Snapped => {
     if (off) return { at: p, x: null, y: null, grid: false };
     const { xs, ys } = snapTargets(exclude);
-    return snapPoint(p, { x: xs, y: ys }, 7 / view.scale, getState().snapGrid ? snapTo : null);
+    const tol = 7 / view.scale;
+    // the outlines' own end points and midpoints, of the objects the point is on or beside
+    const near = !getState().snapObjects ? [] : getState().doc.items.flatMap((it) => {
+      if (it.kind !== "vector" || exclude.has(it.id) || !shown(it)) return [];
+      const b = itemBox(it);
+      return p.x > b.minX - tol && p.x < b.maxX + tol && p.y > b.minY - tol && p.y < b.maxY + tol ? [spotsOf(it.paths)] : [];
+    });
+    return snapPoint(p, { x: xs, y: ys }, tol, getState().snapGrid ? snapTo : null, nearestSpot(p, near, tol));
   };
   /** The dashed lines that show what a point is lined up with */
   const linesOf = (s: Snapped): Guide[] => [...(s.x ? [{ axis: "x" as const, at: s.x.at }] : []), ...(s.y ? [{ axis: "y" as const, at: s.y.at }] : [])];
@@ -1890,7 +1897,7 @@ export function DesignCanvas() {
   /** "Edge · Center": what the point snaps to. The grid's name only when its steps are far enough apart to see. */
   const aimLabel = (a: NonNullable<typeof aim>): string => {
     if (a.close) return t("Close the shape");
-    const name = { edge: t("Object edge"), center: t("Object center"), guide: t("Guideline"), area: t("Work area") };
+    const name = { edge: t("Object edge"), center: t("Object center"), guide: t("Guideline"), area: t("Work area"), end: t("End point"), mid: t("Midpoint") };
     const on = [...new Set([a.x, a.y].flatMap((l) => (l ? [name[l.what]] : [])))];
     if (a.grid && (getPrefs().snapStep || snapPitch(units)) * view.scale >= 10) on.push(t("Grid"));
     return on.join(" · ");
