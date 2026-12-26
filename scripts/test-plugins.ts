@@ -2,6 +2,7 @@
 // package may hold, and what the gate lets through. Run with `npm run test-plugins`.
 import { readFileSync } from "node:fs";
 import { Ended, Engine, LIMITS } from "../src/lib/plugins/engine";
+import { readDevices, readRequest } from "../src/lib/plugins/network";
 import { blockOf, readList, updateFor } from "../src/lib/plugins/online";
 
 let failed = 0, checks = 0;
@@ -177,6 +178,25 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
   {
     const b = await box(`nonsense here`);
     check(b.error && /line 1/.test(b.error.message), `a mistake in the file says where (${b.error?.message})`);
+  }
+  // ---- requests to devices on the network
+  {
+    const no = (url: unknown, o?: unknown) => { try { readRequest(url, o); return false; } catch { return true; } };
+    const U = "http://192.168.1.50/on", r = readRequest(U, { method: "POST", headers: { Authorization: "Bearer x" }, body: "{}", timeout: 2.5 });
+    check(r.url === U && r.method === "POST" && r.headers[0].join() === "Authorization,Bearer x" && r.body === "{}" && r.timeout === 2500, "a request is read");
+    check(readRequest(U, undefined).method === "GET" && readRequest(U, null).timeout === 10_000 && readRequest(U, {}).body === null, "a plain one is a GET, for ten seconds");
+    for (const u of [undefined, 5, "", "http://192.168.1.50/a b", "http://192.168.1.50/\r\nX: y", "http://192.168.1.50/\u202e", "h".repeat(5000)]) check(no(u), `no address: ${String(u).slice(0, 30)}`);
+    for (const o of [5, [], { method: "CONNECT" }, { method: "get" }, { method: ["GET"] }, { redirect: true }, { timeout: 0 }, { timeout: 31 }, { timeout: NaN }, { body: {} }, { body: "x" }, { method: "POST", body: "x".repeat(200_001) }, { headers: [] }, { headers: "x" }])
+      check(no(U, o), `not in a request: ${JSON.stringify(o).slice(0, 40)}`);
+    for (const h of [{ Host: "evil.com" }, { host: "x" }, { "Content-Length": "0" }, { "Transfer-Encoding": "chunked" }, { Connection: "upgrade" }, { "Proxy-Authorization": "x" }, { "X\r\nHost": "x" }, { "X-A": "a\r\nHost: b" }, { "X-A": 5 }, { "": "x" }, Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`X-${i}`, "1"]))])
+      check(no(U, { headers: h }), `not a header: ${JSON.stringify(h).slice(0, 40)}`);
+    check(readDevices(["192.168.1.50:80", "192.168.1.50:80", "[fd00::5]:80", 5, "a b", ""]).join() === "192.168.1.50:80,[fd00::5]:80" && readDevices("x").length === 0, "the devices allowed are read");
+    const b = await box(`pilight.commands.on("n", async () => { const r = await pilight.network.request("http://plug.local/", { method: "PUT" }); console.log(r.status, r.text); }); console.log(typeof fetch, typeof XMLHttpRequest, typeof WebSocket);`);
+    b.e.command(1, "n");
+    const c = b.calls[0];
+    check(c?.method === "network.request" && c.args[0] === "http://plug.local/" && c.args[1].method === "PUT", "a plugin asks PiLight for one");
+    b.e.answer(c.id, true, '{"status":200,"type":"","text":"ok"}', true);
+    check(b.logs.join() === "undefined undefined undefined,200 ok" && b.done[0]?.[1] === null, `and gets the answer, with nothing of its own to send with (${b.logs})`);
   }
   await (await import("./test-plugins-gate")).default(check);
   await (await import("./test-plugins-wasm")).default(check, wasm);

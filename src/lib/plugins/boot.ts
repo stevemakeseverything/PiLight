@@ -9,6 +9,7 @@ export const FUNCTIONS = {
   design: ["info", "list", "get", "add", "redraw", "update", "remove", "select", "group", "combine", "offset", "addLayer"],
   laser: ["current", "list"],
   ui: ["message", "form"],
+  network: ["request"],
 } as const;
 
 export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNative, hostAsk, infoText) {

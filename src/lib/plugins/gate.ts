@@ -1,7 +1,7 @@
 // The gate between plugins and PiLight: every request from a plugin's sandbox comes through `carryOut`, which checks its
 // permission and every value in it. What isn't in `CALLS` doesn't exist for a plugin: nothing here connects to, moves,
 // frames, starts or stops a laser, reads or writes a file, or changes a layer's speed or power, and none may be added
-// without its own rules (the plugin spec, "Security").
+// without its own rules (the plugin spec, "Security"). Requests to devices on the network are network.ts's and host.ts's.
 import { designOp, itemSummary, makeShape, makeText, placeDelta, svgPathData, layerForNew } from "../mcp";
 import { addItems, commit, getState, holdTab, newId, pickable, setState, tabHeld, toast } from "../store";
 import { UI_TOL, withNodes } from "../bezier";

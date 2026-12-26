@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
 import { setState, toast, useStore } from "../lib/store";
-import { blockedIn, checkList, fetchListed, installPlugin, readPluginFile, removePlugin, resumePlugins, setPluginOn, usePlugins, type Plugin } from "../lib/plugins/host";
+import { blockedIn, checkList, fetchListed, forgetDevice, installPlugin, readPluginFile, removePlugin, resumePlugins, setPluginOn, usePlugins, type Plugin } from "../lib/plugins/host";
 import { API } from "../lib/plugins/boot";
 import { PERMISSIONS, type Package } from "../lib/plugins/manifest";
 import { updateFor, type Listed } from "../lib/plugins/online";
@@ -92,7 +92,9 @@ export function PluginsDialog() {
             {pick.manifest.description && <p>{pick.manifest.description}</p>}
             <div>{t("It will be able to:")}</div>
             <Can p={pick} had={old || undefined} />
-            <p className="muted-text">{t("It can't start or move your laser, change speed or power, open files or go online.")}</p>
+            <p className="muted-text">{pick.manifest.permissions.includes("network.local")
+              ? t("It can't start or move your laser, change speed or power, open files or reach the internet. A device you allow could pass on what it's sent.")
+              : t("It can't start or move your laser, change speed or power, open files or go online.")}</p>
             {pick.signed !== null ? <p className="plugin-good">✓ {t("Checked by PiLight")}</p> : <p className="plugin-warn">{t("Nobody has checked this plugin. Install it only if you trust where it came from.")}</p>}
           </div>
         ) : browse && st.hasList ? (
@@ -149,6 +151,12 @@ export function PluginsDialog() {
                   {shown === id && (
                     <>
                       <Can p={p} />
+                      {p.devices.map((d) => (
+                        <div key={d} className="plugin-device">
+                          <span>{t("May talk to {device}", { device: d })}</span>
+                          <button className="btn small" onClick={() => forgetDevice(id, d)}>{t("Stop Allowing")}</button>
+                        </div>
+                      ))}
                       <div className="plugin-log">
                         {p.log.length ? p.log.map((l, i) => <div key={i} className={l.kind}>{new Date(l.at).toLocaleTimeString()} {l.text}</div>) : t("It hasn't said anything yet.")}
                       </div>

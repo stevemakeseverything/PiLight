@@ -29,6 +29,7 @@ mod store_app;
 mod device_index;
 mod plugin_key;
 mod net_camera;
+mod plugin_net;
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
@@ -2020,6 +2021,8 @@ fn main() {
             read_text_file,
             read_file_b64,
             net_camera::camera_url_photo,
+            plugin_net::plugin_device,
+            plugin_net::plugin_request,
             write_file_b64,
             library_load,
             library_save,

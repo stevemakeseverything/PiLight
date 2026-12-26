@@ -4,6 +4,7 @@
 // official builds (plugin_key.rs).
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { ask } from "@tauri-apps/plugin-dialog";
 import wasmUrl from "@jitl/quickjs-wasmfile-release-sync/wasm?url";
 import { getState, setState, toast, type Tool } from "../store";
 import { getPrefs } from "../prefs";
@@ -18,6 +19,7 @@ import { readForm, readPreview, readToolView, valuesOf, type Form, type Preview,
 import { carryOut, isWrite, laserOut, rate, type Caller } from "./gate";
 import { iconFile } from "./icon";
 import { plain } from "./check";
+import { readDevices, readRequest } from "./network";
 import { blockOf, readBlocked, readList, type Block, type Listed, type PluginList } from "./online";
 import { tryPlugins, whyWithout } from "./startup";
 import { stepping, type StepResult, type Stepper } from "./steps";
@@ -34,6 +36,8 @@ export interface Plugin extends Package {
   /** what each of its panels says now, and its fields' values (remembered) */
   views: Record<string, Preview>;
   values: Record<string, Values>;
+  /** the devices on the network the user lets it talk to ("192.168.1.50:80") */
+  devices: string[];
   /** which time it was read: another each time it's installed */
   stamp: number;
 }
@@ -95,7 +99,7 @@ class Running implements Caller {
   private watch = 0;
   private asked: { id: number; method: string; args: string }[] = [];
   private busy = false;
-  private runs = new Map<number, { tab: string; command: { title: string }; changes: number; forms: number; canceled: boolean; tool?: Tool; step?: { quiet: boolean; done(r: StepResult): void; fail(e: Error): void } }>();
+  private runs = new Map<number, { tab: string; command: { title: string }; changes: number; forms: number; canceled: boolean; refused?: Set<string>; tool?: Tool; step?: { quiet: boolean; done(r: StepResult): void; fail(e: Error): void } }>();
   /** its open window: the request it came with, whether a picture is on its way, and the values to ask about next */
   private form: { id: number; asked: boolean; next: Values | null } | null = null;
   private seq = 0;
@@ -107,6 +111,9 @@ class Running implements Caller {
   /** the tool being dragged with: whether a picture of it is on its way, and where the mouse has got to since */
   private tool: { id: string; asked: boolean; next: string | null } | null = null;
   private ownWrites = rate(30, 10_000);
+  /** its requests to devices under way, and whether the user is being asked about one */
+  private sending = 0;
+  private asking = false;
 
   constructor(private p: Package) {
     this.id = p.manifest.id;
@@ -187,6 +194,12 @@ class Running implements Caller {
       try {
         // answered when the user closes it; the plugin's other requests go on meanwhile
         if (method === "ui.form") { this.openForm(id, args); continue; }
+        // a slow device doesn't hold up its other requests either
+        if (method === "network.request") {
+          void this.request(args).then((r) => [true, JSON.stringify(r)] as const, (e) => [false, e instanceof Error ? e.message : String(e)] as const)
+            .then(([ok, text]) => { if (this.worker) this.send({ do: "answer", id, ok, text, long: this.runs.size > 0 }); });
+          continue;
+        }
         text = JSON.stringify(await this.carry(method, args)) ?? "null";
       } catch (e) {
         ok = false;
@@ -255,6 +268,56 @@ class Running implements Caller {
     } finally {
       watcher?.flush(this.id);
     }
+  }
+
+  // -------- devices on the network
+
+  private async request(args: string): Promise<unknown> {
+    if (!this.can("network.local")) throw new Error("network.request needs the permission network.local in plugin.json.");
+    if (args.length > 1_000_000) throw new Error("That's too much data in one request.");
+    const [url, options] = JSON.parse(args) as unknown[], request = readRequest(url, options);
+    if (this.sending >= 4) throw new Error("Four requests are under way already: wait for one to finish (await).");
+    if (asksOften.busy(this.id)) throw new Error("Too many requests: 50 in 10 seconds at most.");
+    this.sending++;
+    try {
+      const device = await invoke<string>("plugin_device", { url: request.url });
+      await this.allow(device);
+      const { machines, address } = getState();
+      return await invoke("plugin_request", { request, allowed: find(this.id)?.devices ?? [], lasers: [...machines.map((m) => m.address ?? ""), address ?? ""].filter(Boolean) });
+    } finally {
+      this.sending--;
+    }
+  }
+  /** Go on only if the user lets it talk to this device. They're asked once, after pressing one of its buttons: never out of the blue, or while the laser works. */
+  private async allow(device: string) {
+    const allowed = () => !!find(this.id)?.devices.includes(device);
+    if (allowed()) return;
+    const run = [...this.runs.values()].pop();
+    if (!run || run.step?.quiet) throw new Error(`${device} isn't allowed yet. Press the plugin's button that uses it, and PiLight asks.`);
+    const mine = asked.then(async () => {
+      if (allowed()) return;
+      const s = getState();
+      if (!this.worker) throw new Error(t("It was stopped."));
+      if (run.refused?.has(device)) throw new Error(`${device} wasn't allowed.`);
+      if ((run.refused?.size ?? 0) >= 3) throw new Error("Three devices weren't allowed already.");
+      if (s.progress?.running || s.framing) throw new Error("PiLight can't ask about a new device while the laser is working.");
+      this.asking = true;
+      const yes = await ask(
+        t("{name} wants to talk to {device} on your network.", { name: this.name, device }) + "\n\n" +
+        t("Allow it only if you know this device. It could pass on what it's sent. Never allow a laser: some start with a single network message."),
+        { title: t("Plugins"), kind: "warning", okLabel: t("Allow"), cancelLabel: t("Don't Allow") },
+      ).finally(() => { this.asking = false; });
+      if (!yes) {
+        (run.refused ??= new Set()).add(device);
+        throw new Error(`${device} wasn't allowed.`);
+      }
+      const p = find(this.id);
+      if (!p || !this.worker) throw new Error(t("It was stopped."));
+      patch(this.id, { devices: [...p.devices, device] });
+      await save();
+    });
+    asked = mine.catch(() => {});
+    await mine;
   }
 
   // -------- its window
@@ -393,8 +456,8 @@ class Running implements Caller {
     return new Promise((done, fail) => {
       let left = STEP_MS;
       const clock = setInterval(() => {
-        // the user's own time in its window doesn't count
-        if (this.form || (left -= 250) > 0) return;
+        // the user's own time in its window, or with a question about it, doesn't count
+        if (this.form || this.asking || (left -= 250) > 0) return;
         clearInterval(clock);
         this.runs.delete(run);
         fail(new Error(t("It took too long.")));
@@ -456,6 +519,17 @@ class Running implements Caller {
 }
 
 pluginMenu.run = runPluginCommand;
+
+/** the last question about a device: the next waits for it */
+let asked: Promise<void> = Promise.resolve();
+const asksOften = rate(50, 10_000);
+/** Don't let a plugin talk to a device any more. */
+export function forgetDevice(id: string, device: string) {
+  const p = find(id);
+  if (!p) return;
+  patch(id, { devices: p.devices.filter((d) => d !== device) });
+  void save();
+}
 
 let APP_VERSION = "";
 const running = new Map<string, Running>();
@@ -645,7 +719,7 @@ export function layerShapes(p: Plugin, json: string, auto: boolean): Promise<unk
 
 const LIST = "plugins.json";
 const fileOf = (id: string) => `plugin-${id}.json`;
-const save = () => invoke("appdata_save", { name: LIST, json: JSON.stringify({ plugins: [...state.plugins.map((p) => ({ id: p.manifest.id, on: p.on, permissions: p.manifest.permissions, values: p.values })), ...closed.filter((x) => !find(x.id))] }, null, 1) }).catch((e) => toast(String(e), "error"));
+const save = () => invoke("appdata_save", { name: LIST, json: JSON.stringify({ plugins: [...state.plugins.map((p) => ({ id: p.manifest.id, on: p.on, permissions: p.manifest.permissions, values: p.values, devices: p.devices })), ...closed.filter((x) => !find(x.id))] }, null, 1) }).catch((e) => toast(String(e), "error"));
 /** in the list, but this PiLight couldn't read them (a signed one in a build without the keys, say): kept for one that can */
 let closed: { id: string }[] = [];
 const bytesOf = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -668,14 +742,14 @@ export async function loadPlugins(version: string) {
   try { v = JSON.parse(raw || "{}"); } catch { /* none, then */ }
   const plugins: Plugin[] = [];
   closed = [];
-  for (const x of (Array.isArray(v.plugins) ? v.plugins : []) as { id?: unknown; on?: unknown; permissions?: unknown; values?: unknown }[]) {
+  for (const x of (Array.isArray(v.plugins) ? v.plugins : []) as { id?: unknown; on?: unknown; permissions?: unknown; values?: unknown; devices?: unknown }[]) {
     if (typeof x?.id !== "string") continue;
     try {
       const p = await openFile(JSON.parse(await invoke<string>("appdata_load", { name: fileOf(x.id) })).file);
       if (p.manifest.id !== x.id) continue;
       // off if it asks for more than the user agreed to
       const agreed = Array.isArray(x.permissions) ? x.permissions : [];
-      plugins.push({ ...p, on: x.on === true && p.manifest.permissions.every((q) => agreed.includes(q)), running: false, ended: null, log: [], views: {}, values: (x.values && typeof x.values === "object" ? x.values : {}) as Plugin["values"], stamp: ++stamps });
+      plugins.push({ ...p, on: x.on === true && p.manifest.permissions.every((q) => agreed.includes(q)), running: false, ended: null, log: [], views: {}, values: (x.values && typeof x.values === "object" ? x.values : {}) as Plugin["values"], devices: readDevices(x.devices), stamp: ++stamps });
     } catch (e) {
       console.warn("plugin", x.id, e);
       closed.push({ ...x, id: x.id });
@@ -735,7 +809,7 @@ export async function installPlugin(p: Package, b64: string, on = true) {
   if (block) throw new Error(t("PiLight turned off {name}: {why}", { name: p.manifest.name, why: block.why }));
   halt(id);
   await invoke("appdata_save", { name: fileOf(id), json: JSON.stringify({ file: b64 }) });
-  const had = find(id), next: Plugin = { ...p, on, running: false, ended: null, log: [], views: {}, values: had?.values ?? {}, stamp: ++stamps };
+  const had = find(id), next: Plugin = { ...p, on, running: false, ended: null, log: [], views: {}, values: had?.values ?? {}, devices: p.manifest.permissions.includes("network.local") ? had?.devices ?? [] : [], stamp: ++stamps };
   set({ plugins: find(id) ? state.plugins.map((x) => (x.manifest.id === id ? next : x)) : [...state.plugins, next] });
   settle();
   // a new panel shows itself, once

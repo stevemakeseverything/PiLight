@@ -1571,6 +1571,8 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .plugin-head > svg { flex: none; }
 .plugin-head > div { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .plugin-can { margin: 0; padding-left: 20px; }
+.plugin-device { display: flex; align-items: center; justify-content: space-between; gap: 12px; align-self: stretch; overflow-wrap: anywhere; }
+.plugin-device .btn { flex: none; }
 .plugin-warn { color: var(--danger); }
 .plugin-good { color: var(--go); }
 .plugin-new { color: var(--danger); }
