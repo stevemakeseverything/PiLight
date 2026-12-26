@@ -33,8 +33,9 @@ export const api = {
   osVersion: () => invoke<string>("os_version"),
   drivers: () => invoke<DriverInfo[]>("output_drivers"),
   importImage: (data: string, id?: string) => invoke<{ id: string; w: number; h: number }>("import_image", { data, id }),
-  traceImage: (imageId: string, x: number, y: number, w: number, h: number, threshold = 0.5) =>
-    invoke<Path[]>("trace_image", { imageId, x, y, w, h, threshold }),
+  /** Curves round the dark areas. `exact`: as near to the picture as it tells, with more nodes. */
+  traceImage: (imageId: string, x: number, y: number, w: number, h: number, exact = false, threshold = 0.5) =>
+    invoke<Path[]>("trace_image", { imageId, x, y, w, h, threshold, exact }),
   tracePng: (data: string, x: number, y: number, w: number, h: number, threshold = 0.5) =>
     invoke<Path[]>("trace_png", { data, x, y, w, h, threshold }),
   /** The eraser: null for an object it doesn't touch, else what's left: `rest` is still that object, and each of

@@ -728,7 +728,8 @@ Tracing turns a picture into outlines you can cut or mark along. Right-click a p
 - **Trace Image Simple** (also **Tools ▸ Trace Image Simple**, **⌥T**, Alt+T): smooth outlines round the dark areas.
 - **Trace Image Centerlines**: one line down the middle of each stroke, for line drawings and handwriting. Put the
   result on a line layer to mark each stroke once.
-- **Trace Image Exact**: outlines that follow the pixels exactly.
+- **Trace Image Exact**: stays as close to the picture as it can, with more nodes. In a picture that is only black and
+  white, such as pixel art or a QR code, it follows the pixels themselves.
 
 The picture stays; the outlines are added on top of it.
 
