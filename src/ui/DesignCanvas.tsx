@@ -47,7 +47,7 @@ import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNode
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
 import { asStyle, cornersOf, handleOf, radiusAt, roundCorner, type Corner } from "../lib/corners";
-import { attach, freeEnds, mergesWith, pullTo, strokePath } from "../lib/freehand";
+import { attach, attachDrawn, freeEnds, mergesWith, pullTo, strokePath } from "../lib/freehand";
 import { eraseAlong, erasedItems, resizeEraser } from "../lib/actions/erase";
 import { libInfo } from "../lib/shapeLibrary";
 import { cancelTool, dragTool, dropTool, getToolView, grabTool, onToolView, toolHint } from "../lib/plugins/host";
@@ -1767,6 +1767,13 @@ export function DesignCanvas() {
     force((n) => n + 1);
   };
 
+  /** Add a line; one that starts or ends on another's end becomes part of it (the user, 2026-12-26). */
+  const addLine = (it: VectorItem) => {
+    const doc = getState().doc, joined = attachDrawn(doc.items, it.paths[0], inkEnds());
+    if (joined) commit({ ...doc, items: joined.items }, { selection: [joined.id] });
+    else addItems([it]);
+  };
+
   const finishPen = (closed: boolean) => {
     const ns: CurveNode[] = [];
     for (const n of pen.current) {
@@ -1777,21 +1784,21 @@ export function DesignCanvas() {
     pen.current = [];
     if (ns.length >= 2) {
       const path = fromNodes(ns, closed && ns.length >= 3);
-      addItems([{ kind: "vector", id: newId(), layerId: layerFor("line"), name: closed ? "Curve shape" : "Curve", paths: [path] }]);
+      addLine({ kind: "vector", id: newId(), layerId: layerFor("line"), name: closed ? "Curve shape" : "Curve", paths: [path] });
       if (getPrefs().selectAfterDraw) setState({ tool: "select" });
     }
     force((n) => n + 1);
   };
 
   const finishLine = (closed: boolean) => {
-    const pts = polyline.current;
+    const pts = polyline.current.filter((p, i, l) => !i || Math.hypot(p.x - l[i - 1].x, p.y - l[i - 1].y) >= 0.01); // double-click duplicates
     polyline.current = [];
     if (pts.length >= 2) {
-      const paths = [{ pts: [...pts], closed }];
+      const paths = [{ pts, closed }];
       const r = getState().cornerRadius;
       const spec = closed ? pathSpec(paths, r) : null;
       const it: VectorItem = { kind: "vector", id: newId(), layerId: layerFor("line"), name: closed ? "Polygon" : "Line", paths: spec ? shapePaths(spec) : paths, ...(spec ? { shape: spec } : {}) };
-      addItems([it]);
+      addLine(it);
       if (getPrefs().selectAfterDraw) setState({ tool: "select" });
     }
     force((n) => n + 1);

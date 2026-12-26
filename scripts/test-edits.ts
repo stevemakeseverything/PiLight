@@ -670,7 +670,7 @@ function check(ok: unknown, what: string) {
     check(!strokePath([], px) && !strokePath([{ x: 1, y: 1 }], px) && !strokePath([{ x: 1, y: 1 }, { x: 1.2, y: 1 }, { x: 1, y: 1 }], px), "Freehand: a click draws nothing");
     check(strokePath([{ x: 0, y: 0 }, { x: 40, y: 0 }], px)!.pts.length === 2, "Freehand: a quick flick is a line");
     // merging: with its own start, and with the ends of other open lines
-    const { attach, freeEnds, mergesWith, pullTo } = await import("../src/lib/freehand");
+    const { attach, attachDrawn, freeEnds, mergesWith, pullTo } = await import("../src/lib/freehand");
     const wide = arc(2 * Math.PI - 0.08); // let go 12 pixels short
     const w = strokePath(wide, px)!;
     check(mergesWith(wide, [], px).stop === "own" && w.closed && w.pts.every((q) => Math.abs(Math.hypot(q.x - 50, q.y - 50) - 30) < 2 * px), "Freehand: letting go near the start closes the shape");
@@ -697,6 +697,24 @@ function check(ok: unknown, what: string) {
     const far = c.r!.items.find((i) => i.id === "other") as any;
     check(!c.m.start && c.r!.id === "other" && far.paths[0].pts[0].x === 75 && far.paths[0].pts.at(-1).x === 150, "Freehand: ending on a line makes the stroke part of it");
     check(run([10, 20], [40, 20]).r === null, "Freehand: away from any end it's on its own");
+    // the line and curve tools: right on an end, not just near one
+    const line = (...pts: [number, number][]) => ({ closed: false, pts: pts.map(([x, y]) => ({ x, y })) });
+    const got = (r: any, id: string) => r?.items.find((i: any) => i.id === id)?.paths[0];
+    const side = attachDrawn(items, line([50, 0], [0, 0]), ends);
+    check(side!.items.length === 3 && got(side, "u").closed && got(side, "u").pts.length === 4, "Line: the missing side closes the shape, with no doubled nodes");
+    const round = attachDrawn(items, line([0, 0], [25, -20], [50, 0]), ends);
+    check(got(round, "u").closed && got(round, "u").pts.length === 5, "Line: so does one with a point on the way");
+    const on = attachDrawn(items, line([50, 0], [70, 20]), ends);
+    check(on!.items.length === 3 && !got(on, "u").closed && got(on, "u").pts.length === 5 && got(on, "u").pts.at(-1).x === 70, "Line: from an end carries that line on");
+    const into = attachDrawn(items, line([70, 20], [100, 0]), ends);
+    check(into!.id === "other" && got(into, "other").pts.length === 3, "Line: ending on an end does too");
+    const both = attachDrawn(items, line([50, 0], [100, 0]), ends);
+    check(both!.items.length === 2 && got(both, "u").pts.length === 6, "Line: between two lines makes them one");
+    check(attachDrawn(items, line([49, 0], [0, 1]), ends) === null && attachDrawn(items, { ...line([50, 0], [60, 9], [0, 0]), closed: true }, ends) === null, "Line: only near an end, or a closed shape, stays on its own");
+    const back2 = attachDrawn(items, line([100, 0], [150, 0]), ends);
+    check(!got(back2, "other").closed, "Line: back over a single line isn't a shape");
+    const bow = attachDrawn(items, { closed: false, pts: line([50, 0], [25, -9], [0, 0]).pts, nodes: [{ x: 50, y: 0, out: { x: 40, y: -12 } }, { x: 0, y: 0, in: { x: 10, y: -12 } }] } as any, ends);
+    check(got(bow, "u").closed && got(bow, "u").nodes.length === 4 && got(bow, "u").nodes.some((n: any) => n.in || n.out), "Curve: closes it with its curve kept");
   }
 
   // one corner's radius, dragged in

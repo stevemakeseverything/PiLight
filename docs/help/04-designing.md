@@ -164,11 +164,16 @@ The {{tools.curves}} **Curves** tool (**B**) draws outlines made of curves and c
 2. Click and drag to place a smooth point; the drag pulls out the curve's handles.
 3. Click the first point to close the shape, or press **Esc**, **Enter** or double-click to finish an open line.
 
+A curve that starts or ends right on the end of an open line on the same layer becomes part of that line.
+
 ### Line / polyline
 
 {{tools.line}} **Line / polyline** (**L**) draws straight segments. Click to add each point. Click the first point to close it into a
 shape (its pencil button then rounds the corners), or press **Esc**, **Enter** or double-click to finish an
 open line. Hold Shift for straight lines.
+
+A line that starts or ends right on the end of an open line on the same layer becomes part of it. Draw from one end of a line to
+its other end to close the shape. With **Snap to objects** on, the mouse lands exactly on those ends.
 
 ### Text
 
