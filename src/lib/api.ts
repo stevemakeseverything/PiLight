@@ -199,6 +199,7 @@ export const events = {
   /** a connection closed: its number */
   /** a problem to act on at the laser now (a Stop that didn't reach it) */
   alert: (f: (text: string, session: number) => void) => listenLaser<string>("laser-alert", f),
+  allClear: (f: (text: string, session: number) => void) => listenLaser<string>("laser-all-clear", f),
   closed: (f: (session: number) => void) => listenLaser<null>("laser-closed", (_, session) => f(session)),
   /** a job file going to the laser: "sending" (with its size), then "done" or "failed" */
   upload: (f: (u: { state: "sending" | "done" | "failed"; kb: number }, session: number) => void) =>

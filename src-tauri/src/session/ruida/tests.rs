@@ -68,7 +68,7 @@ fn rig_on(sim: Sim, link: Link_, about: About, key: u8) -> Rig {
     let app = tauri::test::mock_app();
     let h = app.handle().clone();
     let log: Log = Default::default();
-    for n in ["laser-console", "laser-progress", "laser-status", "laser-upload", "laser-alert", "laser-closed"] {
+    for n in ["laser-console", "laser-progress", "laser-status", "laser-upload", "laser-alert", "laser-all-clear", "laser-closed"] {
         let log = log.clone();
         h.listen_any(n, move |e| log.lock().unwrap().push((n.to_string(), e.payload().to_string())));
     }
@@ -328,6 +328,34 @@ fn on_usb_a_stop_that_is_not_heard_is_shown_at_once() {
     r.sim.state.lock().unwrap().deaf = true;
     r.send(Cmd::Stop);
     r.wait("laser-alert", "Stop it at the laser now");
+    r.end();
+}
+
+#[test]
+fn a_laser_slow_to_answer_stop_takes_the_warning_back() {
+    // it stops but says nothing for a while (PiLight#214)
+    let r = rig_usb(0x88, None);
+    r.send(Cmd::JobV2(job(30), Box::new(laser(true)), 0.0, String::new()));
+    r.wait("laser-console", "The job is running.");
+    r.sim.state.lock().unwrap().mute = true;
+    r.send(Cmd::Stop);
+    r.wait("laser-alert", "Stop it at the laser now");
+    r.sim.state.lock().unwrap().mute = false;
+    r.wait("laser-all-clear", "has stopped");
+    r.wait("laser-console", "Stopped.");
+    r.end();
+    // it heard nothing and runs on: Stop goes out again once it answers
+    let r = rig_usb(0x88, None);
+    r.send(Cmd::JobV2(job(30), Box::new(laser(true)), 0.0, String::new()));
+    r.wait("laser-console", "The job is running.");
+    r.sim.state.lock().unwrap().run_for(60.0);
+    r.sim.state.lock().unwrap().deaf = true;
+    r.send(Cmd::Stop);
+    r.wait("laser-alert", "Stop it at the laser now");
+    assert!(!r.sim.state.lock().unwrap().orders.contains(&vec![0xD8, 0x01]));
+    r.sim.state.lock().unwrap().deaf = false;
+    r.wait("laser-all-clear", "has stopped");
+    assert!(r.sim.state.lock().unwrap().orders.contains(&vec![0xD8, 0x01]));
     r.end();
 }
 

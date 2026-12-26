@@ -241,6 +241,7 @@ export default function App() {
       ),
       // a Stop that didn't get through: over the app, not only in the Console (a background tab's error already is)
       events.alert((text, sid) => route(sid, () => { if (!inBackground()) showToast(text, "error"); })),
+      events.allClear((text, sid) => route(sid, () => { if (!inBackground()) showToast(text); })),
       events.upload((u, sid) =>
         route(sid, () => {
           setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null });

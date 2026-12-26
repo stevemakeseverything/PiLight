@@ -21,6 +21,8 @@ pub struct State {
     pub paused: bool,
     /// answer nothing (the network is gone)
     pub deaf: bool,
+    /// take everything but answer nothing (USB)
+    pub mute: bool,
     /// ask for the next packet again this many times
     pub garble: u32,
     /// take the two-axis move (D9 10) and do nothing
@@ -63,6 +65,11 @@ impl State {
     }
     fn run(&mut self, f: Vec<u8>, seconds: f64) {
         self.ran.push(f);
+        self.run_until = Some(Instant::now() + Duration::from_secs_f64(seconds));
+    }
+    /// The job under way takes this much longer.
+    #[allow(dead_code)] // for the tests
+    pub fn run_for(&mut self, seconds: f64) {
         self.run_until = Some(Instant::now() + Duration::from_secs_f64(seconds));
     }
     fn running(&self) -> bool {
@@ -229,7 +236,7 @@ impl UsbEnd {
         }
         let un = unscramble_all(b, self.key);
         for c in split(&un) {
-            if let Some(a) = s.take(c, self.bed) {
+            if let Some(a) = s.take(c, self.bed).filter(|_| !s.mute) {
                 self.out.extend(a.iter().map(|&x| scramble(x, self.key)));
             }
         }

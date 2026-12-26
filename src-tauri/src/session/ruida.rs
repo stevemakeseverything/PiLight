@@ -36,6 +36,9 @@ const FRAME_SPEED: f64 = 100.0;
 const FRAME_NEAR: i64 = 100;
 /// A frame's move is over, wherever it ended, once the head hasn't moved for this long.
 const FRAME_REST: Duration = Duration::from_millis(1500);
+/// A Stop the laser didn't answer is followed up for this long: a controller can be silent for a few seconds while it
+/// stops and takes the head back (a KT332N or alike over USB, PiLight#214).
+const FOLLOW_STOP: Duration = Duration::from_secs(15);
 
 pub struct RuidaConnect;
 pub static RUIDA_CONNECT: RuidaConnect = RuidaConnect;
@@ -469,6 +472,8 @@ pub(super) struct RuidaSession {
     asked: Instant,
     /// homing: the controller may not answer until it's done
     homing: Option<Instant>,
+    /// a Stop wasn't answered (since when), and how many times running the laser has said it's idle after it
+    unheard: Option<(Instant, u8)>,
 }
 
 fn run_ruida<R: Runtime>(app: AppHandle<R>, rx: Receiver<Cmd>, link: Link_, about: About, m: Machine) {
@@ -479,7 +484,7 @@ fn run_ruida<R: Runtime>(app: AppHandle<R>, rx: Receiver<Cmd>, link: Link_, abou
         h.console("error", format!("The laser says its work area is {w:.0} × {d:.0} mm, but PiLight has {:.0} × {:.0} mm. Change it in Device Settings ▸ Machine & Work Area, or jobs will land in the wrong place.", m.bed_w, m.bed_h));
     }
     let now = Instant::now();
-    let mut s = RuidaSession { link, job: Job::None, frame: None, paused: false, busy: false, moving: false, pos: None, m: Box::new(m), heard: now, asked: now - Duration::from_secs(1), homing: None };
+    let mut s = RuidaSession { link, job: Job::None, frame: None, paused: false, busy: false, moving: false, pos: None, m: Box::new(m), heard: now, asked: now - Duration::from_secs(1), homing: None, unheard: None };
     super::run(&app, &rx, &mut s);
 }
 
@@ -816,21 +821,10 @@ impl<R: Runtime> Session<R> for RuidaSession {
     fn stop(&mut self, h: &Host<R>) {
         self.frame = None;
         if !self.halt(h) {
+            self.unheard = Some((Instant::now(), 0));
             return;
         }
-        (self.paused, self.busy, self.homing) = (false, false, None);
-        match std::mem::replace(&mut self.job, Job::None) {
-            Job::Running { since, est_s, .. } => progress(h, false, est_s, since.elapsed().as_secs_f64(), false),
-            Job::Sent { est_s, .. } => progress(h, false, est_s, 0.0, false),
-            // still there for the panel's Start
-            Job::Stored { name, est_s } => {
-                h.console("info", format!("{name} is still stored on the laser."));
-                self.job = Job::Stored { name, est_s };
-            }
-            Job::None => {}
-        }
-        h.console("info", "Stopped.".into());
-        self.status(h);
+        self.stopped(h);
     }
 
     fn poll(&mut self, h: &Host<R>) -> Next {
@@ -847,6 +841,7 @@ impl<R: Runtime> Session<R> for RuidaSession {
                     self.homing = None;
                     h.console("info", "Homed.".into());
                 }
+                self.follow_stop(h);
                 self.follow_job(h);
                 self.follow_frame(h);
                 self.status(h);
@@ -875,6 +870,41 @@ impl<R: Runtime> Session<R> for RuidaSession {
 }
 
 impl RuidaSession {
+    /// The laser took Stop.
+    fn stopped<R: Runtime>(&mut self, h: &Host<R>) {
+        self.unheard = None;
+        (self.paused, self.busy, self.homing) = (false, false, None);
+        match std::mem::replace(&mut self.job, Job::None) {
+            Job::Running { since, est_s, .. } => progress(h, false, est_s, since.elapsed().as_secs_f64(), false),
+            Job::Sent { est_s, .. } => progress(h, false, est_s, 0.0, false),
+            // still there for the panel's Start
+            Job::Stored { name, est_s } => {
+                h.console("info", format!("{name} is still stored on the laser."));
+                self.job = Job::Stored { name, est_s };
+            }
+            Job::None => {}
+        }
+        h.console("info", "Stopped.".into());
+        self.status(h);
+    }
+
+    /// After a Stop the laser didn't answer: it's talking again. Idle twice running: it did stop, so the warning is taken
+    /// back. Still at work: Stop goes out again.
+    fn follow_stop<R: Runtime>(&mut self, h: &Host<R>) {
+        let Some((since, idle)) = self.unheard else { return };
+        if self.busy {
+            self.unheard = (since.elapsed() < FOLLOW_STOP).then_some((since, 0));
+            if self.unheard.is_some() {
+                let _ = self.link.order(&[0xD8, 0x01]);
+            }
+        } else if idle < 1 {
+            self.unheard = Some((since, idle + 1));
+        } else {
+            h.all_clear("The laser has stopped. It was only slow to answer.".into());
+            self.stopped(h);
+        }
+    }
+
     fn lost<R: Runtime>(&mut self, h: &Host<R>) -> Next {
         self.frame = None;
         if let Job::Running { since, est_s, .. } = std::mem::replace(&mut self.job, Job::None) {

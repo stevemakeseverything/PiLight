@@ -54,6 +54,7 @@ same laser as before, for every power. Where the data came from:
   - Atomstack A10 Pro: confirmed by an owner, 2026-12-23.
   - NEJE Master 3 Max: confirmed by an owner over USB, 2026-12-25.
   - Monport Mega S: confirmed by an owner over USB, 2026-12-26.
+  - OMTech Pronto 75: an owner's laser test over USB, all five steps, 2026-12-26, with zero at the rear left.
 - FLUX Beambox (2026-12-25): the baud rate, work area, origin and start and end G-code from FLUX's LightBurn device file, posted
   by an owner. FLUX's own site wasn't read. Not tried with PiLight yet.
 - AlgoLaser Pixi (2026-12-19): work area and powers from AlgoLaser's site. The 15 W infrared Pixi isn't included.
@@ -166,7 +167,7 @@ same laser as before, for every power. Where the data came from:
   resellers and reviews). OMTech or owners name Ruida for the Polar Lite (KT332N), Polar S (RD8445), Pronto 35 (KT332N),
   Maker MF1624, AF2028 / MF2028, AF2435 and AF3555, Pro 2440 and Quantum (8845); the others come with RDWorks, Ruida's own program. Origin
   at the rear right, as owners of a Polar and a 2440 describe and as the SH-G350 an owner has run; not confirmed for
-  each. None of these tried. Left out: Pro 3655 Hybrid (metal cutting head), Pro Flying Galvo and K60 (controller not
+  each. Only the Pronto 75 has been tried (its owner has zero at the rear left). Left out: Pro 3655 Hybrid (metal cutting head), Pro Flying Galvo and K60 (controller not
   known).
 
 - Thunder Laser Bolt, Odin, Nova, Nova Plus, Nova Pro and Titan (2026-12-20): powers, work areas and speeds from

@@ -138,6 +138,12 @@ impl<R: Runtime> Host<'_, R> {
         self.console("error", text.clone());
         emit(self.app, "laser-alert", text);
     }
+
+    /// What `alert` said turned out fine: this is shown in its place.
+    pub fn all_clear(&self, text: String) {
+        self.console("info", text.clone());
+        emit(self.app, "laser-all-clear", text);
+    }
 }
 
 /// What the user asked for while a session was busy waiting (a rotary turning, a link coming back).
