@@ -15,7 +15,7 @@ export const PERMISSIONS = {
   "design.write": t("Add, change and remove things in your design (you can undo it)"),
   "job.shapes": t("Change the shapes a layer cuts or engraves, on layers where you turn it on"),
   "camera": t("Do its part when you take a photo of the bed, and see that photo"),
-  "focus": t("Do its part when you measure the material or focus, and suggest a height"),
+  "focus": t("Do its part when you measure the material or focus, or do it instead of PiLight, and suggest a height"),
   "laser.read": t("See which lasers you have, and when jobs start and end"),
   "network.local": t("Talk to devices on your network, such as a smart plug, after you allow each one"),
 } as const;
@@ -39,17 +39,24 @@ export type MenuName = (typeof MENUS)[number];
 export const BARS = ["file", "edit", "view", "arrange", "shape", "modes", "settings", "plugins"] as const;
 export type BarName = (typeof BARS)[number];
 
+/** The lasers something is for: any of these (none given: every laser). What's left empty doesn't matter. */
+export interface LaserSpec { maker: string; model: string; type: string }
+const TYPES = ["diode", "co2", "fiber", "mopa", "uv", "plasma", "blade"];
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export const madeFor = (l: LaserSpec[], m: { maker?: string; model?: string; kind: string } | null) =>
+  !l.length || (!!m && l.some((x) => (!x.type || x.type === m.kind) && (!x.maker || same(x.maker, m.maker ?? "")) && (!x.model || same(x.model, m.model ?? ""))));
+
 /** A panel on the right: its fields, and what the plugin says of them under those */
-export interface PanelSpec { id: string; title: string; fields: Field[] }
+export interface PanelSpec { id: string; title: string; fields: Field[]; lasers: LaserSpec[] }
 /** Its settings in a layer's settings, on layers of these types */
-export interface LayerSpec { title: string; types: LayerType[]; fields: Field[] }
+export interface LayerSpec { title: string; types: LayerType[]; fields: Field[]; lasers: LaserSpec[] }
 export const LAYER_TYPES = ["cut", "line", "engrave"] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 /** A drawing tool, on the left with PiLight's own */
-export interface ToolSpec { id: string; title: string; hint: string; icon: PluginIcon }
-/** Its part at a set moment, on these lasers (none given: on all) */
-export interface StepSpec { at: StepAt; title: string; lasers: { maker: string; model: string }[] }
-export interface Command { id: string; title: string; icon: PluginIcon | null; needs: "selection" | null }
+export interface ToolSpec { id: string; title: string; hint: string; icon: PluginIcon; lasers: LaserSpec[] }
+/** Its part at a set moment */
+export interface StepSpec { at: StepAt; title: string; lasers: LaserSpec[] }
+export interface Command { id: string; title: string; icon: PluginIcon | null; needs: "selection" | null; lasers: LaserSpec[] }
 export interface Manifest {
   id: string;
   name: string;
@@ -58,6 +65,8 @@ export interface Manifest {
   publisher: string;
   description: string;
   permissions: Permission[];
+  /** the lasers all of it is for */
+  lasers: LaserSpec[];
   /** events that start it, besides its commands */
   events: string[];
   commands: Command[];
@@ -104,7 +113,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
   let raw: unknown;
   try { raw = JSON.parse(text.replace(/^\uFEFF/, "")); } catch { throw bad("not valid JSON."); }
   const m = obj(raw, "it");
-  known(m, ["$schema", "id", "name", "version", "api", "publisher", "description", "main", "wasm", "permissions", "activate", "contributes"], "plugin.json");
+  known(m, ["$schema", "id", "name", "version", "api", "publisher", "description", "main", "wasm", "permissions", "lasers", "activate", "contributes"], "plugin.json");
   if (typeof m.id !== "string" || !ID.test(m.id)) throw bad("id must be a reverse domain name in lowercase, such as com.example.jigsaw.");
   const name = plain(m.name, 40);
   if (!name) throw bad("name is missing.");
@@ -120,6 +129,13 @@ export function readManifest(text: string, icon: (path: string) => string | null
     return p as Permission;
   });
 
+  const lasersOf = (v: unknown) => list(v, "lasers").map((l): LaserSpec => {
+    const x = obj(l, "a laser"), maker = plain(x.maker, 60), model = plain(x.model, 60), type = plain(x.type, 20);
+    known(x, ["maker", "model", "type"], "lasers");
+    if (type && !TYPES.includes(type)) throw bad(`a laser's type must be one of ${TYPES.join(", ")}.`);
+    if (!maker && (model || !type)) throw bad("a laser needs its maker or type.");
+    return { maker, model, type };
+  });
   const c = obj(m.contributes ?? {}, "contributes");
   known(c, ["commands", "menus", "toolbar", "panels", "layer", "tools", "steps"], "contributes");
   const iconOf = (v: unknown, of: string): PluginIcon => {
@@ -131,12 +147,12 @@ export function readManifest(text: string, icon: (path: string) => string | null
   };
   const commands = list(c.commands, "commands").map((v): Command => {
     const o = obj(v, "a command");
-    known(o, ["id", "title", "icon", "needs"], "commands");
+    known(o, ["id", "title", "icon", "needs", "lasers"], "commands");
     if (typeof o.id !== "string" || !COMMAND.test(o.id)) throw bad("a command's id is letters, numbers and dashes.");
     const title = plain(o.title, 60);
     if (!title) throw bad(`the command ${o.id} has no title.`);
     if (o.needs !== undefined && o.needs !== "selection") throw bad("needs can only be \"selection\".");
-    return { id: o.id, title, icon: o.icon === undefined ? null : iconOf(o.icon, o.id), needs: o.needs === "selection" ? "selection" : null };
+    return { id: o.id, title, icon: o.icon === undefined ? null : iconOf(o.icon, o.id), needs: o.needs === "selection" ? "selection" : null, lasers: lasersOf(o.lasers) };
   });
   if (new Set(commands.map((x) => x.id)).size !== commands.length) throw bad("two commands have the same id.");
   const command = (v: unknown) => {
@@ -163,30 +179,30 @@ export function readManifest(text: string, icon: (path: string) => string | null
   };
   const panels = list(c.panels, "panels").map((v): PanelSpec => {
     const o = obj(v, "a panel");
-    known(o, ["id", "title", "fields"], "panels");
+    known(o, ["id", "title", "fields", "lasers"], "panels");
     if (typeof o.id !== "string" || !COMMAND.test(o.id)) throw bad("a panel's id is letters, numbers and dashes.");
     const title = plain(o.title, 24);
     if (!title) throw bad(`the panel ${o.id} has no title.`);
-    return { id: o.id, title, fields: fieldsOf(o.fields, `the panel ${o.id}`, true) };
+    return { id: o.id, title, fields: fieldsOf(o.fields, `the panel ${o.id}`, true), lasers: lasersOf(o.lasers) };
   });
   if (panels.length > 4 || new Set(panels.map((x) => x.id)).size !== panels.length) throw bad("at most 4 panels, each with its own id.");
   let layer: LayerSpec | null = null;
   if (c.layer !== undefined) {
     const o = obj(c.layer, "layer");
-    known(o, ["title", "types", "fields"], "layer");
+    known(o, ["title", "types", "fields", "lasers"], "layer");
     if (!permissions.includes("job.shapes")) throw bad("layer needs the permission job.shapes.");
     const types = list(o.types ?? LAYER_TYPES, "types") as LayerType[];
     if (!types.length || types.some((x) => !LAYER_TYPES.includes(x))) throw bad(`types must be some of ${LAYER_TYPES.join(", ")}.`);
-    layer = { title: plain(o.title, 40) || name, types, fields: fieldsOf(o.fields, "layer", false) };
+    layer = { title: plain(o.title, 40) || name, types, fields: fieldsOf(o.fields, "layer", false), lasers: lasersOf(o.lasers) };
   }
 
   const tools = list(c.tools, "tools").map((v): ToolSpec => {
     const o = obj(v, "a tool");
-    known(o, ["id", "title", "hint", "icon"], "tools");
+    known(o, ["id", "title", "hint", "icon", "lasers"], "tools");
     if (typeof o.id !== "string" || !COMMAND.test(o.id)) throw bad("a tool's id is letters, numbers and dashes.");
     const title = plain(o.title, 40);
     if (!title) throw bad(`the tool ${o.id} has no title.`);
-    return { id: o.id, title, hint: plain(o.hint, 100), icon: iconOf(o.icon, o.id) };
+    return { id: o.id, title, hint: plain(o.hint, 100), icon: iconOf(o.icon, o.id), lasers: lasersOf(o.lasers) };
   });
   if (tools.length > 4 || new Set(tools.map((x) => x.id)).size !== tools.length) throw bad("at most 4 tools, each with its own id.");
   const steps = list(c.steps, "steps").map((v): StepSpec => {
@@ -196,13 +212,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
     const needs = (o.at as string).startsWith("photo") ? "camera" : "focus", title = plain(o.title, 20);
     if (!permissions.includes(needs)) throw bad(`${o.at} needs the permission ${needs}.`);
     if (o.at === "focus.measure" && !title) throw bad("focus.measure needs a title, for its button.");
-    const lasers = list(o.lasers, "lasers").map((l) => {
-      const x = obj(l, "a laser"), maker = plain(x.maker, 60);
-      known(x, ["maker", "model"], "lasers");
-      if (!maker) throw bad("a laser needs its maker.");
-      return { maker, model: plain(x.model, 60) };
-    });
-    return { at: o.at as StepAt, title, lasers };
+    return { at: o.at as StepAt, title, lasers: lasersOf(o.lasers) };
   });
   if (new Set(steps.map((x) => x.at)).size !== steps.length) throw bad("two steps are at the same moment.");
 
@@ -216,7 +226,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
       events.push(what);
     } else throw bad(`activate: ${plain(String(v), 60)} isn't command:… or event:….`);
   }
-  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, permissions, events, commands, menus, toolbar, panels, layer, tools, steps };
+  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panels, layer, tools, steps };
 }
 
 /** Read a .piplugin file. Throws with a message to show. `checked`: its compiled code too (done again when it starts). */

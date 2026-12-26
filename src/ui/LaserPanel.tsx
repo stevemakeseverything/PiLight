@@ -29,7 +29,9 @@ import { measureMaterial, setsOwnFocus, startHeightPick } from "../lib/actions";
 import { capsFor, linkCaps, rotaryRefused, holdsRedDot } from "../lib/caps";
 import { ownDriver } from "../lib/pidev/drivers";
 import { cancelSeries, hasVariableText } from "../lib/actions";
-import { MaterialHeightBox } from "./HeightBox";
+import { FocusWith, MaterialHeightBox, PluginFocus } from "./HeightBox";
+import { usePlugins } from "../lib/plugins/host";
+import { focusKey, PILIGHT } from "../lib/plugins/steps";
 import { JogArrows, JogSteps } from "./JogPad";
 import { describe } from "../lib/series";
 import { useKeyTip } from "./keyTip";
@@ -435,6 +437,9 @@ export function JobPane() {
   const uploading = useStore((s) => !!s.upload);
   const autoFocus = useStore((s) => canAutoFocus(s));
   const focusing = useStore((s) => s.measuring);
+  // a plugin focuses this laser; the lasers with a material height have its button there
+  usePlugins();
+  const byPlugin = useStore((s) => focusKey(s)) !== PILIGHT && !setsOwnFocus();
   const held = useStore((s) => s.status?.state === "Hold");
   const out = useStore((s) => s.output);
   const fresh = useStore((s) => s.output != null && s.outputFor === s.doc && s.outputKey === runKey(s));
@@ -451,6 +456,7 @@ export function JobPane() {
         </div>
         {machine && <StartFromBox />}
         {machine && setsOwnFocus() && <MaterialHeightBox />}
+        {machine && <FocusWith />}
         {hasVar && <VariableTextBox />}
         <RepeatBox />
         {toFile && (
@@ -504,9 +510,9 @@ export function JobPane() {
             Pause, Stop (the user, 2026-12-08: Focus wedged in there looked messy) */}
         {!toFile && (
           <CameraRow
-            focus={(autoFocus || redDot) && (
+            focus={(autoFocus || redDot || byPlugin) && (
               <>
-                {autoFocus && (
+                {byPlugin ? <PluginFocus /> : autoFocus && (
                   <button className="btn" disabled={!connected || running || focusing} onClick={focusLaser} title={t("Set the head to the best height for the material under the left red dot (laser off)")}>
                     {focusing ? <><span className="spinner" />{t("Focusing…")}</> : t("Focus")}
                   </button>

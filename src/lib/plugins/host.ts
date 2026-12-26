@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import wasmUrl from "@jitl/quickjs-wasmfile-release-sync/wasm?url";
 import nodeOptimizer from "./included/node-optimizer.piplugin?url";
-import { getState, setState, toast, type Tool } from "../store";
+import { getState, setState, subscribeStore, toast, type Tool } from "../store";
 import { getPrefs } from "../prefs";
 import { dropPluginPanes, setPluginPanes, showPane, type PaneId } from "../dock";
 import { pluginMenu } from "../actions/menu";
@@ -26,7 +26,7 @@ import { newer } from "../pidev/load";
 import { blockOf, readBlocked, readList, type Block, type Listed, type PluginList } from "./online";
 import { tryPlugins, whyWithout } from "./startup";
 import { stepping, type StepResult, type Stepper } from "./steps";
-import { EVENTS, readPackage, type Command, type Package, type Permission } from "./manifest";
+import { EVENTS, madeFor, readPackage, type Command, type LaserSpec, type Package, type Permission } from "./manifest";
 import type { FromWorker, ToWorker } from "./worker";
 
 export interface LogLine { at: number; kind: "info" | "error"; text: string }
@@ -43,6 +43,8 @@ export interface Plugin extends Package {
   values: Record<string, Values>;
   /** the devices on the network the user lets it talk to ("192.168.1.50:80") */
   devices: string[];
+  /** the only lasers it's to be there for, by id (`laser.useWith`); null: all it's made for */
+  only: string[] | null;
   /** which time it was read: another each time it's installed */
   stamp: number;
 }
@@ -89,6 +91,8 @@ const note = (id: string, kind: LogLine["kind"], text: string) => {
 let wasm: Promise<ArrayBuffer> | null = null;
 /** how long PiLight waits for a plugin's part at a set moment, not counting a window it has open for the user, ms */
 const STEP_MS = 20_000;
+/** as long for focusing instead of PiLight: a slow head can take a while */
+const FOCUS_MS = 60_000;
 /** how long after its own limit a sandbox that doesn't answer is ended from outside, ms */
 const GRACE = 3000;
 
@@ -226,6 +230,13 @@ class Running implements Caller {
       const needs = EVENTS[name];
       if (needs && !this.can(needs)) throw new Error(`${name} needs the permission ${needs} in plugin.json.`);
       this.listens.add(name);
+      return null;
+    }
+    if (method === "laser.useWith") {
+      if (!this.can("laser.read")) throw new Error("laser.useWith needs the permission laser.read in plugin.json.");
+      const [ids] = JSON.parse(args) as unknown[];
+      if (ids !== null && !(Array.isArray(ids) && ids.length && ids.every((x) => getState().machines.some((m) => m.id === x)))) throw new Error("useWith takes a list of the lasers' ids (from laser.list), or null for all of them.");
+      useWith(this.id, ids as string[] | null);
       return null;
     }
     if (method === "ui.preview") return this.previewed(args, pixels);
@@ -461,7 +472,7 @@ class Running implements Caller {
     if (this.runs.size) return Promise.reject(new Error(t("{name} is still working.", { name: this.name })));
     const run = ++this.seq;
     return new Promise((done, fail) => {
-      let left = STEP_MS;
+      let left = when === "focus.instead" ? FOCUS_MS : STEP_MS;
       const clock = setInterval(() => {
         // the user's own time in its window, or with a question about it, doesn't count
         if (this.form || this.asking || (left -= 250) > 0) return;
@@ -566,6 +577,35 @@ const runs = (s: State) => s.paused ? [] : s.plugins.filter((p) => p.on && !bloc
 export const blockedIn = (s: State, p: Package) => blockOf(s.blocked, p.manifest.id, p.manifest.version);
 const active = () => runs(state);
 
+/** Whether a part of a plugin is there for the laser in front: what plugin.json says of it, and the lasers it chose itself.
+ *  One that chose lasers since removed is there for all again, so it can be set up anew. */
+function here(p: Plugin, lasers: LaserSpec[] = []): boolean {
+  const { machine, machines } = getState();
+  if (!madeFor(p.manifest.lasers, machine) || !madeFor(lasers, machine)) return false;
+  return !p.only?.some((id) => machines.some((m) => m.id === id)) || p.only.includes(machine?.id ?? "");
+}
+/** Nothing of the plugin is there for the laser in front (its parts may still differ) */
+export const elsewhere = (p: Plugin) => !here(p);
+/** It's there for just these lasers from now on; null: for all it's made for */
+export function useWith(id: string, ids: string[] | null) {
+  const p = find(id), only = ids && [...new Set(ids)];
+  if (!p || JSON.stringify(p.only) === JSON.stringify(only)) return;
+  patch(id, { only });
+  settle();
+  void save();
+}
+/** Another laser came to the front, or this one changed: what's there for it may be something else. */
+let front = "";
+subscribeStore(() => {
+  const { machine: m, machines } = getState();
+  const picky = state.plugins.some((p) => p.only || p.manifest.lasers.length || [...p.manifest.commands, ...p.manifest.panels, ...p.manifest.tools].some((x) => x.lasers.length));
+  const now = picky ? JSON.stringify([m?.id, m?.kind, m?.maker, m?.model, machines.length]) : "";
+  if (now === front) return;
+  front = now;
+  set({});
+  settle();
+});
+
 /** After anything about the plugins changed: the menus, and whether anything needs watching. */
 function settle() {
   const l = active();
@@ -573,9 +613,9 @@ function settle() {
   const listen = l.some((p) => !p.included || p.manifest.events.length > 0); // no work for the ones everybody has
   if (listen && !watcher) watcher = watch(tell);
   else if (!listen) { watcher?.stop(); watcher = null; }
-  const items = l.flatMap((p) => p.manifest.menus.filter((m) => m.menu !== "workspace").map((m) => ({ menu: m.menu, id: commandId(p, m.command), title: titleOf(p, m.command) })));
+  const items = l.flatMap((p) => p.manifest.menus.filter((m) => m.menu !== "workspace" && here(p, commandOf(p, m.command).lasers)).map((m) => ({ menu: m.menu, id: commandId(p, m.command), title: titleOf(p, m.command) })));
   // its panels: tabs on the right, and in the View menu
-  const panes = l.flatMap((p) => p.manifest.panels.map((x) => ({ id: paneId(p, x.id), title: x.title, hint: t("{name} plugin", { name: p.manifest.name }) })));
+  const panes = l.flatMap((p) => p.manifest.panels.filter((x) => here(p, x.lasers)).map((x) => ({ id: paneId(p, x.id), title: x.title, hint: t("{name} plugin", { name: p.manifest.name }) })));
   setPluginPanes(panes);
   items.push(...panes.map((x) => ({ menu: "view" as const, id: `view.panel.${x.id}`, title: x.title })));
   // the tool in use may have gone
@@ -588,7 +628,7 @@ function settle() {
 }
 
 function tell(name: string, data: unknown, by: string | null) {
-  let json: string | null = null;
+  let json: string | null = null, plain: string | null = null;
   const needs = EVENTS[name];
   for (const p of active()) {
     const { id, permissions, events } = p.manifest;
@@ -596,19 +636,21 @@ function tell(name: string, data: unknown, by: string | null) {
     const r = running.get(id);
     // it wakes a plugin that asked for that, unless PiLight had to end it
     if (r ? !r.listens.has(name) : p.ended || !events.includes(name)) continue;
-    run(p).event(name, (json ??= JSON.stringify(data)));
+    // which laser it's about is only for those that may see the lasers
+    run(p).event(name, permissions.includes("laser.read") ? (json ??= JSON.stringify(data)) : (plain ??= JSON.stringify({ ...(data as object), laser: undefined })));
   }
 }
 
 // ---------------------------------------------------------------- buttons
 
 const commandId = (p: Package, c: string) => `plugin:${p.manifest.id}:${c}`;
-const titleOf = (p: Package, c: string) => p.manifest.commands.find((x) => x.id === c)!.title;
+const commandOf = (p: Package, c: string) => p.manifest.commands.find((x) => x.id === c)!;
+const titleOf = (p: Package, c: string) => commandOf(p, c).title;
 export interface Button { id: string; title: string; plugin: string; command: Command }
 /** The buttons plugins put in a place: a toolbar, or the right-click menu */
 export const buttonsFor = (s: State, bar: string): Button[] =>
   runs(s).flatMap((p) =>
-    [...(bar === "workspace" ? p.manifest.menus.filter((m) => m.menu === bar) : p.manifest.toolbar.filter((b) => b.bar === bar))].map((b) => {
+    [...(bar === "workspace" ? p.manifest.menus.filter((m) => m.menu === bar) : p.manifest.toolbar.filter((b) => b.bar === bar))].filter((b) => here(p, commandOf(p, b.command).lasers)).map((b) => {
       const command = p.manifest.commands.find((c) => c.id === b.command)!;
       return { id: commandId(p, b.command), title: command.title, plugin: p.included ? "" : p.manifest.name, command };
     }));
@@ -617,7 +659,7 @@ export const buttonsFor = (s: State, bar: string): Button[] =>
 export function runPluginCommand(id: string) {
   const [, plugin, name] = id.split(":");
   const p = active().find((x) => x.manifest.id === plugin), c = p?.manifest.commands.find((x) => x.id === name);
-  if (!p || !c) return;
+  if (!p || !c || !here(p, c.lasers)) return;
   if (c.needs === "selection" && !getState().selection.length) return toast(t("Select something first."));
   run(p).command(c);
 }
@@ -666,9 +708,9 @@ export function pressPanel(id: string, panel: string, button: string, label: str
 
 const toolId = (p: Package, tool: string): Tool => `plugin:${p.manifest.id}:${tool}`;
 /** Plugins' tools, for the left side of the window */
-export const toolsFrom = (s: State) => runs(s).flatMap((p) => p.manifest.tools.map((x) => ({ ...x, tool: toolId(p, x.id), plugin: p.manifest.name })));
+export const toolsFrom = (s: State) => runs(s).flatMap((p) => p.manifest.tools.filter((x) => here(p, x.lasers)).map((x) => ({ ...x, tool: toolId(p, x.id), plugin: p.manifest.name })));
 function toolOf(tool: Tool) {
-  const [, id, name] = tool.split(":"), p = active().find((x) => x.manifest.id === id), spec = p?.manifest.tools.find((x) => x.id === name);
+  const [, id, name] = tool.split(":"), p = active().find((x) => x.manifest.id === id), spec = p?.manifest.tools.find((x) => x.id === name && here(p, x.lasers));
   return p && spec ? { p, spec } : null;
 }
 export const toolHint = (tool: Tool) => toolOf(tool)?.spec.hint || toolOf(tool)?.spec.title || "";
@@ -702,10 +744,9 @@ export function dropTool(tool: Tool, at: ToolAt) {
 }
 export function cancelTool(tool: Tool) { running.get(tool.split(":")[1])?.letGo(); showTool(null); }
 
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 stepping.at = (when): Stepper[] => active().flatMap((p) => {
   const s = p.manifest.steps.find((x) => x.at === when), { machine, connected } = getState();
-  if (!s || !machine || (s.lasers.length && !s.lasers.some((l) => same(l.maker, machine.maker ?? "") && (!l.model || same(l.model, machine.model ?? ""))))) return [];
+  if (!s || !machine || !here(p, s.lasers)) return [];
   return [{
     plugin: p.manifest.id, name: p.manifest.name, title: s.title,
     run: (info, pixels, quiet) => {
@@ -717,6 +758,8 @@ stepping.at = (when): Stepper[] => active().flatMap((p) => {
 
 /** The plugins with settings for layers */
 export const layerPlugins = () => active().filter((p) => p.manifest.layer);
+/** Its layer settings are for the laser in front */
+export const layerHere = (p: Plugin) => here(p, p.manifest.layer!.lasers);
 /** `auto`: not something the user pressed, so a plugin PiLight had to end stays ended */
 export function layerShapes(p: Plugin, json: string, auto: boolean): Promise<unknown> {
   if (auto && p.ended) return Promise.reject(new Error(p.ended));
@@ -727,7 +770,7 @@ export function layerShapes(p: Plugin, json: string, auto: boolean): Promise<unk
 
 const LIST = "plugins.json";
 const fileOf = (id: string) => `plugin-${id}.json`;
-const save = () => invoke("appdata_save", { name: LIST, json: JSON.stringify({ plugins: [...state.plugins.map((p) => ({ id: p.manifest.id, included: p.included || undefined, on: p.on, permissions: p.manifest.permissions, values: p.values, devices: p.devices })), ...closed.filter((x) => !find(x.id))] }, null, 1) }).catch((e) => toast(String(e), "error"));
+const save = () => invoke("appdata_save", { name: LIST, json: JSON.stringify({ plugins: [...state.plugins.map((p) => ({ id: p.manifest.id, included: p.included || undefined, on: p.on, permissions: p.manifest.permissions, values: p.values, devices: p.devices, only: p.only ?? undefined })), ...closed.filter((x) => !find(x.id))] }, null, 1) }).catch((e) => toast(String(e), "error"));
 /** in the list, but this PiLight couldn't read them (a signed one in a build without the keys, say): kept for one that can */
 let closed: { id: string }[] = [];
 const bytesOf = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -752,6 +795,8 @@ const readIncluded = async () => (await Promise.all(INCLUDED.map(async (url) => 
   } catch (e) { console.warn("plugin", url, e); return []; }
 }))).flat();
 
+const readOnly = (v: unknown) => { const l = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 100) : []; return l.length ? l : null; };
+
 /** At start, once the lasers are known (so they aren't told as new). */
 export async function loadPlugins(version: string) {
   APP_VERSION = version;
@@ -760,10 +805,10 @@ export async function loadPlugins(version: string) {
   try { v = JSON.parse(raw || "{}"); } catch { /* none, then */ }
   const plugins: Plugin[] = [], own = await readIncluded();
   closed = [];
-  const kept = (Array.isArray(v.plugins) ? v.plugins : []) as { id?: unknown; included?: unknown; on?: unknown; permissions?: unknown; values?: unknown; devices?: unknown }[];
+  const kept = (Array.isArray(v.plugins) ? v.plugins : []) as { id?: unknown; included?: unknown; on?: unknown; permissions?: unknown; values?: unknown; devices?: unknown; only?: unknown }[];
   for (const p of own) {
     const x = kept.find((k) => k?.id === p.manifest.id);
-    plugins.push({ ...p, included: true, on: x?.on !== false, running: false, ended: null, log: [], views: {}, values: (x?.values && typeof x.values === "object" ? x.values : {}) as Plugin["values"], devices: readDevices(x?.devices), stamp: ++stamps });
+    plugins.push({ ...p, included: true, on: x?.on !== false, running: false, ended: null, log: [], views: {}, values: (x?.values && typeof x.values === "object" ? x.values : {}) as Plugin["values"], devices: readDevices(x?.devices), only: readOnly(x?.only), stamp: ++stamps });
   }
   for (const x of kept) {
     if (typeof x?.id !== "string") continue;
@@ -776,7 +821,7 @@ export async function loadPlugins(version: string) {
       if (mine >= 0) { if (p.signed === null || newer(p.manifest.version, plugins[mine].manifest.version) <= 0) continue; plugins.splice(mine, 1); }
       // off if it asks for more than the user agreed to
       const agreed = Array.isArray(x.permissions) ? x.permissions : [];
-      plugins.push({ ...p, included: false, on: x.on === true && p.manifest.permissions.every((q) => agreed.includes(q)), running: false, ended: null, log: [], views: {}, values: (x.values && typeof x.values === "object" ? x.values : {}) as Plugin["values"], devices: readDevices(x.devices), stamp: ++stamps });
+      plugins.push({ ...p, included: false, on: x.on === true && p.manifest.permissions.every((q) => agreed.includes(q)), running: false, ended: null, log: [], views: {}, values: (x.values && typeof x.values === "object" ? x.values : {}) as Plugin["values"], devices: readDevices(x.devices), only: readOnly(x.only), stamp: ++stamps });
     } catch (e) {
       console.warn("plugin", x.id, e);
       if (mine < 0) closed.push({ ...x, id: x.id });
@@ -837,7 +882,7 @@ export async function installPlugin(p: Package, b64: string, on = true) {
   if (p.signed === null && find(id)?.included) throw new Error(t("{name} comes with PiLight, so another one can't take its place.", { name: find(id)!.manifest.name }));
   halt(id);
   await invoke("appdata_save", { name: fileOf(id), json: JSON.stringify({ file: b64 }) });
-  const had = find(id), next: Plugin = { ...p, included: false, on, running: false, ended: null, log: [], views: {}, values: had?.values ?? {}, devices: p.manifest.permissions.includes("network.local") ? had?.devices ?? [] : [], stamp: ++stamps };
+  const had = find(id), next: Plugin = { ...p, included: false, on, running: false, ended: null, log: [], views: {}, values: had?.values ?? {}, devices: p.manifest.permissions.includes("network.local") ? had?.devices ?? [] : [], only: p.manifest.permissions.includes("laser.read") ? had?.only ?? null : null, stamp: ++stamps };
   set({ plugins: find(id) ? state.plugins.map((x) => (x.manifest.id === id ? next : x)) : [...state.plugins, next] });
   settle();
   // a new panel shows itself, once

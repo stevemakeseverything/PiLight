@@ -28,12 +28,18 @@ export function diff<T extends { id: string }>(was: T[], now: T[]): { added: T[]
 }
 
 /** Start watching. `flush(by)`: tell now what has changed since the last time, as `by`'s doing. */
-export function watch(tell: Tell): { flush(by: string | null): void; stop(): void } {
+export function watch(told: Tell): { flush(by: string | null): void; stop(): void } {
   let s = getState();
   let tab = s.tabId, tabs = s.tabs, machines = s.machines, units = s.units, seq = s.tabsSeq;
   const seen = new Map<string, Seen>([[tab, see(s)]]);
   const links = new Map<string, Link>(tabs.map((id) => [id, link((id === tab ? s : tabState(id)) ?? s)]));
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** every event says which laser it's about: the one named with it, or the project's in front (the user, 2026-12-26) */
+  const tell = (name: string, data: object, by: string | null) => {
+    const st = getState();
+    told(name, "laser" in data ? data : { ...data, laser: st.machine ? laserOut(st.machine, st.connected) : null }, by);
+  };
+  const tabsLaser = (id: string) => { const l = links.get(id); return l?.machine ? laserOut(l.machine, l.connected) : null; };
 
   /** the laser's side: told at once, as a short job could start and end between two looks */
   const lasers = (id: string, st: LinkState) => {
@@ -55,17 +61,17 @@ export function watch(tell: Tell): { flush(by: string | null): void; stop(): voi
     if (s.machines !== machines) {
       const d = diff(machines, s.machines);
       machines = s.machines;
-      const told = (m: Machine) => laserOut(m, s.connected && s.machine?.id === m.id);
-      d.added.forEach((m) => tell("laser.added", told(m), null));
-      d.changed.forEach((m) => tell("laser.changed", told(m), null));
-      d.removed.forEach((m) => tell("laser.removed", { id: m.id, name: plain(m.name, 80) }, null));
+      const about = (m: Machine) => { const laser = laserOut(m, s.connected && s.machine?.id === m.id); return { ...laser, laser }; };
+      d.added.forEach((m) => tell("laser.added", about(m), null));
+      d.changed.forEach((m) => tell("laser.changed", about(m), null));
+      d.removed.forEach((m) => tell("laser.removed", { id: m.id, name: plain(m.name, 80), laser: laserOut(m, false) }, null));
     }
     if (s.units !== units) tell("units.changed", { units: (units = s.units) }, null);
     if (s.tabs !== tabs) {
       const was = tabs;
       tabs = s.tabs;
-      tabs.filter((t) => !was.includes(t)).forEach((t) => tell("tab.opened", { tab: t }, null));
-      was.filter((t) => !tabs.includes(t)).forEach((t) => { seen.delete(t); links.delete(t); tell("tab.closed", { tab: t }, null); });
+      tabs.filter((t) => !was.includes(t)).forEach((t) => tell("tab.opened", { tab: t, laser: tabsLaser(t) }, null));
+      was.filter((t) => !tabs.includes(t)).forEach((t) => { tell("tab.closed", { tab: t, laser: tabsLaser(t) }, null); seen.delete(t); links.delete(t); });
     }
     const now = see(s), old = seen.get(s.tabId);
     seen.set(s.tabId, now);

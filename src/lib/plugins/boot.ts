@@ -7,7 +7,7 @@ export const API = 1;
 /** the functions a plugin can call, as `pilight.<group>.<name>` */
 export const FUNCTIONS = {
   design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "setPicture", "update", "remove", "select", "group", "combine", "offset", "addLayer"],
-  laser: ["current", "list"],
+  laser: ["current", "list", "useWith"],
   ui: ["message", "form"],
   network: ["request"],
 } as const;

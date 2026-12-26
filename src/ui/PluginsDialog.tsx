@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
 import { setState, toast, useStore } from "../lib/store";
-import { blockedIn, checkList, fetchListed, forgetDevice, installPlugin, readPluginFile, removePlugin, resumePlugins, setPluginOn, usePlugins, type Plugin } from "../lib/plugins/host";
+import { blockedIn, checkList, elsewhere, fetchListed, forgetDevice, installPlugin, readPluginFile, removePlugin, resumePlugins, setPluginOn, usePlugins, useWith, type Plugin } from "../lib/plugins/host";
 import { API } from "../lib/plugins/boot";
 import { PERMISSIONS, type Package } from "../lib/plugins/manifest";
 import { updateFor, type Listed } from "../lib/plugins/online";
@@ -30,7 +30,7 @@ const By = ({ p }: { p: Package }) => (
 
 export function PluginsDialog() {
   const open = useStore((s) => s.pluginsOpen);
-  const st = usePlugins();
+  const st = usePlugins(), machines = useStore((s) => s.machines);
   /** the file just picked, before it's agreed to */
   const [pick, setPick] = useState<(Package & { b64: string }) | null>(null);
   const [shown, setShown] = useState<string | null>(null);
@@ -147,6 +147,13 @@ export function PluginsDialog() {
                   {description && <div>{description}</div>}
                   {p.included ? <div className="muted-text">{t("Comes with PiLight")}</div> : p.signed === null && <div className="muted-text">{t("Not checked by PiLight")}</div>}
                   {block && <div className="plugin-warn">{t("Turned off by PiLight: {why}", { why: block.why })}</div>}
+                  {p.on && !block && elsewhere(p) && <div className="muted-text">{t("Not for this laser")}</div>}
+                  {p.only && (
+                    <div className="plugin-only">
+                      <span className="muted-text">{t("Only with {lasers}", { lasers: machines.filter((m) => p.only!.includes(m.id)).map((m) => m.name).join(", ") || "—" })}</span>
+                      <button className="btn small" onClick={() => useWith(id, null)}>{t("Use with All Lasers")}</button>
+                    </div>
+                  )}
                   {p.ended && <div className="plugin-warn">{t("Stopped: {why}", { why: p.ended })}</div>}
                   {shown === id && (
                     <>

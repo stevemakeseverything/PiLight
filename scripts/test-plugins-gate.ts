@@ -36,6 +36,11 @@ export default async function (check: Check) {
   {
     const m = readManifest(JSON.stringify({ ...good, permissions: ["design.read", "focus"], contributes: { tools: [{ id: "a", title: "A", hint: "drag", icon: "i.svg" }], steps: [{ at: "focus.measure", title: "Gauge", lasers: [{ maker: "xTool" }] }] } }), () => '<svg viewBox="0 0 24 24"><path d="M0 0L9 9"/></svg>');
     check(m.tools[0].hint === "drag" && m.tools[0].icon && m.steps[0].title === "Gauge" && m.steps[0].lasers[0].maker === "xTool", "tools and steps are read");
+    const M = await import("../src/lib/plugins/manifest"), cr = { maker: "Creality", model: "Falcon A1", kind: "diode" };
+    const l = readManifest(JSON.stringify({ ...good, lasers: [{ type: "diode" }], contributes: { panels: [{ id: "p", title: "P", lasers: [{ maker: "Creality", model: "falcon a1" }, { type: "uv", maker: "xTool" }] }], commands: [{ id: "go", title: "Go", lasers: [{ type: "fiber" }] }] } }), () => null);
+    check(M.madeFor(l.lasers, cr) && M.madeFor(l.panels[0].lasers, cr) && !M.madeFor(l.commands[0].lasers, cr), "what's for which lasers is read");
+    check(!M.madeFor(l.panels[0].lasers, { ...cr, model: "Falcon 2" }) && !M.madeFor(l.panels[0].lasers, { ...cr, maker: "xTool" }) && M.madeFor(l.panels[0].lasers, { maker: "XTOOL", model: "F2", kind: "uv" }), "maker, model and type have to fit together");
+    check(M.madeFor([], null) && !M.madeFor(l.lasers, null), "without a laser there's only what's for all of them");
     const F = await import("../src/lib/plugins/form");
     check(F.readToolView({ shapes: [{ d: "M0 0L5 5" }], note: "5 mm" }).shapes[0].look === "line" && F.readToolView(null).note === "", "a tool's picture is read");
     for (const v of [{ shapes: [{ d: "<b>" }] }, { html: "x" }, { shapes: 5 }, "x"]) check(await why(() => F.readToolView(v)), `a tool's picture is refused: ${JSON.stringify(v)}`);
@@ -51,6 +56,8 @@ export default async function (check: Check) {
     T.stepping.at = () => [];
   }
   const refused: [object, string][] = [
+    [{ lasers: [{ type: "laser" }] }, "a type of laser there isn't"], [{ lasers: [{ model: "P3" }] }, "a model without its maker"], [{ lasers: [{}] }, "a laser that says nothing"], [{ lasers: [{ type: "uv", id: "x" }] }, "something else about a laser"],
+    [{ contributes: { steps: [{ at: "focus.instead" }] } }, "focusing without the permission"],
     [{ id: "Jigsaw" }, "an id that isn't a domain name"], [{ id: "com.example:x" }, "an id with a colon"], [{ id: "../com.x" }, "an id with a path in it"],
     [{ name: "" }, "no name"], [{ name: "PiLight Update" }, "a name like PiLight's own"], [{ name: "P i-Light\u200b" }, "the same, spaced out"],
     [{ version: "1.0" }, "a short version"], [{ api: 2 }, "a newer interface"], [{ main: "../x.html" }, "another kind of main file"],
@@ -316,7 +323,8 @@ export default async function (check: Check) {
   // ---- the events
   const told: [string, any, string | null][] = [];
   const names = () => told.splice(0).map((x) => x[0] + (x[2] ? ` by ${x[2]}` : "")).join(" ");
-  const w = watch((n, d, by) => told.push([n, JSON.parse(JSON.stringify(d ?? null)), by]));
+  let noLaser = "";
+  const w = watch((n, d, by) => { told.push([n, JSON.parse(JSON.stringify(d ?? null)), by]); if (!(d as any)?.laser?.id || !(d as any).laser.type) noLaser += n + " "; });
   w.flush(null);
   check(names() === "", "what was there before isn't told");
   await ask("design.add", [{ type: "rect", width: 5, height: 5 }]);
@@ -339,6 +347,9 @@ export default async function (check: Check) {
   const l2 = doc().layers.map((l, i) => (i ? l : { ...l, name: "Renamed" }));
   S.setState({ doc: { ...doc(), layers: l2 } }); w.flush(null);
   check((n = names()) === "layer.changed", `a layer's change (${n})`);
+  S.setState({ machines: [laser] }); w.flush(null);
+  check(told.at(-1)?.[1].laser.name === "Second", "a removed laser is named in full"); told.length = 0;
+  check(noLaser === "", `every event says which laser it's about (${noLaser})`);
   w.stop();
   S.setState({ selection: [items()[0].id] });
   await new Promise((r) => setTimeout(r, 260));

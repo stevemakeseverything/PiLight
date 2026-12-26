@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { useDock, type PaneId } from "../lib/dock";
 import { t } from "../lib/i18n";
-import { closePanel, layerPlugins, openPanel, paneOf, panelValues, pressPanel, setPanelValues, usePlugins } from "../lib/plugins/host";
+import { closePanel, layerHere, layerPlugins, openPanel, paneOf, panelValues, pressPanel, setPanelValues, usePlugins } from "../lib/plugins/host";
 import { valuesOf } from "../lib/plugins/form";
 import { layerType, pluginSettings } from "../lib/plugins/layerShapes";
 import type { Layer } from "../lib/types";
@@ -42,11 +42,12 @@ export function LayerPlugins({ layer, up }: { layer: Layer; up: (p: Partial<Laye
   const put = (id: string, name: string, on: boolean, values: unknown) => up({ plugins: { ...Object.fromEntries(saved.map((x) => [x.id, { on: x.on, name: x.name, values: (x.values ?? {}) as Record<string, number> }])), [id]: { on, name, values: values as Record<string, number> } } });
   return (
     <>
-      {here.filter((p) => p.manifest.layer!.types.includes(type)).map((p) => {
+      {here.filter((p) => p.manifest.layer!.types.includes(type) && (layerHere(p) || saved.some((x) => x.on && x.id === p.manifest.id))).map((p) => {
         const { id, name, layer: spec } = p.manifest, s = saved.find((x) => x.id === id), values = valuesOf(spec!.fields, s?.values);
         return (
           <div key={id} className="layer-plugin">
             <Toggle label={spec!.title} value={!!s?.on} onChange={(on) => put(id, name, on, values)} />
+            {!layerHere(p) && <div className="plugin-warn">{t("Not for this laser")}</div>}
             {s?.on && <PluginFields fields={spec!.fields} values={values} set={(f, v) => put(id, name, true, { ...values, [f]: v })} />}
             <div className="muted-text by">{t("{name} plugin", { name })}</div>
           </div>

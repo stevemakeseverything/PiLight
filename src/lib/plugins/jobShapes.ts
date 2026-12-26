@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import type { Doc, Item, Layer, VectorItem } from "../types";
 import { valuesOf } from "./form";
 import { readShapes } from "./gate";
-import { layerPlugins, layerShapes, type Plugin } from "./host";
+import { layerHere, layerPlugins, layerShapes, type Plugin } from "./host";
 import { layerType, missing, pluginSettings, shaping } from "./layerShapes";
 
 /** as much as goes to a plugin or comes back at once: characters */
@@ -47,6 +47,8 @@ shaping.run = async <D extends Pick<Doc, "layers" | "items">>(d: D, layers: Laye
     for (const p of layerPlugins()) {
       const s = on.find((x) => x.id === p.manifest.id);
       if (!s || !p.manifest.layer!.types.includes(type) || !items.length) continue;
+      // said, not left out quietly: the job would be another one than the layer says
+      if (!layerHere(p)) throw new Error(t("“{layer}” uses the plugin {name}, which isn't for this laser. Switch its setting off in the layer.", { layer: l.name, name: p.manifest.name }));
       try {
         // the planner traces these later, from the picture itself
         if (items.some((i) => outlines[i.id])) throw new Error(t("It can't work on a picture's outline."));

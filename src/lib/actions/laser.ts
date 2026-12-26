@@ -29,7 +29,7 @@ import { chunkMm, nextChunks, type HoldPlan } from "../holdJog";
 import { advanceVars, hasVariableText, refreshVariableText } from "./production";
 import { heldToRanges } from "../pidev/layerFields";
 import { withPluginShapes } from "../plugins/layerShapes";
-import { before as pluginsFirst } from "../plugins/steps";
+import { before as pluginsFirst, focusByPlugin, focusWays, PILIGHT, pluginFocusing } from "../plugins/steps";
 import { runDoc, runKey, runsSelected } from "../runOnly";
 
 // ---------------------------------------------------------------- output
@@ -486,7 +486,7 @@ async function startJobNow() {
   if (s.upload) return toast(t("The job is still on its way to the laser."), "info");
   if (s.connected && s.progress?.running && !s.framing) return toast(t("The laser is still running a job. Stop it or wait for it to finish."), "info");
   if (s.connKind === "file" && !s.connected) return exportMachineFile();
-  if (noneSelected()) return;
+  if (pluginFocusing() || noneSelected()) return;
   if (!s.connected) return toast(t("Press Connect in the Laser panel first. To try it without the laser, choose View ▸ Virtual Laser."), "error");
   if (s.machine && s.connKind !== "virtual" && galvoPowerUnknown(s.machine))
     return toast(t("PiLight doesn't know how this laser's card sets the power of its {v} source yet, so it won't burn with it (framing works). It still has to be learned from the manufacturer's software.", { v: String(s.machine.kind === "mopa" ? t("MOPA") : s.machine.kind) }), "error");
@@ -635,7 +635,7 @@ export const dotFrames = (m: Machine) => m.motion === "gantry" && !!m.redDot?.on
 export const frameJob = (opts: { laserOff?: boolean } = {}) => holdTab(() => frameJobNow(opts));
 
 async function frameJobNow(opts: { laserOff?: boolean }) {
-  if (nestShowing()) return;
+  if (nestShowing() || pluginFocusing()) return;
   const s = getState();
   if (!s.connected) return toast(t("Press Connect in the Laser panel first. To try it without the laser, choose View ▸ Virtual Laser."), "error");
   // Frame has a key (⌘F) as well as its button: never over a running job, which it would end
@@ -804,6 +804,9 @@ async function pluginsReady(): Promise<boolean> {
 }
 
 export async function focusLaser() {
+  const { now } = focusWays();
+  if (now === null) return toast(t("Pick what focuses this laser first, under Focus with."), "error");
+  if (now !== PILIGHT) return focusByPlugin(now);
   const s = getState();
   if (!s.connected || !s.machine) return toast(t("Connect to the device first."), "error");
   setState({ measuring: true });

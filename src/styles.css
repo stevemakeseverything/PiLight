@@ -1583,6 +1583,7 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .plugin-new { color: var(--danger); }
 .plugin-paused { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .plugin-paused .btn { flex: none; }
+.plugin-only { display: flex; align-items: center; gap: 10px; }
 .plugins-tabs { margin: 12px 16px 0; }
 .plugins-dialog input[type="search"] { width: 100%; }
 .plugin-log { align-self: stretch; max-height: 160px; overflow: auto; font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; }
