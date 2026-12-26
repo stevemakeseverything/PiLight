@@ -1384,6 +1384,25 @@ function check(ok: unknown, what: string) {
     const f = snapPoint({ x: 30.3, y: 90.4 }, lines, 3, null);
     check(f.at.x === 30.3 && f.at.y === 90.4 && !f.grid, "nothing near and no grid: where the mouse is");
     check(nearestLine([10, 49], lines.x, 2)?.d === 1 && nearestLine([10], lines.x, 2) === null, "any of a box's lines");
+    {
+      // SVG export keeps the curves (2026-12-26)
+      const { svgData, svgShape } = await import("../src/lib/svgExport"), { parsePathNodes } = await import("../src/lib/svg"), B = await import("../src/lib/bezier");
+      const same = (a: any, b: any) => (!a && !b) || (!!a && !!b && Math.hypot(a.x - b.x, a.y - b.y) < 1e-4);
+      const back = (p: any, x0 = 0, y0 = 0) => { const [q] = parsePathNodes(svgData([p], x0, y0)), f = (h: any) => h && { x: h.x + x0, y: h.y + y0 }; return q.closed === p.closed && q.nodes!.length === p.nodes.length && q.nodes!.every((n, i) => same(f(n), p.nodes[i]) && same(f(n.in), p.nodes[i].in) && same(f(n.out), p.nodes[i].out)); };
+      const slot = B.withNodes(B.filletNodes([{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 10 }, { x: 0, y: 10 }], 4), true);
+      const wave = B.withNodes([{ x: 1, y: 2, out: { x: 3.33333, y: -4 } }, { x: 9, y: 2, in: { x: 7, y: 8 } }, { x: 20, y: 2 }], false);
+      check(back(slot, 5, -3) && back(wave), "curves and straight sides come back the same from the exported SVG");
+      check((svgData([slot]).match(/C/g) ?? []).length === 4 && !/[ML]\S+ \S+L.*L.*L.*L/.test(svgData([slot])), "a rounded corner is one curve");
+      check(svgData([{ closed: true, pts: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 1e-9 }] }], 1, 0) === "M-1 0L4 0L4 0Z", "points without curves stay lines");
+      check(svgShape([B.withNodes(B.ellipseNodes(30, 20, 10, 5), true)], "a", 10, 0) === '<ellipse cx="20" cy="20" rx="10" ry="5" a/>', "an ellipse is an ellipse");
+      check(svgShape([B.withNodes(B.ellipseNodes(3, 2, 1.5, 1.5), true)], "a").startsWith('<circle cx="3" cy="2" r="1.5"'), "a circle is a circle");
+      const turned = B.ellipseNodes(0, 0, 10, 5).map((n) => B.mapNode(n, (p) => ({ x: p.x * 0.8 - p.y * 0.6, y: p.x * 0.6 + p.y * 0.8 })));
+      check(svgShape([B.withNodes(turned, true)], "a").startsWith("<path d=\"M8 6C"), "a turned one keeps its curves");
+      const bent = B.ellipseNodes(0, 0, 10, 5); bent[1] = { ...bent[1], out: { x: -4, y: 6 } };
+      check(svgShape([B.withNodes(bent, true)], "a").startsWith("<path"), "an edited one isn't an ellipse");
+      const ring = [B.withNodes(B.ellipseNodes(0, 0, 10, 10), true), B.withNodes(B.ellipseNodes(0, 0, 5, 5), true)];
+      check((svgShape(ring, "a").match(/M/g) ?? []).length === 2, "a ring is one shape, so its hole stays a hole");
+    }
     // an outline's own points: ends, corners and middles
     const { spotsOf, nearestSpot } = await import("../src/lib/snap");
     const { ellipseNodes, withNodes } = await import("../src/lib/bezier");

@@ -388,7 +388,8 @@ Other ways in and out:
   JPG and more. You can also drop files onto the window.
 - **File ▸ Export G-Code File…** (**⌘E** / Ctrl+E) saves the job as a file of machine code, for lasers you load from a
   file or card.
-- **File ▸ Export Artwork as SVG…** saves the design as an SVG drawing.
+- **File ▸ Export Artwork as SVG…** saves the design as an SVG drawing. Curves stay curves, and circles and ellipses stay
+  circles and ellipses, unless they're turned.
 
 ## Autosave and recovering unsaved work
 
