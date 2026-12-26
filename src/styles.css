@@ -1150,6 +1150,7 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .wiz-restore .link-btn { font-size: inherit; }
 .wizard .segmented + .wiz-lead { margin-top: 14px; }
 .wiz-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.wiz-paths.wiz-kinds { grid-template-columns: repeat(3, 1fr); }
 .wiz-path {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 16px; cursor: pointer;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text);

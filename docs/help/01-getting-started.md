@@ -94,7 +94,7 @@ If you try PiLight on Windows or Linux, **Help ▸ Send Feedback…** is a quick
 ## The first time you open PiLight
 
 PiLight first needs to know which laser you have. When there are no lasers on your list yet, the **Add a device**
-window opens by itself. It offers several ways to add one:
+window opens by itself. Its first page asks what kind of device it is. Choose **Laser**, and it offers several ways to add one:
 
 - **By manufacturer and model**: pick it from the list of lasers PiLight knows,
 - **Find my Laser**: switch it on, plugged in by USB or on your network, and PiLight finds it,
@@ -106,7 +106,7 @@ Adding a laser is explained in full on the [Lasers](03-lasers.md) page. If your 
 just want to look around, choose **I don't have a laser yet**. You can add another laser later with **Add Device…** (in
 the **PiLight** menu on a Mac, the **File** menu on Windows and Linux) or the {{laser.add}} **+** button in the **Laser** panel.
 
-<!-- screenshot: the Add a device window's first step, with its ways to add a laser -->
+<!-- screenshot: the Add a device window's second step, with its ways to add a laser -->
 
 ## The Welcome window
 

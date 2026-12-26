@@ -471,12 +471,13 @@ DIY user can save after step 4.
 
 1. **Name it**: manufacturer and model (a DIY builder can put their own name), picture, support link. The `id` is
    suggested from these, and the version starts at 1.0.0.
-2. **The laser**: type, gantry or galvo, power choices, work area and origin, max height, features.
-3. **Driver**: pick one. Its settings form is generated from the driver's descriptor (§6), so a new driver
+2. **Driver**: pick one. From scratch, it also sets the laser type and work area to start from. Its settings form is generated from the driver's descriptor (§6), so a new driver
    setting appears here without editor changes. For galvos, choose the manufacturer's markcfg and `.cor` files,
    which are imported as they are (§7).
-4. **Connections**: tick the links the laser has and pick the one to start on. USB ids, GRBL banner and network
+3. **Connections**: tick the links the laser has and pick the one to start on. USB ids, GRBL banner and network
    names can be read from a connected laser rather than typed (§4.1).
+4. **The laser**: type (the ones the driver drives), gantry or galvo, power choices, work area and origin, max height,
+   features.
 5. **More** (optional, shown to everyone; nothing in it is required):
    - **Layer fields**: the driver's fields as a checklist, optional ones included; ranges and defaults for each.
      GRBL custom fields with their G-code templates.

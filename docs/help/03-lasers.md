@@ -68,11 +68,11 @@ Open the wizard in any of these ways:
 - the {{laser.add}} **+** button in the **Laser** panel,
 - **PiLight ▸ Add Device…** on a Mac, or **File ▸ Add Device…** on Windows and Linux.
 
-At the top of the **Add a device** window, say what it is: **Laser**, **Plasma cutter** or **Blade cutter**. For a laser,
+The first page of the **Add a device** window asks what it is: **Laser**, **Plasma cutter** or **Blade cutter**. For a laser,
 the window then shows the ways to add it. Pick the one that fits. For the other two, see
 [Plasma cutters](#plasma-cutters) and [Blade cutters](#blade-cutters).
 
-<!-- screenshot: the Add a device window with its three kinds and the ways to add a laser -->
+<!-- screenshot: the Add a device window's first page with its three kinds of device -->
 
 ### By manufacturer and model
 
@@ -124,9 +124,9 @@ describes the laser once as a *laser device file* (.pidev). The laser then joins
 list, and you can share the file.
 
 You can start from scratch, **From a LightBurn file…**, **From a laser device file (.pidev)…**, or from one of your
-lasers. The editor walks through naming it, the laser, its driver, its connections and more, then **Check and save**.
-The **Driver** list shows every controller PiLight knows. One that drives only some types of laser says which, and
-choosing it sets **The laser**'s type to match (Ruida drives CO2 lasers).
+lasers. The editor walks through naming it, its driver, its connections, the laser itself and more, then **Check and save**.
+The **Driver** list shows every controller PiLight knows. One that drives only some types of laser says which. **The
+laser** then offers the types that driver can drive (Ruida drives CO2 lasers).
 
 ### I don't have a laser yet
 

@@ -29,7 +29,7 @@ export interface DevicePackage { json: Json; files: Files }
 
 const KINDS: [LaserKind, string][] = [["diode", tr("Diode")], ["co2", tr("CO2")], ["fiber", tr("Fiber")], ["mopa", tr("MOPA")], ["uv", tr("UV")]];
 const LINKS: [string, string][] = [["usb", "USB"], ["wifi", tr("Wi-Fi")], ["ethernet", tr("Ethernet")], ["file", tr("Saved G-code file")]];
-const STEPS = [["start", tr("Start from")], ["name", tr("Name it")], ["laser", tr("The laser")], ["driver", tr("Driver")], ["connect", tr("Connections")], ["more", tr("More")], ["check", tr("Check and save")]] as const;
+const STEPS = [["start", tr("Start from")], ["name", tr("Name it")], ["driver", tr("Driver")], ["connect", tr("Connections")], ["laser", tr("The laser")], ["more", tr("More")], ["check", tr("Check and save")]] as const;
 type StepId = (typeof STEPS)[number][0];
 
 /** Field names for the layer field checklist. */
@@ -105,6 +105,9 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
   const machines = useStore((s) => s.machines);
   const [pkg, setPkg] = useState<DevicePackage | null>(() => start ?? (preset ? fromPreset(preset) : null));
   const [step, setStep] = useState<StepId>(start || preset ? "name" : "start");
+  /** from scratch and The laser not opened yet: a driver brings its own laser type and work area */
+  const [untouched, setUntouched] = useState(false);
+  useEffect(() => { if (step === "laser") setUntouched(false); }, [step]);
   const [idEdited, setIdEdited] = useState(!!start?.json?.id);
   const [loaded, setLoaded] = useState<DevicePackage | null>(null);
   const [lb, setLb] = useState<LbDevice[] | null>(null);
@@ -121,6 +124,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
   const begin = (p: DevicePackage, keepId = false) => {
     const json = keepId ? p.json : { ...p.json, id: suggestId(p.json.manufacturer ?? "", p.json.model ?? "") };
     setPkg({ ...p, json });
+    setUntouched(false);
     setIdEdited(keepId);
     setStep("name");
   };
@@ -227,7 +231,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
           <div className="wiz-form">
             <p className="wiz-lead">{tr("Describe the laser once, as a laser device file. It joins Add Device's list, and you can share it.")}</p>
             <div className="device-starts">
-              <button className="btn" onClick={() => begin({ json: blankDevice("grbl", "diode", catalog()), files: {} })}>{tr("Start from scratch")}</button>
+              <button className="btn" onClick={() => { begin({ json: blankDevice("grbl", "diode", catalog()), files: {} }); setUntouched(true); }}>{tr("Start from scratch")}</button>
               <button className="btn" onClick={fromLightBurn} title={tr("A LightBurn device file (.lbdev), manufacturer file (.lbvendor) or settings bundle (.lbzip)")}>{tr("From a LightBurn file…")}</button>
               <button className="btn" onClick={fromPidev}>{tr("From a laser device file (.pidev)…")}</button>
             </div>
@@ -289,12 +293,17 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
               <span className="field-label">{tr("Laser type")}</span>
               <Segmented<LaserKind> value={j.laser.kind} onChange={(k) => {
                 let json = setPath(j, "laser.kind", k);
-                // a driver that can't drive it: the first one that can
-                if (!d?.kinds.includes(k)) json = { ...json, driver: { id: DRIVERS.find((x) => x.kinds.includes(k))!.id } };
-                const nd = driverById(json.driver.id)!;
-                if (!nd.motion.includes(json.laser.motion)) json = setPath(json, "laser.motion", nd.motion[0]);
+                // settings read from the manufacturer's file stay as read, where this type's own values differ
+                if (d?.galvoCard && j.corrections?.lens) {
+                  const s = j.driver.settings ?? {};
+                  const [was, now] = [j.laser.kind, k].map((x) => (startingProfile(d, x, s.profile, catalog())?.galvo ?? {}) as Json);
+                  for (const key of Object.keys(d.settings)) {
+                    if (s[key] === undefined && was[key] !== undefined && typeof was[key] !== "object" && was[key] !== now[key]) json = setPath(json, `driver.settings.${key}`, was[key]);
+                  }
+                }
                 setPkg({ ...pkg!, json });
-              }} options={KINDS} />
+              }} options={KINDS.filter(([k]) => !d || d.kinds.includes(k) || k === j.laser.kind)} />
+              {d && d.kinds.length < KINDS.length && <span className="muted-text">{tr("The types {driver} drives. For another type, pick a different driver.", { driver: d.name })}</span>}
             </div>
             {d && d.motion.length > 1 && (
               <div className="field">
@@ -324,7 +333,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
           </div>
         )}
 
-        {j && d && step === "driver" && <DriverStep j={j} d={d} files={pkg!.files} setPkg={(json, files) => setPkg({ json, files: files ?? pkg!.files })} />}
+        {j && d && step === "driver" && <DriverStep untouched={untouched} j={j} d={d} files={pkg!.files} setPkg={(json, files) => setPkg({ json, files: files ?? pkg!.files })} />}
 
         {j && d && step === "connect" && (
           <div className="wiz-form">
@@ -444,7 +453,7 @@ const OPTION_VALUE: Record<string, string> = {
   auto: tr("The laser's cameras"), lidOpen: tr("Camera in the lid"), overview: tr("Fixed overview camera"), measure: tr("The laser's own"), bedLift: tr("IR sensor, bed raised"),
 };
 
-function DriverStep({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; files: Files; setPkg: (json: Json, files?: Files) => void }) {
+function DriverStep({ untouched, j, d, files, setPkg }: { untouched: boolean; j: Json; d: DriverDescriptor; files: Files; setPkg: (json: Json, files?: Files) => void }) {
   const s = j.driver.settings ?? {};
   const base = startingProfile(d, j.laser.kind, s.profile, catalog());
   // every driver is offered; one that can't drive this type of laser says which types it drives, and picking it
@@ -474,7 +483,8 @@ function DriverStep({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; fil
           const nd = driverById(id)!;
           const profile = nd.profiles ? Object.keys(nd.profiles)[0] : undefined;
           let json = setPath(j, "driver", { id, ...(profile ? { settings: { profile } } : {}) });
-          if (!nd.kinds.includes(json.laser.kind)) {
+          if (untouched) json = { ...json, laser: blankDevice(id, nd.kinds[0], catalog()).laser };
+          else if (!nd.kinds.includes(json.laser.kind)) {
             json = setPath(json, "laser.kind", nd.kinds[0]);
             toast(tr("Laser type set to {v}: {label} drives {v2} lasers.", { v: String(kindName(nd.kinds[0])), label: String(nd.label), v2: String(nd.kinds.map(kindName).join(", ")) }));
           }
