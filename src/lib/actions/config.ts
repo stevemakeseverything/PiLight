@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
+import { forgetLibraries, libraries, newLibraryId, setLibraries } from "../artStore";
 import { CONFIG_EXT, FILES, PARTS, configName, makeConfig, readConfig, writesFor, type ConfigFile, type Part } from "../configFile";
 import { t } from "../i18n";
 import { libraryJson, loadLibrary } from "../library";
@@ -41,14 +42,40 @@ async function collect(shown?: Shown): Promise<ConfigFile> {
   });
 }
 
+const isZip = (path: string) => /\.zip$/i.test(path);
+
+/** Puts a backup's art libraries in place of what's listed here. The files here are left, so that undoing the import
+ *  finds them; those copied in get new names so that none of them is written over. */
+async function importLibraries(c: ConfigFile) {
+  if (!c.libraries) return; // made before libraries had files of their own: those here stay
+  let list = c.libraries;
+  if (c.from && list.length) {
+    if (!isZip(c.from)) throw new Error(t("The art libraries are only in the backup's ZIP file. Import that instead."));
+    const renamed = list.map((l) => ({ ...l, id: newLibraryId() }));
+    await invoke("backup_libraries", { path: c.from, ids: list.map((l, i) => [l.id, renamed[i].id]) });
+    list = renamed;
+  }
+  await setLibraries(list);
+  forgetLibraries();
+}
+
 /** Saves every setting to a file the user picks. */
 export async function exportSettings(shown: Shown) {
   try {
     const now = new Date();
     const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const path = await save({ title: t("Export settings"), defaultPath: configName(day), filters: FILTER });
+    // with imported art libraries it's one ZIP holding the settings and them
+    const libs = await libraries();
+    const name = configName(day);
+    const path = await save({
+      title: t("Export settings"), defaultPath: libs.length ? name.replace(/\.piconfig$/, ".zip") : name,
+      filters: libs.length ? [{ name: t("PiLight backup"), extensions: ["zip"] }] : FILTER,
+    });
     if (!path) return;
-    await api.writeText(path, JSON.stringify(await collect(shown), null, 1));
+    const all = await collect(shown);
+    if (libs.length) {
+      await invoke("backup_write", { path, settings: JSON.stringify({ ...all, libraries: libs }), libraries: libs.map((l) => l.id) });
+    } else await api.writeText(path, JSON.stringify(all, null, 1));
     toast(t("Settings exported. On another computer, drop the file on the PiLight window."));
   } catch (e) {
     toast(t("Couldn't export the settings: {e}", { e: words(e) }), "error");
@@ -58,9 +85,9 @@ export async function exportSettings(shown: Shown) {
 /** Opens a settings file (asking for it when no path is given) and shows what's in it; nothing changes until the user says. */
 export async function openSettingsFile(given?: string) {
   try {
-    const path = given ?? (await open({ multiple: false, title: t("Import Settings"), filters: FILTER }));
+    const path = given ?? (await open({ multiple: false, title: t("Import Settings"), filters: [{ name: "PiLight settings", extensions: [CONFIG_EXT, "zip"] }] }));
     if (!path || Array.isArray(path)) return;
-    setState({ importSettings: readConfig(await api.readText(path)), prefsOpen: false });
+    setState({ importSettings: { ...readConfig(isZip(path) ? await invoke<string>("backup_settings", { path }) : await api.readText(path)), from: path }, prefsOpen: false });
   } catch (e) {
     toast(words(e), "error");
   }
@@ -70,9 +97,12 @@ export async function openSettingsFile(given?: string) {
 export async function importSettings(c: ConfigFile, parts: Part[]) {
   try {
     await requestRestart(async () => {
-      const before = await collect();
+      // the list of art libraries only: their files stay where they are
+      const before = { ...(await collect()), libraries: await libraries() };
       await invoke("appdata_save", { name: BEFORE, json: JSON.stringify(before) });
       const w = writesFor(c, parts, { keys: storageKeys(), prefs: localStorage.getItem("pilight.prefs") });
+      // first: a missing library file stops the import before anything else is changed
+      if (parts.includes("art")) await importLibraries(c);
       if (parts.includes("materials")) {
         const saves: Promise<unknown>[] = [];
         const entries = unpackPhotos(c.materials, () => {}, saves);

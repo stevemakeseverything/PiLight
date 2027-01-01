@@ -45,6 +45,10 @@ export interface ConfigFile {
   icons: [string, [string, string][]][];
   materials: MaterialEntry[];
   plugins: { id: string; name: string }[];
+  /** imported art libraries: too big to go inside, so the backup is a ZIP with this file and each of theirs */
+  libraries?: { id: string; name: string; count: number }[];
+  /** where this settings file was opened from (not saved in it); unset: the libraries named are this computer's own */
+  from?: string;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -99,7 +103,11 @@ export function readConfig(raw: string): ConfigFile {
     const ok = partOfFile(name) ? readFile(name, f) : undefined;
     if (ok !== undefined) files[name] = ok;
   }
+  const libraries = Array.isArray(v.libraries)
+    ? v.libraries.filter((l) => isObj(l) && str(l.name) && typeof l.id === "string" && /^lb\w+$/.test(l.id)).map((l) => ({ id: l.id, name: l.name, count: Number(l.count) || 0 }))
+    : undefined;
   return {
+    ...(libraries ? { libraries } : {}),
     pilightConfig: VERSION,
     saved: str(v.saved) ? v.saved : "",
     app: str(v.app) ? v.app : "",
@@ -116,7 +124,7 @@ export function readConfig(raw: string): ConfigFile {
 export function countIn(c: ConfigFile, part: Part): number {
   if (part === "prefs") return Object.keys(c.kept).some((k) => partOfKey(k) === "prefs") || c.themes.length || c.icons.length ? 1 : 0;
   if (part === "materials") return c.materials.length;
-  if (part === "art") return ((c.files["artlib.json"] as { entries?: unknown[] } | undefined)?.entries ?? []).length;
+  if (part === "art") return ((c.files["artlib.json"] as { entries?: unknown[] } | undefined)?.entries ?? []).length + (c.libraries ?? []).reduce((n, l) => n + l.count, 0);
   const m = c.files["machines.json"] as { mine?: string[]; custom?: unknown[]; overrides?: object } | undefined;
   return m ? m.mine?.length ?? (m.custom?.length ?? 0) + Object.keys(m.overrides ?? {}).length : 0;
 }

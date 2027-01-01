@@ -68,6 +68,8 @@ export const unpackLbart = async (packed: Uint8Array) => new TextDecoder().decod
 export async function parseLbart(bytes: Uint8Array): Promise<LbartItem[]> {
   if (bytes.length < 8) throw new Error(t("That doesn't look like a LightBurn art library (.lbart)."));
   const dirOff = u32(bytes, 0), count = u32(bytes, 4);
+  // a library with nothing in it: only its header
+  if (!count && dirOff === 8 && bytes.length === 8) return [];
   if (!count || count > 10_000 || dirOff < 8 || dirOff > bytes.length) throw new Error(t("That doesn't look like a LightBurn art library (.lbart)."));
   const rec = (bytes.length - dirOff) / count;
   if (!Number.isInteger(rec) || rec < 136) throw new Error(t("That doesn't look like a LightBurn art library (.lbart)."));

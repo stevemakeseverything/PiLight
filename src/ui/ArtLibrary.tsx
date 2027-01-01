@@ -4,7 +4,8 @@ import { t } from "../lib/i18n";
 import { Fragment, useEffect, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { setState, useStore } from "../lib/store";
-import { artEntries, deleteArt, importLbartDialog, insertArt, onArt, renameArt, renameArtCategory, saveSelectionToArt, setArtCategory } from "../lib/actions";
+import { artEntries, artImport, artLibs, deleteArt, deleteLibraryArt, libraryArt, removeShelf, renameLibraryArt, renameShelf, importLbartDialog, importLbartFolder, insertArt, onArt, renameArt, saveSelectionToArt, setArtCategory } from "../lib/actions";
+import type { ArtLib } from "../lib/artStore";
 import { artCategories, categoryFor, searchArt, type ArtEntry } from "../lib/artLibrary";
 import { fmtSizeU } from "../lib/units";
 
@@ -75,25 +76,57 @@ export function ArtLibrary() {
   const selCount = useStore((s) => s.selection.length);
   const units = useStore((s) => s.units);
   const [entries, setEntries] = useState<ArtEntry[]>([]);
+  const [picked, setPicked] = useState<Filter>({ kind: "all" });
+  const [, setProgress] = useState("");
+  const [libs, setLibs] = useState<ArtLib[]>([]);
+  // the imported designs of the library showing; only its file is read
+  const [imported, setImported] = useState<{ name: string; list: { entry: ArtEntry; lib: string }[] }>({ name: "", list: [] });
+  const [stamp, setStamp] = useState(0);
+  const showing = picked.kind === "one" ? picked.name : "";
+  useEffect(() => {
+    if (!open) return;
+    let stale = false;
+    (showing ? libraryArt(showing) : Promise.resolve([])).then((list) => { if (!stale) setImported({ name: showing, list }); });
+    return () => { stale = true; };
+  }, [open, showing, stamp]);
   const [q, setQ] = useState("");
   const [name, setName] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [category, setCategory] = useState("");
-  const [picked, setPicked] = useState<Filter>({ kind: "all" });
   const [renamingCat, setRenamingCat] = useState(false);
   useEffect(() => {
     if (!open) return;
     artEntries().then((l) => setEntries([...l]));
-    return onArt(() => artEntries().then((l) => setEntries([...l])));
+    artLibs().then((l) => setLibs([...l]));
+    return onArt(() => {
+      setProgress(artImport ? `${artImport.done}/${artImport.total}` : "");
+      artEntries().then((l) => setEntries([...l]));
+      artLibs().then((l) => setLibs([...l]));
+      // not while importing: each file saved would read the library showing again
+      if (!artImport) setStamp((n) => n + 1);
+    });
   }, [open]);
   if (!open) return null;
   const close = () => setState({ artLibraryOpen: false });
-  const cats = artCategories(entries), names = cats.map((c) => c.name);
+  const saved = artCategories(entries), names = saved.map((c) => c.name);
+  // a chip for each name: saved categories and imported libraries of one name show as one
+  const cats = saved.map((c) => ({ ...c }));
+  for (const l of libs) {
+    const c = cats.find((x) => x.name.localeCompare(l.name, undefined, { sensitivity: "accent" }) === 0);
+    if (c) c.count += l.count;
+    else cats.push({ name: l.name, count: l.count });
+  }
+  cats.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
   const loose = entries.filter((e) => !e.category).length;
   // a category that was emptied or removed, or the last loose design filed: back to everything
-  const filter: Filter = (picked.kind === "one" && !names.includes(picked.name)) || (picked.kind === "none" && (!loose || !cats.length)) ? { kind: "all" } : picked;
+  const filter: Filter = (picked.kind === "one" && !cats.some((c) => c.name === picked.name)) || (picked.kind === "none" && (!loose || !cats.length)) ? { kind: "all" } : picked;
   const one = filter.kind === "one" ? filter.name : null;
-  const shown = searchArt(entries.filter((e) => (filter.kind === "all" ? true : e.category === (one ?? undefined))), q);
+  const mine = entries.filter((e) => (filter.kind === "all" ? true : one !== null ? e.category?.localeCompare(one, undefined, { sensitivity: "accent" }) === 0 : !e.category));
+  const theirs = one !== null && imported.name === one ? imported.list : [];
+  const libOf = new Map(theirs.map((x) => [x.entry.id, x.lib]));
+  const here = [...mine, ...theirs.map((x) => x.entry)];
+  const shown = searchArt(one !== null ? here.map((e) => ({ ...e, category: one })) : here, q).map((f) => here.find((e) => e.id === f.id)!);
+  const importedHere = one !== null ? libs.filter((l) => l.name.localeCompare(one, undefined, { sensitivity: "accent" }) === 0).reduce((n, l) => n + l.count, 0) : 0;
   const pick = (f: Filter) => {
     // what's saved next goes in the category being looked at
     setCategory(f.kind === "one" ? f.name : "");
@@ -119,14 +152,14 @@ export function ArtLibrary() {
           setRenamingCat(false);
           if (!v.trim() || v === one) return;
           const to = categoryFor(entries.filter((e) => e.category !== one), v)!;
-          renameArtCategory(one, v).then(() => pick({ kind: "one", name: to }));
+          renameShelf(one, v).then(() => pick({ kind: "one", name: libs.some((l) => l.name === one) && !names.includes(one) ? v.trim().replace(/\s+/g, " ") : to }));
         }}
         onKeyDown={(ev) => { if (ev.key === "Enter") (ev.target as HTMLInputElement).blur(); if (ev.key === "Escape") { (ev.target as HTMLInputElement).value = one; (ev.target as HTMLInputElement).blur(); ev.stopPropagation(); } }}
       />
     ) : (
       <span className="art-cat-do">
         <button className="link-btn" onClick={() => setRenamingCat(true)}>{t("rename")}</button>
-        <button className="link-btn" title={t("Its designs stay in the library, in no category")} onClick={async () => { if (await ask(t("Remove the category “{name}”? Its designs stay in the library.", { name: one }), { title: t("Art Library"), kind: "warning" })) renameArtCategory(one, "").then(() => pick({ kind: "all" })); }}>{t("remove")}</button>
+        <button className="link-btn" onClick={async () => { if (await ask(importedHere ? t("Remove “{name}” and its {n} imported designs? Your LightBurn files aren't touched, and designs you saved yourself stay.", { name: one, n: importedHere }) : t("Remove the category “{name}”? Its designs stay in the library.", { name: one }), { title: t("Art Library"), kind: "warning" })) removeShelf(one).then(() => pick({ kind: "all" })); }}>{t("remove")}</button>
       </span>
     ));
   const chip = (f: Filter, label: string, count: number, on: boolean) => (
@@ -146,17 +179,19 @@ export function ArtLibrary() {
             <input className="art-cat-new" list="art-cats" placeholder={t("Category (optional)")} title={t("Pick a category or type a new one")} value={category} disabled={!selCount} onChange={(ev) => setCategory(ev.target.value)} onKeyDown={(ev) => ev.key === "Enter" && save()} />
             <datalist id="art-cats">{names.map((n) => <option key={n} value={n} />)}</datalist>
             <button className="btn small primary" disabled={!selCount || !name.trim()} onClick={save}>{t("Save selection")}</button>
-            <button className="btn small" onClick={() => void importLbartDialog()} title={t("A LightBurn art library (.lbart)")}>{t("Import…")}</button>
+            <button className="btn small" disabled={!!artImport} onClick={() => void importLbartDialog()} title={t("A LightBurn art library (.lbart)")}>{t("Import…")}</button>
+            <button className="btn small" disabled={!!artImport} onClick={() => void importLbartFolder()} title={t("Every LightBurn art library (.lbart) in a folder and the folders inside it")}>{t("Import folder…")}</button>
           </div>
+          {artImport && <div className="muted-text" role="status">{t("Importing {done} of {total}…", { done: artImport.done + 1, total: artImport.total })}</div>}
           {cats.length > 0 && (
             <div className="art-cats">
-              {chip({ kind: "all" }, t("All"), entries.length, filter.kind === "all")}
+              {chip({ kind: "all" }, libs.length ? t("My art") : t("All"), entries.length, filter.kind === "all")}
               {cats.map((c) => <Fragment key={c.name}>{chip({ kind: "one", name: c.name }, c.name, c.count, one === c.name)}{one === c.name && catTools}</Fragment>)}
               {loose > 0 && chip({ kind: "none" }, t("No category"), loose, filter.kind === "none")}
             </div>
           )}
-          {entries.length > 6 && <input placeholder={t("Search {length} designs…", { length: String(entries.length) })} value={q} onChange={(ev) => setQ(ev.target.value)} />}
-          {!entries.length ? (
+          {here.length > 6 && <input placeholder={t("Search {length} designs…", { length: String(here.length) })} value={q} onChange={(ev) => setQ(ev.target.value)} />}
+          {!entries.length && !libs.length ? (
             <div className="muted-text art-empty">{t("Nothing saved yet. Select a logo, jig, border or anything you reuse, give it a name above, and save it — it'll be here in every project, with its layer settings.")}</div>
           ) : (
             <div className="art-grid">
@@ -169,20 +204,20 @@ export function ArtLibrary() {
                     <input
                       autoFocus
                       defaultValue={e.name}
-                      onBlur={(ev) => { renameArt(e.id, ev.target.value); setRenaming(null); }}
+                      onBlur={(ev) => { const lib = libOf.get(e.id); if (lib) { if (ev.target.value.trim() !== e.name) renameLibraryArt(lib, e.id, ev.target.value); } else renameArt(e.id, ev.target.value); setRenaming(null); }}
                       onKeyDown={(ev) => { if (ev.key === "Enter") (ev.target as HTMLInputElement).blur(); if (ev.key === "Escape") { ev.stopPropagation(); setRenaming(null); } }}
                     />
                   ) : (
                     <div className="art-name" onDoubleClick={() => setRenaming(e.id)}>{e.name}</div>
                   )}
-                  <CategoryPick e={e} categories={names} />
+                  {!libOf.has(e.id) && <CategoryPick e={e} categories={names} />}
                   <div className="art-meta">
                     {fmtSizeU(e.width, e.height, units)}
-                    <button className="link-btn" title={t("Delete from the library")} onClick={async () => { if (await ask(t("Delete “{name}” from the art library?", { name: String(e.name) }), { title: t("Art Library"), kind: "warning" })) deleteArt(e.id); }}>{t("delete")}</button>
+                    <button className="link-btn" title={t("Delete from the library")} onClick={async () => { if (await ask(t("Delete “{name}” from the art library?", { name: String(e.name) }), { title: t("Art Library"), kind: "warning" })) { const lib = libOf.get(e.id); if (lib) deleteLibraryArt(lib, e.id); else deleteArt(e.id); } }}>{t("delete")}</button>
                   </div>
                 </div>
               ))}
-              {!shown.length && <div className="muted-text">{t("Nothing matches “")}{q}”.</div>}
+              {!shown.length && <div className="muted-text">{q ? <>{t("Nothing matches “")}{q}”.</> : t("Pick a library above to see its designs.")}</div>}
             </div>
           )}
         </div>

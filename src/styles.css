@@ -894,7 +894,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .art-thumb img { width: 100%; height: 100%; object-fit: contain; background: #fff; border-radius: 4px; }
 .art-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }
 .art-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
-.art-cats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.art-cats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-height: 130px; overflow: auto; flex: none; }
 .art-chip { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 3px 10px; font-size: 12px; cursor: pointer; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .art-chip span { color: var(--muted); }
 .art-chip:hover { border-color: var(--accent); }

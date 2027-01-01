@@ -23,6 +23,8 @@ export interface ArtEntry {
   lightburn?: { xml: string; png: string };
   /** the category it's filed under (issue 82); unset: none */
   category?: string;
+  /** an imported design's name in its file: importing again finds it by this, whatever it's been renamed to */
+  source?: string;
 }
 
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
