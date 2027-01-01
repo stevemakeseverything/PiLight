@@ -334,7 +334,12 @@ the whole text:
 - **Letter spacing**: extra space between letters, in mm (a negative value tightens them).
 - **Line spacing**: the distance between lines, as a multiple of the text size.
 
-Resizing a text with its handles changes its size setting to match.
+- **Shrink to fit**: sets a **Max width**, in mm. Text that would be wider comes out smaller, and shorter text keeps its
+  **Size**. It's made for names from a spreadsheet, so a long name still fits on the tag. The text stays level with the
+  middle of where it was; align it centered to keep it in the middle of the tag from side to side too. It isn't there for
+  vertical text or text on a path.
+
+Resizing a text with its handles changes its size setting to match, and its max width too.
 
 <!-- screenshot: a selected text with the A badge open showing Font, Size, Style, Letter spacing and Line spacing -->
 
@@ -347,7 +352,8 @@ add it:
 - `{n+3}`: three further on than `{n}` (`{n+3:4}` with four digits, `{csv+3:Name}` for the row). A grid array writes these
   for you.
 - `{date}` and `{time}`: today's date and the time. `{date:DD/MM/YY}` sets the date's layout.
-- `{csv:Name}`: the "Name" column of the current row of a spreadsheet (CSV file), for names on tags and the like.
+- `{csv:Name}`: the "Name" column of the current row of a spreadsheet (CSV file), for names on tags and the like. Turn on
+  **Shrink to fit** above it so long names stay inside the tag.
 
 Turn on **Advance after each job** to move on to the next serial number and row each time you start a job. The badge
 shows what the next job will burn.

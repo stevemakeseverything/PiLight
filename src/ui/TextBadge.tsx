@@ -6,7 +6,7 @@ import { MenuIcon } from "./MenuIcon";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { editTextPath, patchText, takeTextOffPath, tryFont } from "../lib/actions";
-import { itemBox } from "../lib/geom";
+import { itemBox, textStretch, unionBox, uprightText } from "../lib/geom";
 import { isPathText, type PathText } from "../lib/pathText";
 import { isNodeTool, setState, useStore } from "../lib/store";
 import type { TextSpec, VectorItem } from "../lib/types";
@@ -163,6 +163,12 @@ export function PathBadge({ view }: { view: View }) {
   );
 }
 
+/** How wide a text is along its lines, mm (rounded up, so it keeps its size) */
+function widthOf(it: VectorItem) {
+  const b = unionBox([{ ...it, paths: uprightText(it).paths }]) ?? itemBox(it);
+  return Math.max(1, Math.ceil((b.maxX - b.minX) * textStretch(it.text!) * 10) / 10);
+}
+
 /** The text's settings, floating by the badge. */
 function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const spec = it.text!;
@@ -214,6 +220,19 @@ function TextOptions({ it, anchor, onClose }: { it: VectorItem; anchor: React.Re
           <Num label={vert ? t("Column spacing") : t("Line spacing")} value={s.lineSpacing ?? 1.2} min={0.5} max={5} step={0.1} onChange={(lineSpacing) => apply({ lineSpacing })} hint={vert ? t("Distance between columns, as a multiple of the text size") : t("Distance between lines, as a multiple of the text size")} />
         </>}
       </div>
+      {!s.onPath && !vert && (
+        <div className="grid2">
+          <div style={{ paddingTop: 14 }}>
+            <Toggle
+              label={t("Shrink to fit")}
+              value={!!s.maxWidth}
+              onChange={(on) => apply({ maxWidth: on ? widthOf(it) : undefined })}
+              hint={t("Text wider than the max width gets smaller, such as long names from a CSV file. Shorter text keeps its size.")}
+            />
+          </div>
+          {!!s.maxWidth && <Num label={t("Max width")} unit="mm" pick="text.size" value={s.maxWidth} min={1} step={1} onChange={(maxWidth) => apply({ maxWidth })} hint={t("The widest this text may get")} />}
+        </div>
+      )}
       <VariableTextBox showHelp onInsert={insert} />
     </FloatPanel>
   );

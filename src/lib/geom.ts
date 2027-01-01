@@ -150,7 +150,7 @@ export function scaleAbout(it: Item, ox: number, oy: number, sx: number, sy: num
   // (the height sets the size; what's left is a sideways stretch)
   if (m.kind === "vector" && m.text && !m.text.onPath && sx > 0 && sy > 0) {
     const t = m.text;
-    return { ...m, text: skewText({ ...t, size: t.size * sy, ...(t.letterSpacing ? { letterSpacing: t.letterSpacing * sy } : {}) }, [sx / sy, 0, 0, 1]) };
+    return { ...m, text: limitToo(t, skewText({ ...t, size: t.size * sy, ...(t.letterSpacing ? { letterSpacing: t.letterSpacing * sy } : {}) }, [sx / sy, 0, 0, 1])) };
   }
   if (m.kind === "vector" && m.text?.onPath && sx > 0 && sy > 0) {
     const o = m.text.onPath;
@@ -171,12 +171,18 @@ function skewText({ skew, ...t }: TextSpec, m: Linear): TextSpec {
   return still(now) ? t : { ...t, skew: now };
 }
 
+/** How much wider than its plain letters a text is, along its lines. */
+export const textStretch = (t: TextSpec) => (t.skew ? Math.hypot(t.skew[0], t.skew[1]) : 1);
+/** A text's largest width goes with its letters when they're resized. */
+const limitToo = (was: TextSpec, now: TextSpec): TextSpec =>
+  was.maxWidth ? { ...now, maxWidth: (was.maxWidth * now.size * textStretch(now)) / (was.size * textStretch(was)) } : now;
+
 /** An object skewed about a point. */
 export function skewAbout(it: Item, ox: number, oy: number, m: Linear): Item {
   if (still(m)) return it;
   const out = bend(it, ox, oy, m);
   if (out.kind === "image") return out;
-  if (out.text && !out.text.onPath) return { ...out, text: skewText(out.text, m) };
+  if (out.text && !out.text.onPath) return { ...out, text: limitToo(out.text, skewText(out.text, m)) };
   return withPathShape(out, it, (s) => skewAbout(s, ox, oy, m));
 }
 const bend = (it: Item, ox: number, oy: number, [a, b, c, d]: Linear) =>

@@ -151,6 +151,43 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
     check(item(id).text.content === "Delta\nEpsilon" && A.newestWords(id, "") === "Zeta", "words that can't be drawn are kept");
   }
 
+  // no wider than asked: long names come out smaller, short ones keep their size, all level (PiLight#296)
+  {
+    const A = await import("../src/lib/actions/text");
+    const G = await import("../src/lib/geom");
+    const { setVars, refreshVariableText } = await import("../src/lib/actions/production");
+    const csv = { name: "a.csv", headers: ["Name"], rows: [["Al"], ["Bartholomew Montgomery"], ["Al"]] };
+    await setVars({ csv, row: 0 });
+    const { id } = await add({ text: "{csv:Name}", size: 10 });
+    await A.patchText(id, { align: "center" });
+    const box = () => { const b = G.itemBox(item(id)); return { w: b.maxX - b.minX, h: b.maxY - b.minY, x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }; };
+    const row = async (r: number) => { await setVars({ row: r }); await refreshVariableText(); return box(); };
+    const same = (a: any, b: any) => ["w", "h", "x", "y"].every((k) => Math.abs(a[k] - b[k]) < 1e-6);
+    const free = await row(1);
+    const short = await row(0);
+    await A.patchText(id, { maxWidth: 40 });
+    check(short.w < 40 && free.w > 40 && same(box(), short), `shrink to fit: a short name stays as it was (${short.w})`);
+    const long = await row(1);
+    check(near(long.w, 40) && near(long.h / free.h, 40 / free.w), `shrink to fit: a long one is as wide as allowed, and lower by as much (${long.w})`);
+    check(near(long.x, short.x) && near(long.y, short.y), "shrink to fit: about the same middle");
+    check(same(await row(2), short) && item(id).text.size === 10, "shrink to fit: the next short one is full size again");
+    // resized, stretched and turned: the limit goes along
+    const S2 = await import("../src/lib/store");
+    const change = (f: (o: any) => any) => S2.updateItems([id], f);
+    await row(1);
+    change((o) => G.scaleAbout(o, 0, 0, 2, 2));
+    check(near(item(id).text.maxWidth, 80) && near((await row(1)).w, 80), "shrink to fit: twice as large, twice as wide");
+    change((o) => G.scaleAbout(o, 0, 0, 1.5, 1));
+    const wide = box();
+    check(near(item(id).text.maxWidth, 120) && same(await row(1), wide), `shrink to fit: stretched sideways (${item(id).text.maxWidth})`);
+    change((o) => G.rotateAbout(o, 0, 0, 90));
+    const turned = box();
+    check(near(turned.h, 120) && same(await row(1), turned), "shrink to fit: turned");
+    await A.patchText(id, { maxWidth: undefined });
+    check(box().h > 120, "shrink to fit: turned off, it's full size");
+    await setVars({ csv: null, row: 0 });
+  }
+
   // something that isn't "vertical" stays horizontal
   {
     const { id } = await add({ text: "AB", orientation: "sideways" });

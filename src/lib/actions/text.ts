@@ -4,7 +4,7 @@ import { t as tr } from "../i18n";
 import { workArea } from "../workArea";
 import { getPrefs, setPrefs } from "../prefs";
 import { api } from "../api";
-import { bendPaths, itemBox, unionBox, uprightText } from "../geom";
+import { bendPaths, itemBox, unionBox, textStretch, uprightText } from "../geom";
 import { mapNode } from "../bezier";
 import { addItems, commit, getState, inTab, isNodeTool, layerFor, newId, preview, selectedItems, setState, subscribeStore, toast, updateItems } from "../store";
 import { easyPath, followPaths, guideOf, isPathText, keptShape, pathItem, shownPaths, type PathText } from "../pathText";
@@ -118,7 +118,14 @@ export async function textToPaths(spec: TextSpec, x: number, y: number) {
   // variable text renders with this job's values
   spec = { ...spec, content: expand(spec.content, getState().doc.vars ?? defaultVars()) };
   if (spec.onPath) return layoutOnPath(await glyphsFor(spec), spec.onPath);
-  return spec.orientation === "vertical" ? verticalPaths(spec, x, y) : horizontalPaths(spec, x, y);
+  return spec.orientation === "vertical" ? verticalPaths(spec, x, y) : within(await horizontalPaths(spec, x, y), spec.maxWidth, x, y);
+}
+
+/** Outlines no wider than `most` mm: made smaller, about (x, y), if they are. */
+function within(paths: Path[], most: number | undefined, x: number, y: number): Path[] {
+  const b = most ? unionBox([{ kind: "vector", id: "", layerId: "", name: "", paths } as VectorItem]) : null;
+  const k = b && most ? most / (b.maxX - b.minX) : 1;
+  return k > 0 && k < 1 ? bendPaths(paths, x, y, [k, 0, 0, k]) : paths;
 }
 
 /** The outlines of words that aren't in the design, from (0, 0) */
@@ -286,7 +293,7 @@ export async function addText(x: number, y: number, spec?: TextSpec): Promise<st
  */
 export async function syncTextSize(id: string) {
   const it = getState().doc.items.find((i) => i.id === id);
-  if (!it || it.kind !== "vector" || !it.text || it.text.onPath || it.text.skew) return;
+  if (!it || it.kind !== "vector" || !it.text || it.text.onPath || it.text.skew || it.text.maxWidth) return;
   const t = it.text;
   const F = (await textToPaths(t, 0, 0).catch(() => [])).flatMap((p) => p.pts);
   // typed in, moved or undone meanwhile: these are the old words
@@ -419,7 +426,8 @@ export async function rendered(it: VectorItem, spec: TextSpec): Promise<Pick<Vec
   const { rotation: _r, skew: _s, ...plainSpec } = spec;
   const up = uprightText(it);
   const b = unionBox([{ ...it, paths: up.paths }]) ?? itemBox(it);
-  const flat = keepAnchor(await textToPaths(plainSpec, b.minX, b.minY), b, plainSpec);
+  const most = plainSpec.maxWidth ? { maxWidth: plainSpec.maxWidth / textStretch(spec) } : {}; // (before it's stretched)
+  const flat = keepAnchor(await textToPaths({ ...plainSpec, ...most }, b.minX, b.minY), b, plainSpec);
   // (on a path it lies as the path does)
   const paths = spec.onPath ? flat : bendPaths(flat, up.cx, up.cy, up.m);
   const { rotation, skew } = (!spec.onPath && it.text) || {};
@@ -429,7 +437,8 @@ export async function rendered(it: VectorItem, spec: TextSpec): Promise<Pick<Vec
 
 /**
  * Re-rendered text stays where it was: the top edge holds, and the left edge,
- * center or right edge holds to match its alignment (text on a path follows its curve instead).
+ * center or right edge holds to match its alignment (text on a path follows its curve instead). Text with a largest width
+ * holds its middle instead of its top, so a long name that came out smaller sits level with the short ones.
  */
 export function keepAnchor(paths: Path[], before: BBox, spec: TextSpec): Path[] {
   if (spec.onPath || !isFinite(before.minX)) return paths;
@@ -441,7 +450,7 @@ export function keepAnchor(paths: Path[], before: BBox, spec: TextSpec): Path[] 
   const vert = spec.orientation === "vertical";
   // (columns right to left hold the right edge)
   const dx = vert ? (columnsRightToLeft(spec.content) ? before.maxX - nb.maxX : before.minX - nb.minX) : along(before.minX, before.maxX, nb.minX, nb.maxX);
-  const dy = vert ? along(before.minY, before.maxY, nb.minY, nb.maxY) : before.minY - nb.minY;
+  const dy = vert ? along(before.minY, before.maxY, nb.minY, nb.maxY) : spec.maxWidth ? (before.minY + before.maxY) / 2 - (nb.minY + nb.maxY) / 2 : before.minY - nb.minY;
   return movePaths(paths, dx, dy);
 }
 

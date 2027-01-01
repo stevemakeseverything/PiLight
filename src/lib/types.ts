@@ -157,6 +157,9 @@ export interface TextSpec {
   lineSpacing?: number;
   /** extra mm between letters (default 0) */
   letterSpacing?: number;
+  /** the widest it may get, mm along its lines: longer words come out smaller, `size` is for the ones that fit (PiLight#296).
+   *  Not for vertical text or text on a path */
+  maxWidth?: number;
   /** set when the text follows a curve */
   onPath?: import("./textPath").OnPath;
   /** degrees it has been turned (clockwise on screen), so re-drawing it after typing keeps it turned */
