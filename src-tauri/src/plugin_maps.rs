@@ -335,18 +335,23 @@ pub struct Place {
     founded: Option<i32>,
 }
 
-const WIKI: &str = "https://www.wikidata.org/w/api.php?format=json&maxlag=5";
+// (without `maxlag`: that's for bots, and turned every search away whenever Wikidata's copies were a few seconds behind, PiLight#316)
+const WIKI: &str = "https://www.wikidata.org/w/api.php?format=json";
 
 fn enc(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 fn wiki(a: &ureq::Agent, rest: &str) -> Result<Value, String> {
-    let b = get(a, &format!("{WIKI}&{rest}"))?.ok_or("Wikidata has nothing there.")?;
-    let v: Value = serde_json::from_slice(&b).map_err(|_| "Wikidata's answer can't be read.")?;
-    if v.get("error").is_some() {
-        return Err("Wikidata is busy. Try again in a minute.".into());
+    // its search is often too busy for just a moment: asked again after one second, then two
+    for wait in [1, 2, 0] {
+        let b = get(a, &format!("{WIKI}&{rest}"))?.ok_or("Wikidata has nothing there.")?;
+        let v: Value = serde_json::from_slice(&b).map_err(|_| "Wikidata's answer can't be read.")?;
+        if v.get("error").is_none() {
+            return Ok(v);
+        }
+        std::thread::sleep(Duration::from_secs(wait));
     }
-    Ok(v)
+    Err("Wikidata is busy. Try again in a minute.".into())
 }
 /// The year of one of Wikidata's times ("+1749-06-21T00:00:00Z")
 fn year(v: &Value) -> Option<i32> {
