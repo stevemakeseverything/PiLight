@@ -117,11 +117,11 @@ function Place({ f, v, set, fit }: { f: Field & { type: "place" }; v: Placed; se
   const round = (n: number) => ((((n + 180) % 360) + 360) % 360) - 180;
   return (
     <div className="field plugin-place" role="group" aria-label={f.label} title={f.hint || undefined}>
-      <fieldset>
+      {f.reach > 0 && <fieldset>
         <legend>{t("Position")}</legend>
         <div className="plugin-place-row">{(["x", "y", "z"] as const).map((k) => <Num key={k} label={k.toUpperCase()} unit="mm" value={v[k]} min={-f.reach} max={f.reach} step={1} onChange={(n) => set({ ...v, [k]: n })} />)}</div>
         <div className="row"><button className="btn small" disabled={!v.x && !v.y && !v.z} onClick={() => set({ ...v, x: 0, y: 0, z: 0 })}>{t("Center")}</button></div>
-      </fieldset>
+      </fieldset>}
       <fieldset>
         <legend>{t("Rotate")}</legend>
         <div className="plugin-place-row">{TURNS.map(([k, name]) => <Num key={k} label={name} unit="°" value={v[k]} min={-360} max={360} step={15} onChange={(n) => set({ ...v, [k]: n })} />)}</div>

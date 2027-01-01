@@ -56,8 +56,10 @@ export interface Pixels { width: number; height: number; pixels: Uint8ClampedArr
 /** Something to stand in a 3D view: "glass" is see-through, "limit" only lines. `at`: the middle of its bottom */
 export interface Solid { kind: (typeof SOLIDS)[number]; size: [number, number, number]; at: [number, number, number]; look: "glass" | "dark" | "limit" }
 export const SOLIDS = ["box", "sphere", "cylinder"] as const;
-/** A 3D view, in mm with z up: solids, and points (x, y, z for each). `middle`: where the 0, 0, 0 of its places is */
-export interface Scene { solids: Solid[]; middle: [number, number, number]; points: Float32Array<ArrayBuffer>; parts: Part[] }
+/** A piece of sheet lying flat in a 3D view: its outline as seen from above, y to the front; `lines`: what's engraved on top of it */
+export interface Plate { d: string; z: number; thick: number; lines: string }
+/** A 3D view, in mm with z up: solids, plates, and points (x, y, z for each). `middle`: where the 0, 0, 0 of its places is */
+export interface Scene { solids: Solid[]; /** they belong to the window's first place */ plates: Plate[]; middle: [number, number, number]; points: Float32Array<ArrayBuffer>; parts: Part[] }
 /** The points from `from` on, `count` of them, made with the "place" field `field` as `placed` ("": the window's first).
  *  `fit`: the size that fits, for that field's Fit button */
 export interface Part { field: string; placed: Placed | null; fit: number | null; from: number; count: number }
@@ -286,11 +288,17 @@ export const redrawAfter = (options: unknown): number =>
   Math.max(200, 1000 * num(object(options ?? {}, "The settings", ["after"]).after ?? 0, "after", 0, 3600));
 
 function readScene(v: unknown, bytes: Uint8Array | null): Scene {
-  const o = object(v, "scene", ["solids", "middle", "placed", "fit", "parts"]);
+  const o = object(v, "scene", ["solids", "plates", "middle", "placed", "fit", "parts"]);
   const three = (x: unknown, what: string, min?: number) => { const l = list(x, what, 3).map((n) => num(n, what, min, 10_000)); if (l.length !== 3) throw new No(`${what} must be x, y and z.`); return l as [number, number, number]; };
   const solids = list(o.solids ?? [], "solids", 20).map((x): Solid => {
     const s = object(x, "A solid", ["kind", "size", "at", "look"]);
     return { kind: oneOf(s.kind, "A solid's kind", SOLIDS), size: three(s.size, "A solid's size", 0.01), at: s.at === undefined ? [0, 0, 0] : three(s.at, "A solid's at"), look: s.look === undefined ? "glass" : oneOf(s.look, "look", ["glass", "dark", "limit"]) };
+  });
+  let detail = 0;
+  const path = (d: unknown) => { if (typeof d !== "string" || !PATH.test(d)) throw new No("A plate's d must be SVG path data, in mm."); if ((detail += d.length) > 2 * MOST_PATH) throw new No("The plates have too much detail."); return d; };
+  const plates = list(o.plates ?? [], "plates", 500).map((x): Plate => {
+    const s = object(x, "A plate", ["d", "z", "thick", "lines"]);
+    return { d: path(s.d), z: num(s.z ?? 0, "A plate's z", -10_000, 10_000), thick: num(s.thick, "A plate's thick", 0.01, 1000), lines: path(s.lines ?? "") };
   });
   if (bytes && bytes.length % 12) throw new No("points are x, y and z for each, in a Float32Array.");
   const points = bytes ? new Float32Array(bytes.slice().buffer) : new Float32Array();
@@ -308,7 +316,7 @@ function readScene(v: unknown, bytes: Uint8Array | null): Scene {
     return part(p, p.field, count);
   });
   if (from !== all) throw new No("The parts' counts must add up to the number of points.");
-  return { solids, points, parts, middle: o.middle === undefined ? [0, 0, 0] : three(o.middle, "middle") };
+  return { solids, plates, points, parts, middle: o.middle === undefined ? [0, 0, 0] : three(o.middle, "middle") };
 }
 
 export function readPreview(v: unknown, pixels: Uint8Array | null = null): Preview {

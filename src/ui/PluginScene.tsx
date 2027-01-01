@@ -9,7 +9,8 @@ import { t } from "../lib/i18n";
 import { contrast, cssHex, themeColor, useThemeSeq } from "../lib/themes";
 import { pixelRatio } from "../lib/uiScale";
 import { Icon } from "./MenuIcon";
-import type { Placed, Scene, Solid } from "../lib/plugins/form";
+import type { Placed, Plate, Scene, Solid } from "../lib/plugins/form";
+import { plateBox, platesOf, ringsOf } from "./plates3D";
 
 const SHINE = "#f2f8ff";
 /** The theme's colors for a 3D view (the user, 2026-12-31): what's around the flat work area is behind it. On a dark one the
@@ -246,6 +247,8 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
   const place = places.find((x) => x.id === holding) ?? null, partOf = (id: string) => scene?.parts.find((x) => x.field === id || (!x.field && id === places[0]?.id));
   const host = useRef<HTMLDivElement>(null), view = useRef<{ show(s: Scene | null): void; themed(): void; stand(): void; hand(h: Hand | null): void; from(way: [number, number, number]): void } | null>(null);
   const [failed, setFailed] = useState(false), [hand, setHand] = useState<Hand | null>("position"); // none: pressed again (the user, 2026-12-31)
+  // one that can't go anywhere is only rotated and scaled
+  const fixed = place?.reach === 0, holds = !!place && (!!partOf(place.id)?.count || (!!scene?.plates.length && place.id === places[0]?.id)), using = fixed && hand === "position" ? "rotate" : hand;
   const latest = useRef({ scene, places, place, partOf });
   latest.current = { scene, places, place, partOf };
 
@@ -265,10 +268,13 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
     const held = new THREE.Object3D(), grips = hands.getHelper();
     let off = false, has = false; // no tool picked; something to hold
     held.rotation.order = "ZYX";
-    world.add(held, grips);
+    // only plates of material are lit: glass and dots have a light of their own
+    const sun = new THREE.DirectionalLight(0xffffff, 1.9);
+    sun.position.set(-0.5, -1, 1.5);
+    world.add(held, grips, new THREE.HemisphereLight(0xffffff, 0x8c8175, 1.9), sun);
     hands.attach(held);
     hands.setSize(0.8);
-    let drawing = 0, stage: THREE.Group | null = null, stageOf = "", size = 0, clouds: { of: string; points: THREE.Points }[] = [], dragged = false, from = 1;
+    let drawing = 0, stack: THREE.Group | null = null, base: Solid | undefined, stage: THREE.Group | null = null, stageOf = "", size = 0, clouds: { of: string; points: THREE.Points }[] = [], dragged = false, from = 1;
     const drawNow = () => { cancelAnimationFrame(drawing); drawing = 0; light(); renderer.render(world, camera); };
     const light = () => {
       const whole = new THREE.Sphere().makeEmpty(), far = (s: THREE.Sphere) => camera.position.distanceTo(s.center);
@@ -305,10 +311,10 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
       drawNow(); // a new size empties the picture
     };
     // how high the view looks: just under the middle of the first solid, so the arrows beside it show too
-    const level = (s: Scene | null | undefined) => { const x = s?.solids[0]; return (x ? x.size[x.kind === "sphere" ? 0 : 2] : 50) * 0.46; };
+    const level = () => { const x = base; return (x ? x.size[x.kind === "sphere" ? 0 : 2] : 50) * 0.46; };
     let looks = 0;
     const look = (way: [number, number, number]) => {
-      orbit.target.set(0, 0, looks = level(latest.current.scene));
+      orbit.target.set(0, 0, looks = level());
       camera.position.set(...way).normalize().multiplyScalar(size * 2.1).add(orbit.target);
       orbit.update();
       draw();
@@ -318,7 +324,7 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
       hand: (h) => { off = !h; if (h) hands.setMode(HANDS.find((x) => x[0] === h)![2]); grips.visible = hands.enabled = !off && has; draw(); },
       stand: () => {
         const { place: p, scene: s } = latest.current;
-        has = !!p && clouds.some((x) => x.of === p.id);
+        has = !!p && (clouds.some((x) => x.of === p.id) || (!!stack && p.id === latest.current.places[0]?.id));
         grips.visible = hands.enabled = !off && has;
         if (p && s) {
           if (!dragged) { const m = matrixOf({ ...p.now, size: 1 }, s.middle); m.decompose(held.position, held.quaternion, held.scale); held.scale.setScalar(1); }
@@ -327,25 +333,34 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
           const x = latest.current.places.find((y) => y.id === of), made = latest.current.partOf(of)?.placed;
           if (x && s && made) points.matrix.copy(since(made, x.now, s.middle));
         }
+        const first = latest.current.places[0], made = first && latest.current.partOf(first.id)?.placed;
+        if (stack && s && made) stack.matrix.copy(since(made, first.now, s.middle));
         draw();
       },
       themed: () => { C = colorsNow(); paint(); stageOf = ""; view.current?.show(was); },
       show: (s) => {
         was = s;
-        const key = JSON.stringify(s?.solids ?? []);
+        const plates = s?.plates ?? [], rings = plates.map((x) => ringsOf(x.d)), box = plateBox(plates, rings), long = latest.current.partOf(latest.current.places[0]?.id ?? "")?.placed?.size ?? 0;
+        if (stack) { world.remove(stack); clear(stack); }
+        stack = plates.length ? platesOf(plates, rings) : null;
+        if (stack) { stack.matrixAutoUpdate = false; world.add(stack); }
+        const room = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+        base = s?.solids[0] ?? (stack ? { kind: "box", size: [room.x, room.y, room.z], at: [mid.x, mid.y, box.min.z], look: "glass" } : undefined);
+        const key = JSON.stringify([s?.solids ?? [], stack ? [base, long] : 0]);
         if (key !== stageOf) {
           stageOf = key;
           if (stage) { world.remove(stage); clear(stage); }
           stage = new THREE.Group();
-          const now = Math.max(20, ...(s?.solids ?? []).map((x) => Math.hypot(...x.size)));
-          stage.add(floor(now, C, s?.solids[0]), ...(s?.solids ?? []).map((x) => solid(x, C)));
+          // plates turn: the view stays as near as it is for how long what they make is
+          const now = Math.max(20, stack ? Math.max(long * 1.35, room.z * 1.15) : 0, ...(s?.solids ?? []).map((x) => Math.hypot(...x.size)));
+          stage.add(floor(now, C, base), ...(s?.solids ?? []).map((x) => solid(x, C)));
           world.add(stage);
           const first = !size;
           // before the view moves: it would be kept as near as the last one had to be
           orbit.minDistance = now * 0.15;
           orbit.maxDistance = now * 6;
           if (size) {
-            const up = level(s) - looks;
+            const up = level() - looks;
             looks += up;
             camera.position.sub(orbit.target).multiplyScalar(now / size);
             orbit.target.z += up;
@@ -388,13 +403,13 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
   useEffect(() => view.current?.themed(), [themeSeq]);
   useEffect(() => view.current?.show(scene), [scene]);
   useEffect(() => view.current?.stand(), [JSON.stringify(places.map((x) => x.now)), holding]);
-  useEffect(() => view.current?.hand(hand), [hand]);
+  useEffect(() => view.current?.hand(using), [using]);
 
   if (failed) return <p className="muted-text">{t("The 3D view doesn't work on this computer.")}</p>;
   return (
     <div className="plugin-scene">
       <div ref={host} className="plugin-scene-view" title={t("Drag to look round, scroll to zoom, right-drag to pan")} />
-      {place && !!partOf(place.id)?.count && <div className="plugin-scene-bar" role="group">{HANDS.map(([h, name]) => <button key={h} className={`btn small ${hand === h ? "primary" : ""}`} title={name()} aria-label={name()} aria-pressed={hand === h} onClick={() => setHand(hand === h ? null : h)}><Icon id={`view.${h}`} size={22} /></button>)}</div>}
+      {holds && <div className="plugin-scene-bar" role="group">{HANDS.filter(([h]) => h !== "position" || !fixed).map(([h, name]) => <button key={h} className={`btn small ${using === h ? "primary" : ""}`} title={name()} aria-label={name()} aria-pressed={using === h} onClick={() => setHand(using === h ? null : h)}><Icon id={`view.${h}`} size={22} /></button>)}</div>}
       <div className="plugin-scene-bar right" role="group">{SIDES.map(([id, name, way]) => <button key={id} className="btn small" title={name()} aria-label={name()} onClick={() => view.current?.from(way)}><Icon id={`view.${id}`} size={22} /></button>)}</div>
     </div>
   );

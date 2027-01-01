@@ -866,13 +866,16 @@ export function runPluginCommand(id: string) {
   run(p).command(c);
 }
 
-/** A plugin's button that opens files of this kind, or null */
-const opener = (path: string) => active().flatMap((p) => p.manifest.files.flatMap((f) => { const c = commandOf(p, f.command); return f.extensions.includes(extensionOf(path)) && here(p, c.lasers) ? [{ p, c }] : []; }))[0] ?? null;
+/** The plugins' buttons that open files of this kind */
+const openers = (path: string) => active().flatMap((p) => p.manifest.files.flatMap((f) => { const c = commandOf(p, f.command); return f.extensions.includes(extensionOf(path)) && here(p, c.lasers) ? [{ p, c }] : []; }));
 /** A file was dropped on the design or picked for Import: a plugin that takes such files opens it. False: none does */
 export async function openInPlugin(path: string): Promise<boolean> {
-  const x = opener(path);
-  if (x) await run(x.p).open(x.c, path);
-  return !!x;
+  const all = openers(path);
+  if (all.length < 2) { if (all[0]) await run(all[0].p).open(all[0].c, path); return !!all.length; }
+  // more than one could: the user says which
+  const [{ Menu }, { popupMenu }] = await Promise.all([import("@tauri-apps/api/menu"), import("../panelsWindow")]);
+  await popupMenu(await Menu.new({ items: all.map(({ p, c }) => ({ text: c.title, action: () => void run(p).open(c, path) })) }));
+  return true;
 }
 
 /** One of the plugins has an update: a dot on the Plugins… icon, in the menu and on the toolbar */

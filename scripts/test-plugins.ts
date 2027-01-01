@@ -288,6 +288,11 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
     check(readPreview(v.args[1], v.pixels).image?.pixels[7] === 8, "PiLight can draw it");
     check(readFields([{ type: "button", id: "up", label: "Up" }, { type: "button", id: "stop", label: "Stop", whileRunning: true }], true).map((f) => f.type === "button" && f.whileRunning).join() === "false,true", "a panel's button is off during a job unless it says so");
     check(readPreview({ off: ["up"] }).off.join() === "up" && readPreview(null).off.length === 0 && (() => { try { readPreview({ off: "up" }); return false; } catch { return true; } })(), "a panel says which of its buttons are off");
+    {
+      const plates = (x: unknown) => { try { return readPreview({ scene: { plates: [x] } }).scene?.plates; } catch { return null; } };
+      check(plates({ d: "M0 0L10 0L10 10Z", thick: 3 })?.[0].z === 0 && plates({ d: "M0 0L10 0L10 10Z", z: 6, thick: 3, lines: "M1 1L2 2" })?.[0].lines === "M1 1L2 2", "a 3D view can show sheets of material");
+      check(!plates({ d: "<script>", thick: 3 }) && !plates({ d: "M0 0L1 1", thick: 0 }) && !plates({ d: "M0 0L1 1", thick: 3, color: "red" }) && !plates({ d: "M0 0" + "L1 1".repeat(600_000), thick: 3 }), "sheets that can't be drawn are refused");
+    }
   }
   await (await import("./test-inflate")).default(check);
   await (await import("./test-plugins-gate")).default(check);
