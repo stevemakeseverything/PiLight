@@ -192,6 +192,7 @@
  "{name} (my copy)": "{name} (oma kopio)",
  "{name} comes with PiLight, so another one can't take its place.": "{name} kuuluu PiLightiin, joten toinen ei voi korvata sitä.",
  "{name} couldn't work out “{layer}”: {error}": "{name} ei pystynyt käsittelemään tasoa ”{layer}”: {error}",
+ "{name} doesn't work with this version of PiLight. Update it in Tools ▸ Plugins…, or remove it there.": "{name} ei toimi tämän PiLight-version kanssa. Päivitä se kohdassa Työkalut ▸ Lisäosat… tai poista se siellä.",
  "{name} focused the laser.": "{name} tarkensi laserin.",
  "{name} has nothing PiLight can place. {v}": "Tiedostossa {name} ei ole mitään, mitä PiLight voisi sijoittaa. {v}",
  "{name} is now version {version}.": "{name} on nyt versio {version}.",

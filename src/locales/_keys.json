@@ -192,6 +192,7 @@
  "{name} (my copy)",
  "{name} comes with PiLight, so another one can't take its place.",
  "{name} couldn't work out “{layer}”: {error}",
+ "{name} doesn't work with this version of PiLight. Update it in Tools ▸ Plugins…, or remove it there.",
  "{name} focused the laser.",
  "{name} has nothing PiLight can place. {v}",
  "{name} is now version {version}.",

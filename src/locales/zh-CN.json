@@ -192,6 +192,7 @@
  "{name} (my copy)": "{name}（我的副本）",
  "{name} comes with PiLight, so another one can't take its place.": "{name} 随 PiLight 提供，其他插件不能取代它。",
  "{name} couldn't work out “{layer}”: {error}": "{name} 无法计算“{layer}”：{error}",
+ "{name} doesn't work with this version of PiLight. Update it in Tools ▸ Plugins…, or remove it there.": "{name} 不适用于此版本的 PiLight。请在 工具 ▸ 插件… 中更新或移除它。",
  "{name} focused the laser.": "{name} 已完成激光器对焦。",
  "{name} has nothing PiLight can place. {v}": "{name} 中没有 PiLight 可放置的内容。{v}",
  "{name} is now version {version}.": "{name} 现在是 {version} 版。",

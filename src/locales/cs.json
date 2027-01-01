@@ -192,6 +192,7 @@
  "{name} (my copy)": "{name} (moje kopie)",
  "{name} comes with PiLight, so another one can't take its place.": "{name} je součástí PiLight, takže ho jiný plugin nemůže nahradit.",
  "{name} couldn't work out “{layer}”: {error}": "{name} nedokázal zpracovat „{layer}“: {error}",
+ "{name} doesn't work with this version of PiLight. Update it in Tools ▸ Plugins…, or remove it there.": "{name} s touto verzí PiLight nefunguje. Aktualizujte ho v Nástroje ▸ Pluginy… nebo ho tam odeberte.",
  "{name} focused the laser.": "{name} zaostřil laser.",
  "{name} has nothing PiLight can place. {v}": "{name} neobsahuje nic, co by PiLight mohl umístit. {v}",
  "{name} is now version {version}.": "{name} má nyní verzi {version}.",

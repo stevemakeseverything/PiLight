@@ -192,6 +192,7 @@
  "{name} (my copy)": "{name} (моя копія)",
  "{name} comes with PiLight, so another one can't take its place.": "{name} входить до складу PiLight, тому інший не може його замінити.",
  "{name} couldn't work out “{layer}”: {error}": "{name} не зміг обробити «{layer}»: {error}",
+ "{name} doesn't work with this version of PiLight. Update it in Tools ▸ Plugins…, or remove it there.": "{name} не працює з цією версією PiLight. Оновіть його через Інструменти ▸ Плагіни… або видаліть там само.",
  "{name} focused the laser.": "{name} сфокусував лазер.",
  "{name} has nothing PiLight can place. {v}": "{name} не містить нічого, що PiLight міг би розмістити. {v}",
  "{name} is now version {version}.": "{name} тепер має версію {version}.",

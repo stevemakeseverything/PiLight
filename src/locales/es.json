@@ -192,6 +192,7 @@
  "{name} (my copy)": "{name} (mi copia)",
  "{name} comes with PiLight, so another one can't take its place.": "{name} viene con PiLight, así que otro no puede ocupar su lugar.",
  "{name} couldn't work out “{layer}”: {error}": "{name} no pudo calcular «{layer}»: {error}",
+ "{name} doesn't work with this version of PiLight. Update it in Tools ▸ Plugins…, or remove it there.": "{name} no funciona con esta versión de PiLight. Actualízalo en Herramientas ▸ Plugins… o quítalo ahí.",
  "{name} focused the laser.": "{name} enfocó el láser.",
  "{name} has nothing PiLight can place. {v}": "{name} no tiene nada que PiLight pueda colocar. {v}",
  "{name} is now version {version}.": "{name} ahora tiene la versión {version}.",

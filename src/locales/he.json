@@ -192,6 +192,7 @@
  "{name} (my copy)": "{name} (העותק שלי)",
  "{name} comes with PiLight, so another one can't take its place.": "{name} מגיע עם PiLight, ולכן תוסף אחר לא יכול לתפוס את מקומו.",
  "{name} couldn't work out “{layer}”: {error}": "{name} לא הצליח לחשב את “{layer}”: {error}",
+ "{name} doesn't work with this version of PiLight. Update it in Tools ▸ Plugins…, or remove it there.": "{name} לא עובד עם הגרסה הזו של PiLight. עדכן אותו דרך כלים ▸ תוספים…, או הסר אותו שם.",
  "{name} focused the laser.": "{name} מיקד את הלייזר.",
  "{name} has nothing PiLight can place. {v}": "אין ב-{name} שום דבר ש-PiLight יכול להציב. {v}",
  "{name} is now version {version}.": "הגרסה של {name} היא כעת {version}.",

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { Ended, Engine, LIMITS } from "../src/lib/plugins/engine";
 import { readDevices, readPictureRequest, readRequest, readSecrets } from "../src/lib/plugins/network";
 import { readFields, readPreview, redrawAfter, valuesOf } from "../src/lib/plugins/form";
+import { isMisfit } from "../src/lib/plugins/check";
 import { blockOf, categoriesOf, readList, updateFor } from "../src/lib/plugins/online";
 
 let failed = 0, checks = 0;
@@ -268,6 +269,9 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
       check(no(U, { auth }), `not a password for a request: ${JSON.stringify(auth)}`);
     const pw = readFields([{ type: "password", id: "key", label: "Key" }], true);
     check(!("key" in valuesOf(pw, { key: "secret" })) && (() => { try { readFields([{ type: "password", id: "key", label: "Key", value: "x" }, { type: "check", id: "key" }], true); return false; } catch { return true; } })(), "a password is never among a panel's saved values");
+    // a plugin made for another version: its user is told that, not "a field has no setting" (the user, 2027-01-01)
+    const other = [[{ type: "text", id: "a", label: "A", buttons: [] }], [{ type: "dial", id: "a", label: "A" }]].map((f) => fails(() => readFields(f))?.message ?? "");
+    check(other.every((m) => m && isMisfit(m)) && /buttons/.test(other[0]) && !isMisfit(fails(() => readFields("x"))?.message ?? "x"), `a field of another version is told apart from other mistakes (${other.join(" | ")})`);
     check((() => { try { readFields([{ type: "password", id: "key", label: "Key" }]); return false; } catch { return true; } })(), "no password fields in windows or layers");
     check(JSON.stringify(readSecrets({ key: "192.168.1.50:80", b: "", "x y": "", c: "a b", d: 5 })) === '{"key":"192.168.1.50:80","b":""}' && JSON.stringify(readSecrets("x")) === "{}", "which passwords there are is read");
     // a picture from one, such as a camera

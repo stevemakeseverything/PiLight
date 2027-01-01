@@ -21,7 +21,7 @@ import type { Doc, Item } from "../types";
 import { readForm, readPreview, readToolView, redrawAfter, valuesOf, type Form, type Picked, type Preview, type ToolView, type Values } from "./form";
 import { carryOut, isWrite, laserNow, rate, type Caller } from "./gate";
 import { iconFile } from "./icon";
-import { plain } from "./check";
+import { isMisfit, plain } from "./check";
 import { pictures, WithPixels } from "./pictures";
 import { extensionOf, Files } from "./files";
 import { MAPS } from "./maps";
@@ -211,7 +211,8 @@ class Running implements Caller {
       this.runs.delete(m.run);
       if (r && m.error !== null) {
         note(this.id, "error", `${r.command.title}: ${m.error}`);
-        toast(`${this.name}: ${m.error}`, "error");
+        const misfit = isMisfit(m.error) && t("{name} doesn't work with this version of PiLight. Update it in Tools ▸ Plugins…, or remove it there.", { name: this.name });
+        toast(misfit ? (state.developer ? `${misfit}\n(${m.error})` : misfit) : `${this.name}: ${m.error}`, "error");
       }
       if (r?.tool) toolDone(r.tool);
     } else if (m.is === "step") {

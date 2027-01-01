@@ -192,6 +192,7 @@
  "{name} (my copy)": "{name} (моя копия)",
  "{name} comes with PiLight, so another one can't take its place.": "{name} входит в состав PiLight, поэтому другой плагин не может его заменить.",
  "{name} couldn't work out “{layer}”: {error}": "{name} не смог рассчитать «{layer}»: {error}",
+ "{name} doesn't work with this version of PiLight. Update it in Tools ▸ Plugins…, or remove it there.": "{name} не работает с этой версией PiLight. Обновите его через Инструменты ▸ Плагины… или удалите там же.",
  "{name} focused the laser.": "{name}: лазер сфокусирован.",
  "{name} has nothing PiLight can place. {v}": "В {name} нет ничего, что PiLight мог бы разместить. {v}",
  "{name} is now version {version}.": "{name}: теперь версия {version}.",
