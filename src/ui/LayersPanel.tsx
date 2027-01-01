@@ -112,8 +112,6 @@ export function LayersPanel() {
   const tool = useStore((s) => s.tool);
   const doc = useStore((s) => s.doc);
   const placed = useMemo(() => (layer?.tabs ? byHand(doc, splitKey(layer.id)[0]) : 0), [doc, layer?.tabs, layer?.id]);
-  // a torch cuts a Line layer just as it cuts a Cut one, so a plasma cutter shows it as Cut (no Line in its list)
-  const shownMode: ModeChoice | undefined = layer && (plasma && modeChoice(layer) === "line" ? "cut" : modeChoice(layer));
   // keep the selected tube tab pointing at an active tube when switching layers
   useEffect(() => {
     if (!isDualTube || !layer) return;
@@ -191,6 +189,7 @@ export function LayersPanel() {
   const bulkMenuRef = useRef<HTMLDivElement>(null);
   // drag a layer up or down to change the order layers run in (top first); a short press is a click
   const listRef = useRef<HTMLDivElement>(null);
+  const settingsRef = useRef<HTMLDivElement>(null);
   const parent = layers.find((l) => l.id === parentId);
   // the active sub-layer, when it can clean between its layer's slices
   const cleaner = isSub && parent ? parent.subs?.find((s) => subKey(parent.id, s.id) === layer!.id && canClean(parent, s)) : undefined;
@@ -340,6 +339,37 @@ export function LayersPanel() {
     if (p.hidden || p.locked) setState({ selection: withGroups(getState().selection.filter((sid) => getState().doc.items.find((i) => i.id === sid)?.layerId !== id)) });
   };
 
+  /** Another type for a layer or a sub-layer, picked in its row */
+  const setMode = (key: string, c: ModeChoice) => {
+    const l = findLayer(layers, key)!, next = { ...l, ...modePatch(c) };
+    // keep pictures on Image layers and everything else off them
+    // a sub-layer burns what suits its type of its layer's objects (src/lib/subLayers.ts): any type will do
+    if (!isSubKey(key) && items.some((it) => it.layerId === key && !fitsLayer(it, next)))
+      return toast(next.mode === "image" ? t("This layer has shapes or text on it, so it can't become an Image layer.") : t("This layer has images on it, so it has to stay an Image layer."), "error");
+    const st = getState();
+    updateLayer(key, typePatch(l, c, st.doc.material, st.library.entries, st.machine));
+    setState({ activeLayerId: key });
+  };
+  /** What a row says about its layer: its type, to pick another, and then `text` without the type it starts with */
+  const rowText = (key: string, l: Pick<Layer, "mode" | "cut">, text: string) => {
+    // a torch cuts a Line layer just as it cuts a Cut one, so a plasma cutter shows it as Cut (no Line in its list)
+    const shown: ModeChoice = plasma && modeChoice(l) === "line" ? "cut" : modeChoice(l);
+    const options = MODE_CHOICES.map(([v]) => v).filter((v) => (v === "inner") === (shown === "inner") && (!plasma || v === "cut" || v === "tool" || v === shown));
+    return (
+      <>
+        {/* clicks here, and in the list, aren't clicks on the row */}
+        <span className="row-mode" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          {options.length > 1 ? <PopSelect className="unit" value={shown} hint={`${t("Layer type: click to change it")}\n${modeHint(shown)}`} options={options.map((v) => ({ value: v, label: modeText(v) }))} onChange={(c) => setMode(key, c as ModeChoice)} /> : modeText(shown)}
+        </span>
+        <div className="layer-sub">{text.replace(/^[^·•]*[·•]\s*/, "")}</div>
+      </>
+    );
+  };
+  /** Double-click on a row: its settings come to the top of the panel */
+  const toSettings = (e: React.MouseEvent) => {
+    if (!(e.target as Element).closest("button")) settingsRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
   const lastSubs = runLastSubs(layers);
   /** A sub-layer's row: the `si`th of the `n` its layer has in that place (under it, or at the bottom of the list) */
   const subRow = (l: Layer, sl: SubLayer, si: number, n: number) => {
@@ -357,6 +387,7 @@ export function LayersPanel() {
         className={`layer-row sub ${sl.runLast ? "last" : ""} ${drop} ${key === layer?.id ? "active" : ""} ${out ? "" : "off"}`}
         title={sl.runLast ? t("Sub-layer of “{name}”, set to run last: burns after every layer. Click to show its settings", { name: l.name }) : t("Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order", { name: l.name })}
         onClick={() => { if (!swallowClick.current) setState({ activeLayerId: key }); }}
+        onDoubleClick={toSettings}
         onContextMenu={(e) => { e.preventDefault(); showLayerMenu(key).catch(() => {}); }}
       >
         {/* its own remove button, where a tree's branch would be: plain to see which sub-layer goes */}
@@ -371,9 +402,7 @@ export function LayersPanel() {
         {sl.runLast && <span className="swatch" style={{ background: l.color }} />}
         <div className="layer-main">
           <div className="layer-name">{sl.runLast ? `${l.name} ▸ ${sl.name}` : sl.name}</div>
-          <div className="layer-sub">
-            {sl.mode === "tool" ? t("tool · not engraved") : t("{mode} · {speed} · {power}{passes}", { mode: modeName(sl).toLowerCase(), speed: fmtSpeed(sl.speed, su), power: !has("power") ? `${sl.frequencyKhz} kHz` : `${sl.powerMax}%`, passes: sl.passes > 1 ? ` · ×${sl.passes}` : "" })}
-          </div>
+          {rowText(key, sl, sl.mode === "tool" ? t("tool · not engraved") : t("{mode} · {speed} · {power}{passes}", { mode: modeName(sl).toLowerCase(), speed: fmtSpeed(sl.speed, su), power: !has("power") ? `${sl.frequencyKhz} kHz` : `${sl.powerMax}%`, passes: sl.passes > 1 ? ` · ×${sl.passes}` : "" }))}
         </div>
         {!(sl.cleanEvery && canClean(l, sl)) && <RowMaterial layer={subAsLayer(l, sl)} />}
         {/* a sub-layer is shown and locked with its layer: keep the space so the output dots line up */}
@@ -495,6 +524,7 @@ export function LayersPanel() {
           <div
             data-key={l.id}
             onPointerDown={(e) => rowDown(e, l.id)}
+            onDoubleClick={toSettings}
             onContextMenu={(e) => { e.preventDefault(); showLayerMenu(l.id, () => selectLayer(l)).catch(() => {}); }}
             className={`layer-row ${dropAt === i ? "drop-above" : ""} ${dropAt === layers.length && i === layers.length - 1 ? "drop-below" : ""} ${l.id === layer?.id ? "active" : ""} ${l.enabled ? "" : "off"} ${selLayers.has(l.id) ? "has-sel" : ""} ${pickedShapes.length && !picked.some((it) => fits(it, l)) ? "no-fit" : ""}`}
             title={
@@ -516,9 +546,7 @@ export function LayersPanel() {
             <span className="swatch" style={{ background: l.color }} />
             <div className="layer-main">
               <div className="layer-name">{l.name}</div>
-              <div className="layer-sub">
-                {blade && l.mode === "line" ? t("cut · {speed} · blade {offset} mm · {n} obj", { speed: fmtSpeed(l.speed, su), offset: bladeOf(l).offset, n: counts.get(l.id) ?? 0 }) : plasma && l.mode === "line" ? t("cut · {speed} · kerf {kerf} mm · {n} obj", { speed: fmtSpeed(l.speed, plasmaSu), kerf: plasmaOf(l, machine).kerf, n: counts.get(l.id) ?? 0 }) : l.mode === "inner" ? t("{mode} · {power} · {time} µs a dot", { mode: modeName(l).toLowerCase(), power: `${l.powerMax}%`, time: l.dotTime ?? INNER.dotTime }) : l.mode === "tool" ? t("tool · framed, not engraved · {n} obj", { n: counts.get(l.id) ?? 0 }) : t("{mode} · {speed} · {power}{passes} · {n} obj", { mode: modeName(l).toLowerCase(), speed: fmtSpeed(l.speed, su), power: !has("power") ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`, passes: l.passes > 1 ? ` · ×${l.passes}` : "", n: counts.get(l.id) ?? 0 })}
-              </div>
+              {rowText(l.id, l, blade && l.mode === "line" ? t("cut · {speed} · blade {offset} mm · {n} obj", { speed: fmtSpeed(l.speed, su), offset: bladeOf(l).offset, n: counts.get(l.id) ?? 0 }) : plasma && l.mode === "line" ? t("cut · {speed} · kerf {kerf} mm · {n} obj", { speed: fmtSpeed(l.speed, plasmaSu), kerf: plasmaOf(l, machine).kerf, n: counts.get(l.id) ?? 0 }) : l.mode === "inner" ? t("{mode} · {power} · {time} µs a dot", { mode: modeName(l).toLowerCase(), power: `${l.powerMax}%`, time: l.dotTime ?? INNER.dotTime }) : l.mode === "tool" ? t("tool · framed, not engraved · {n} obj", { n: counts.get(l.id) ?? 0 }) : t("{mode} · {speed} · {power}{passes} · {n} obj", { mode: modeName(l).toLowerCase(), speed: fmtSpeed(l.speed, su), power: !has("power") ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`, passes: l.passes > 1 ? ` · ×${l.passes}` : "", n: counts.get(l.id) ?? 0 }))}
             </div>
             <RowMaterial layer={l} />
             <button
@@ -568,7 +596,7 @@ export function LayersPanel() {
       </div>
 
       {layer && (
-        <div className="layer-settings">
+        <div className="layer-settings" ref={settingsRef}>
           <div className="field">
             <span className="field-label">{isSub ? t("Sub-layer of “{name}”", { name: layers.find((l) => l.id === parentId)?.name ?? "" }) : t("Layer")}</span>
             <div className="row">
@@ -667,23 +695,8 @@ export function LayersPanel() {
           })() : (
             <Select<string> label={sources.label} value={sources.of(layer.laserSource)} options={sources.options} onChange={(laserSource) => up({ laserSource })} hint={sources.hint} />
           ))}
-          {/* Passes beside Mode, to keep the panel short (the user, 2026-12-09); tool layers have no passes */}
+          {/* the layer's type is picked in the list above, and only there (the user, 2027-01-01); tool layers have no passes */}
           <div className={layer.mode !== "tool" && !plasma ? "grid2" : undefined}>
-          <Select<ModeChoice>
-            label={t("Mode")}
-            value={shownMode}
-            options={MODE_CHOICES.filter(([v]) => (v === "inner") === (shownMode === "inner")).filter(([v]) => !plasma || v === "cut" || v === "tool" || v === shownMode).map(([v]) => [v, modeText(v)] as [ModeChoice, string])}
-            hint={modeHint(shownMode)}
-            onChange={(c) => {
-              // keep pictures on Image layers and everything else off them
-              const next = { ...layer, ...modePatch(c) };
-              // a sub-layer burns what suits its type of its layer's objects (src/lib/subLayers.ts): any type will do
-              if (!isSub && items.some((it) => it.layerId === layer.id && !fitsLayer(it, next)))
-                return toast(next.mode === "image" ? t("This layer has shapes or text on it, so it can't become an Image layer.") : t("This layer has images on it, so it has to stay an Image layer."), "error");
-              const st = getState();
-              up(typePatch(layer, c, st.doc.material, st.library.entries, st.machine));
-            }}
-          />
           {layer.mode !== "tool" && !plasma && (
             <Num
               label={layer.mode === "image" && layer.dither === "slices" ? t("Slices") : t("Passes")}

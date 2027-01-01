@@ -107,7 +107,8 @@ Things to know:
 
 ## Modes
 
-Pick the mode in the **Mode** list at the top of a layer's settings. **Passes** sits beside it.
+Click the mode in the layer's row in the list, such as **Fill ▾**, and pick another. A sub-layer's mode is changed the same
+way. Double-click a row to bring its settings to the top of the panel.
 
 | Mode | What it does |
 | --- | --- |
