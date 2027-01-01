@@ -75,8 +75,9 @@ The same menu has **Select Everything on This Layer**, which Shift-clicking the 
 
 ### Default settings for a color
 
-**Make Default**, beside the layer's name, keeps the layer's settings for its color. When **Add layer** picks that color again, the
-new layer starts with them. **To Default** gives them to the layer that's selected, and **✕** forgets them.
+**Make Default**, the bookmark with a plus beside the layer's name, keeps the layer's settings for its color. When **Add layer**
+picks that color again, the new layer starts with them. Once a color has a default, two more bookmarks appear: **To Default**
+(with a check mark) gives those settings to the layer that's selected, and the one with an × forgets them.
 
 ### Sub-layers
 
@@ -108,7 +109,7 @@ Things to know:
 ## Modes
 
 Click the mode in the layer's row in the list, such as **Fill ▾**, and pick another. A sub-layer's mode is changed the same
-way. Double-click a row to bring its settings to the top of the panel.
+way.
 
 | Mode | What it does |
 | --- | --- |

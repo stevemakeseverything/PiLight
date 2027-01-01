@@ -189,7 +189,6 @@ export function LayersPanel() {
   const bulkMenuRef = useRef<HTMLDivElement>(null);
   // drag a layer up or down to change the order layers run in (top first); a short press is a click
   const listRef = useRef<HTMLDivElement>(null);
-  const settingsRef = useRef<HTMLDivElement>(null);
   const parent = layers.find((l) => l.id === parentId);
   // the active sub-layer, when it can clean between its layer's slices
   const cleaner = isSub && parent ? parent.subs?.find((s) => subKey(parent.id, s.id) === layer!.id && canClean(parent, s)) : undefined;
@@ -358,16 +357,12 @@ export function LayersPanel() {
     return (
       <>
         {/* clicks here, and in the list, aren't clicks on the row */}
-        <span className="row-mode" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+        <span className="row-mode" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
           {options.length > 1 ? <PopSelect className="unit" value={shown} hint={`${t("Layer type: click to change it")}\n${modeHint(shown)}`} options={options.map((v) => ({ value: v, label: modeText(v) }))} onChange={(c) => setMode(key, c as ModeChoice)} /> : modeText(shown)}
         </span>
         <div className="layer-sub">{text.replace(/^[^·•]*[·•]\s*/, "")}</div>
       </>
     );
-  };
-  /** Double-click on a row: its settings come to the top of the panel */
-  const toSettings = (e: React.MouseEvent) => {
-    if (!(e.target as Element).closest("button")) settingsRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
   const lastSubs = runLastSubs(layers);
@@ -387,7 +382,6 @@ export function LayersPanel() {
         className={`layer-row sub ${sl.runLast ? "last" : ""} ${drop} ${key === layer?.id ? "active" : ""} ${out ? "" : "off"}`}
         title={sl.runLast ? t("Sub-layer of “{name}”, set to run last: burns after every layer. Click to show its settings", { name: l.name }) : t("Sub-layer of “{name}”: runs over its objects after it, in this order. Click to show its settings; drag to change the order", { name: l.name })}
         onClick={() => { if (!swallowClick.current) setState({ activeLayerId: key }); }}
-        onDoubleClick={toSettings}
         onContextMenu={(e) => { e.preventDefault(); showLayerMenu(key).catch(() => {}); }}
       >
         {/* its own remove button, where a tree's branch would be: plain to see which sub-layer goes */}
@@ -524,7 +518,6 @@ export function LayersPanel() {
           <div
             data-key={l.id}
             onPointerDown={(e) => rowDown(e, l.id)}
-            onDoubleClick={toSettings}
             onContextMenu={(e) => { e.preventDefault(); showLayerMenu(l.id, () => selectLayer(l)).catch(() => {}); }}
             className={`layer-row ${dropAt === i ? "drop-above" : ""} ${dropAt === layers.length && i === layers.length - 1 ? "drop-below" : ""} ${l.id === layer?.id ? "active" : ""} ${l.enabled ? "" : "off"} ${selLayers.has(l.id) ? "has-sel" : ""} ${pickedShapes.length && !picked.some((it) => fits(it, l)) ? "no-fit" : ""}`}
             title={
@@ -596,32 +589,33 @@ export function LayersPanel() {
       </div>
 
       {layer && (
-        <div className="layer-settings" ref={settingsRef}>
+        <div className="layer-settings">
           <div className="field">
             <span className="field-label">{isSub ? t("Sub-layer of “{name}”", { name: layers.find((l) => l.id === parentId)?.name ?? "" }) : t("Layer")}</span>
-            <div className="row">
+            <div className="row name-row">
               {isSub ? <span className="swatch" style={{ background: layer.color }} title={t("A sub-layer uses its layer's color")} /> : <LayerColorPicker layer={layer} layers={layers} onPick={(color) => up({ color })} />}
               <input className="name-input" value={layer.name} placeholder={t("Layer Name")} onChange={(e) => up({ name: e.target.value })} />
-            </div>
             {!isSub && layer.mode !== "tool" && layer.mode !== "inner" && (
-                <div className="row">
+                <>
                   <button
                     type="button"
-                    className="btn small"
-                    title={t("Save this layer's mode, speed, power and settings as the default for this layer color")}
+                    className="icon-btn"
+                    title={`${t("Make Default")}\n${t("Save this layer's mode, speed, power and settings as the default for this layer color")}`}
+                    aria-label={t("Make Default")}
                     onClick={() => {
                       saveColorDefault(layer);
                       toast(t("Saved default settings for “{name}” ({color})", { name: layer.name, color: layer.color }));
                     }}
                   >
-                    {t("Make Default")}
+                    <MenuIcon id="layer.makeDefault" />
                   </button>
                   {hasColorDefault && savedColorDefault && (
                     <>
                       <button
                         type="button"
-                        className="btn small"
-                        title={t("Apply the saved default settings for this layer color to this layer")}
+                        className="icon-btn"
+                        title={`${t("To Default")}\n${t("Apply the saved default settings for this layer color to this layer")}`}
+                        aria-label={t("To Default")}
                         onClick={() => {
                           const patch = structuredClone(savedColorDefault);
                           const next = { ...layer, ...patch };
@@ -634,23 +628,25 @@ export function LayersPanel() {
                           toast(t("Applied default settings for “{name}” ({color})", { name: layer.name, color: layer.color }));
                         }}
                       >
-                        {t("To Default")}
+                        <MenuIcon id="layer.toDefault" />
                       </button>
                       <button
                         type="button"
                         className="icon-btn"
                         title={t("Clear saved default settings for this layer color")}
+                        aria-label={t("Clear saved default settings for this layer color")}
                         onClick={() => {
                           clearColorDefault(layer.color);
                           toast(t("Cleared saved default for {color}", { color: layer.color }));
                         }}
                       >
-                        ✕
+                        <MenuIcon id="layer.clearDefault" />
                       </button>
                     </>
                   )}
-                </div>
+                </>
             )}
+            </div>
           </div>
           {/* lasers with two sources: Ruida dual-tube gets compact ON/OFF pills sharing Power/Min fields; others keep dropdown */}
           {sources && layer.mode !== "tool" && (isDualTube ? (() => {

@@ -422,6 +422,15 @@
   "w": 2,
   "d": "M4 4l8 8M12 4l-8 8"
  },
+ "layer.makeDefault": {
+  "d": "M6 3.5h12V21l-6-4.5L6 21zM12 6.5v6.5M8.75 9.75h6.5"
+ },
+ "layer.toDefault": {
+  "d": "M6 3.5h12V21l-6-4.5L6 21zM8.7 10l2.4 2.4 4.3-4.8"
+ },
+ "layer.clearDefault": {
+  "d": "M6 3.5h12V21l-6-4.5L6 21zM9.6 7.4l4.8 4.8M14.4 7.4l-4.8 4.8"
+ },
  "layer.air": {
   "box": 16,
   "svg": "<path d=\"M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z\" fill=\"currentColor\" stroke=\"none\" transform=\"rotate(90 8 8)\"/><path d=\"M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z\" fill=\"currentColor\" stroke=\"none\" transform=\"rotate(180 8 8)\"/><path d=\"M4.24 4.9A2.6 3.3 -25 1 0 8.96 2.7A2.6 3.3 -25 1 0 4.24 4.9zM6.5 6Q7.8 6.5 8.4 6.6L9.3 7.1Q9.1 5.8 9.3 4.6z\" fill=\"currentColor\" stroke=\"none\" transform=\"rotate(270 8 8)\"/><path fill-rule=\"evenodd\" d=\"M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM8 7.2a0.8 0.8 0 1 1 0 1.6a0.8 0.8 0 1 1 0-1.6z\" fill=\"currentColor\" stroke=\"none\"/>"

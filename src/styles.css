@@ -214,6 +214,9 @@ input.tiny { width: 54px; }
 body.dragging-layer, body.dragging-layer * { cursor: grabbing !important; user-select: none; }
 .layer-settings { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; }
 .name-input { flex: 1; font-weight: 600; }
+.name-row { gap: 4px; }
+.name-row .icon-btn { min-width: 26px; padding: 2px; }
+.name-row .name-input { min-width: 0; }
 .name-input::placeholder { color: var(--muted); font-weight: 400; }
 input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .preset { width: 100%; color: var(--muted); }
