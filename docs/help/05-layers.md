@@ -601,7 +601,7 @@ own list.
 
 Select a setting to edit it on the right: **Laser** (the laser it was tuned on, or **Any laser**), **Material**,
 **Thickness**, **Type**, **Name (optional)**, **Speed**, **Power**, **Passes**, **Interval** (on Fill and Image), **Image
-mode** (on Image), **Frequency** (on lasers that have it), **Air assist**, **Notes** and [Photos](#photos-of-your-results).
+mode** (on Image), **Frequency** and **Q-Pulse** or **Pulse width** (on lasers that have them), **Air assist**, **Notes** and [Photos](#photos-of-your-results).
 
 The other buttons:
 

@@ -16,7 +16,7 @@ import { packPhotos, unpackPhotos } from "../lib/materialPhotos";
 import { MaterialPhotos, PhotoImg } from "./MaterialPhotos";
 import type { Dither } from "../lib/types";
 import { Num, Segmented, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
-import { layerFieldsFor } from "../lib/pidev/layerFields";
+import { laserSources, layerFieldsFor } from "../lib/pidev/layerFields";
 import { addMakerMaterials, makerMaterialsFor } from "../lib/makerMaterials";
 import { modeHint, modeText } from "../lib/layerMode";
 
@@ -151,6 +151,9 @@ export function MaterialLibrary() {
   const up = (patch: Partial<MaterialEntry>) => current && updateEntry(current.id, patch);
   // a plasma cutter's setting has a kerf, heights and a pierce, and no power
   const owner = current && machines.find((m) => m.id === current.machineId);
+  // the source's settings, as the layers of the setting's own laser show them (PiLight#295: the Q-pulse was missing here)
+  const fields = layerFieldsFor(owner ?? machine);
+  const pulsed = !!current && fields.has("frequency") && fields.has("qPulse") && laserSources(owner ?? machine)?.of(current.settings.laserSource) !== "diode";
   const plasma = !!current && (owner ? isPlasma(owner) : !!current.settings.plasma);
   const upS = (patch: Partial<MaterialEntry["settings"]>) => current && up({ settings: { ...current.settings, ...patch } });
 
@@ -292,8 +295,11 @@ export function MaterialLibrary() {
                       <Select<Dither> label={tr("Image mode")} value={current.settings.dither} onChange={(dither) => upS({ dither })}
                         options={[["jarvis", tr("Jarvis")], ["stucki", tr("Stucki")], ["floyd", tr("Floyd–Steinberg")], ["atkinson", tr("Atkinson")], ["ordered", tr("Ordered")], ["threshold", tr("Threshold")], ["grayscale", tr("Grayscale")], ["slices", "3D slices"]]} />
                     )}
-                    {(layerFieldsFor(machine).has("frequency") || current.settings.frequencyKhz !== 30) && (
+                    {(fields.has("frequency") || current.settings.frequencyKhz !== 30) && (
                       <Num label={tr("Frequency")} unit="kHz" value={current.settings.frequencyKhz} min={1} onChange={(frequencyKhz) => upS({ frequencyKhz })} />
+                    )}
+                    {pulsed && (
+                      <Num label={fields.sourceFirst ? tr("Q-Pulse") : tr("Pulse width")} unit={fields.pulseUnit} value={current.settings.pulseNs} min={fields.range("qPulse").min ?? 1} max={fields.range("qPulse").max} step={fields.range("qPulse").step ?? 1} onChange={(pulseNs) => upS({ pulseNs })} />
                     )}
                   </div>}
                   {!plasma && <div className="toggles">
