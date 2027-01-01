@@ -6,7 +6,8 @@ use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::simplify::SimplifyShape;
 use i_overlay::float::single::SingleFloatOverlay;
 use i_overlay::mesh::float::outline::offset::OutlineOffset;
-use i_overlay::mesh::float::style::{LineJoin, OutlineStyle};
+use i_overlay::mesh::float::stroke::offset::StrokeOffset;
+use i_overlay::mesh::float::style::{LineCap, LineJoin, OutlineStyle, StrokeStyle};
 use serde::{Deserialize, Serialize};
 
 use crate::geom::{polygon_area, rdp_closed};
@@ -30,6 +31,20 @@ fn contours(paths: &[Path]) -> Vec<Contour> {
         .map(|p| p.resolved(0.01))
         .filter(|p| p.pts.len() >= 3)
         .map(|p| p.pts.iter().map(|q| [q.x, q.y]).collect())
+        .collect()
+}
+
+/// The open lines among `paths` (the ones with any length).
+fn open_lines(paths: &[Path]) -> Vec<Contour> {
+    paths
+        .iter()
+        .filter(|p| !p.closed)
+        .map(|p| {
+            let mut c: Contour = p.resolved(0.01).pts.iter().map(|q| [q.x, q.y]).collect();
+            c.dedup_by(|a, b| (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-9);
+            c
+        })
+        .filter(|c| c.len() >= 2)
         .collect()
 }
 
@@ -135,6 +150,34 @@ pub struct OffsetResult {
 /// How far a simplified offset may stray from the exact one, mm: far under any laser's spot.
 const OFFSET_TOL: f64 = 0.005;
 
+/// An offset outline without what the offset can leave behind: a hair-thin spike as long as the distance, where the line
+/// goes in and straight back out, and points halfway along a straight edge (which make the next offset's spikes).
+fn no_spikes(mut pts: Vec<Pt>) -> Vec<Pt> {
+    let off = |p: Pt, a: Pt, b: Pt| -> f64 {
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let l2 = dx * dx + dy * dy;
+        let t = if l2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        p.dist(Pt::new(a.x + t * dx, a.y + t * dy))
+    };
+    // round the outline until a whole turn finds nothing more to take out
+    let (mut i, mut clean) = (0, 0);
+    while pts.len() > 3 && clean < pts.len() {
+        let n = pts.len();
+        i %= n;
+        let (a, b, c) = (pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]);
+        // b halfway from a to c, or the tip of a spike: c back on the way from a to b, or a on the way from b to c
+        if off(b, a, c) < OFFSET_TOL / 5.0 || off(c, a, b) < OFFSET_TOL || off(a, b, c) < OFFSET_TOL {
+            pts.remove(i);
+            i = (i + n - 2) % (n - 1);
+            clean = 0;
+        } else {
+            i += 1;
+            clean += 1;
+        }
+    }
+    pts
+}
+
 fn bounds(cs: &[Contour]) -> [f64; 4] {
     cs.iter().flatten().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])])
 }
@@ -143,13 +186,37 @@ fn total_area(cs: &[Contour]) -> f64 {
     cs.iter().map(|c| polygon_area(&c.iter().map(|p| Pt::new(p[0], p[1])).collect::<Vec<_>>())).sum::<f64>().abs()
 }
 
-/// Offset several objects, each on its own, for the Offset form.
+/// Offset several objects, each on its own, for the Offset form. An open line has no inside: whichever way is asked for,
+/// it gets one outline round it, `distance` on each side (PiLight#302), and lines of one object that cross share theirs.
 pub fn offset_items(items: &[Vec<Path>], o: &OffsetOptions) -> OffsetResult {
     let shapes: Vec<Vec<Vec<Contour>>> = items.iter().map(|p| contours(p).simplify_shape(FillRule::EvenOdd)).collect();
+    let step = {
+        // segments short enough to stay within the tolerance at any size
+        let step = 2.0 * (1.0 - (OFFSET_TOL / o.distance.max(OFFSET_TOL)).min(1.0)).acos();
+        step.clamp(0.01, 0.4)
+    };
+    let join = || match o.corners {
+        Corners::Round => LineJoin::Round(step),
+        Corners::Bevel => LineJoin::Bevel,
+        Corners::Sharp => LineJoin::Miter(0.05 * std::f64::consts::PI),
+    };
+    // what each object's open lines cover once they're `distance` wide on each side; square ends unless corners are round
+    let bands: Vec<Vec<Vec<Contour>>> = items
+        .iter()
+        .map(|p| {
+            let lines = open_lines(p);
+            if lines.is_empty() || !(o.distance > 0.0) {
+                return vec![];
+            }
+            let cap = || if o.corners == Corners::Round { LineCap::Round(step) } else { LineCap::Butt };
+            lines.stroke(StrokeStyle::new(2.0 * o.distance).line_join(join()).start_cap(cap()).end_cap(cap()), false)
+        })
+        .collect();
     // each object with its holes filled in
     let filled: Vec<Vec<Contour>> = shapes
         .iter()
-        .map(|s| flat(s.iter().filter_map(|x| x.first().cloned()).collect::<Vec<Contour>>().simplify_shape(FillRule::NonZero)))
+        .zip(&bands)
+        .map(|(s, b)| flat(s.iter().chain(b).filter_map(|x| x.first().cloned()).collect::<Vec<Contour>>().simplify_shape(FillRule::NonZero)))
         .collect();
     let boxes: Vec<[f64; 4]> = filled.iter().map(|f| bounds(f)).collect();
     let areas: Vec<f64> = filled.iter().map(|f| total_area(f)).collect();
@@ -164,37 +231,36 @@ pub fn offset_items(items: &[Vec<Path>], o: &OffsetOptions) -> OffsetResult {
             })
     };
     let within: Vec<bool> = (0..items.len()).map(inside).collect();
-    let has_inner = within.iter().any(|w| *w) || shapes.iter().flatten().any(|s| s.len() > 1);
-    let join = || match o.corners {
-        Corners::Round => {
-            // segments short enough to stay within the tolerance at any size
-            let step = 2.0 * (1.0 - (OFFSET_TOL / o.distance.max(OFFSET_TOL)).min(1.0)).acos();
-            LineJoin::Round(step.clamp(0.01, 0.4))
+    let has_inner = within.iter().any(|w| *w) || shapes.iter().chain(&bands).flatten().any(|s| s.len() > 1);
+    // one object's closed shapes, without their holes if only the outer outlines are wanted
+    let closed: Vec<Vec<Vec<Contour>>> = shapes
+        .iter()
+        .map(|s| if o.outer_only { s.iter().filter_map(|x| x.first().cloned()).collect::<Vec<Contour>>().simplify_shape(FillRule::NonZero) } else { s.clone() })
+        .collect();
+    let go = |i: usize, d: f64| -> Vec<Vec<Contour>> { closed[i].outline(&OutlineStyle::new(d).line_join(join())) };
+    // the outlines of an object's open lines, joined with `with` (its closed shapes grown) where they meet
+    let round_lines = |i: usize, with: Vec<Vec<Contour>>| -> Vec<Vec<Contour>> {
+        if bands[i].is_empty() {
+            return with;
         }
-        Corners::Bevel => LineJoin::Bevel,
-        Corners::Sharp => LineJoin::Miter(0.05 * std::f64::consts::PI),
+        let all = if with.is_empty() { bands[i].clone() } else { flat(bands[i].clone()).overlay(&flat(with), OverlayRule::Union, FillRule::NonZero) };
+        if o.outer_only { all.into_iter().filter_map(|s| s.into_iter().next()).map(|c| vec![c]).collect() } else { all }
     };
-    let go = |i: usize, d: f64| -> Vec<Path> {
-        let style = OutlineStyle::new(d).line_join(join());
-        let out = if o.outer_only {
-            filled[i].simplify_shape(FillRule::NonZero).outline(&style)
-        } else {
-            shapes[i].outline(&style)
-        };
+    let tidy = |out: Vec<Vec<Contour>>| -> Vec<Path> {
         to_paths(out)
             .into_iter()
-            .map(|p| Path::new(rdp_closed(&p.pts, OFFSET_TOL), true))
+            .map(|p| Path::new(no_spikes(rdp_closed(&p.pts, OFFSET_TOL)), true))
             .filter(|p| p.pts.len() >= 3 && polygon_area(&p.pts).abs() > 1e-4)
             .collect()
     };
     let items = (0..items.len())
         .map(|i| {
-            if shapes[i].is_empty() || !(o.distance > 0.0) || (o.outer_only && within[i]) {
+            if (shapes[i].is_empty() && bands[i].is_empty()) || !(o.distance > 0.0) || (o.outer_only && within[i]) {
                 return OffsetItem::default();
             }
             OffsetItem {
-                outward: if o.outward { go(i, o.distance) } else { vec![] },
-                inward: if o.inward { go(i, -o.distance) } else { vec![] },
+                outward: tidy(round_lines(i, if o.outward { go(i, o.distance) } else { vec![] })),
+                inward: tidy(if o.inward { go(i, -o.distance) } else { vec![] }),
             }
         })
         .collect();
@@ -208,7 +274,7 @@ pub fn cut_line(items: &[Vec<Path>], distance: f64, corners: Corners, holes: boo
     let joined = edges(if holes { boolean(items, BoolOp::Union) } else { items.concat() });
     let tidy = |ps: Vec<Path>| -> Vec<Path> {
         ps.into_iter()
-            .map(|p| Path::new(rdp_closed(&p.pts, OFFSET_TOL), true))
+            .map(|p| Path::new(no_spikes(rdp_closed(&p.pts, OFFSET_TOL)), true))
             .filter(|p| p.pts.len() >= 3 && polygon_area(&p.pts).abs() > 1e-4)
             .collect()
     };
@@ -254,6 +320,72 @@ mod tests {
         assert_eq!(cut_line(&frame, 1.0, Corners::Round, false).len(), 1);
         // open lines have no inside to cut round
         assert!(cut_line(&[vec![Path::new(vec![Pt::new(0.0, 0.0), Pt::new(5.0, 5.0)], false)]], 1.0, Corners::Round, false).is_empty());
+    }
+
+    #[test]
+    fn open_lines_get_an_outline_round_them() {
+        let line = |pts: &[(f64, f64)]| Path::new(pts.iter().map(|p| Pt::new(p.0, p.1)).collect(), false);
+        let opt = |corners, outward, inward, outer_only| OffsetOptions { distance: 2.0, outward, inward, corners, outer_only };
+        let straight = [vec![line(&[(0.0, 0.0), (30.0, 0.0)])]];
+        // square ends stop where the line does; round ones go round it. The way asked for makes no difference
+        for (out, inn) in [(true, false), (false, true), (true, true)] {
+            let r = offset_items(&straight, &opt(Corners::Sharp, out, inn, false));
+            assert_eq!((r.items[0].outward.len(), r.items[0].inward.len(), r.has_inner), (1, 0, false));
+            assert!(r.items[0].outward[0].closed && (area(&r.items[0].outward) - 120.0).abs() < 0.01);
+        }
+        let r = offset_items(&straight, &opt(Corners::Round, true, false, false));
+        assert!((area(&r.items[0].outward) - 120.0 - std::f64::consts::PI * 4.0).abs() < 0.1, "{}", area(&r.items[0].outward));
+        // and the outline can be offset again
+        let again = offset_items(&[r.items[0].outward.clone()], &opt(Corners::Round, true, false, false));
+        assert!((area(&again.items[0].outward) - 240.0 - std::f64::consts::PI * 16.0).abs() < 0.2);
+        // a corner, sharp: 4 wide all along
+        let bend = offset_items(&[vec![line(&[(0.0, 0.0), (20.0, 0.0), (20.0, 20.0)])]], &opt(Corners::Sharp, true, false, false));
+        assert!((area(&bend.items[0].outward) - 160.0).abs() < 0.01);
+        // crossing lines of one object share an outline; round a gap there's an inner one, unless it's left out
+        let cross = offset_items(&[vec![line(&[(0.0, 10.0), (20.0, 10.0)]), line(&[(10.0, 0.0), (10.0, 20.0)])]], &opt(Corners::Sharp, true, false, false));
+        assert_eq!(cross.items[0].outward.len(), 1);
+        assert!((area(&cross.items[0].outward) - 144.0).abs() < 0.01);
+        let round_gap = [vec![line(&[(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0), (0.0, 0.0)])]];
+        let r = offset_items(&round_gap, &opt(Corners::Sharp, true, false, false));
+        assert!(r.has_inner && r.items[0].outward.len() == 2);
+        assert_eq!(offset_items(&round_gap, &opt(Corners::Sharp, true, false, true)).items[0].outward.len(), 1);
+        // a closed shape and a line in one object: inward, each in its own way; outward, one outline where they meet
+        let both = [vec![sq(0.0, 0.0, 20.0), line(&[(20.0, 10.0), (40.0, 10.0)])]];
+        let r = offset_items(&both, &opt(Corners::Sharp, false, true, false));
+        assert!((area(&r.items[0].inward) - 256.0).abs() < 0.1 && (area(&r.items[0].outward) - 80.0).abs() < 0.1);
+        let r = offset_items(&both, &opt(Corners::Sharp, true, false, false));
+        assert_eq!(r.items[0].outward.len(), 1);
+        assert!((area(&r.items[0].outward) - 576.0 - 72.0).abs() < 0.1, "{}", area(&r.items[0].outward));
+        // nothing to go round
+        assert!(offset_items(&[vec![line(&[(5.0, 5.0), (5.0, 5.0)])]], &opt(Corners::Round, true, false, false)).items[0].outward.is_empty());
+    }
+
+    #[test]
+    fn offsetting_again_leaves_no_spikes() {
+        // bars at every angle, offset again and again: some sharp ones had a hair-thin spike in an edge, as long as the distance
+        for c in [Corners::Sharp, Corners::Bevel, Corners::Round] {
+            for i in 0..700 {
+                let (sin, cos) = (i as f64 * 0.009).sin_cos();
+                let l = 20.0 + (i % 37) as f64;
+                let at = |x: f64, y: f64| Pt::new(50.0 + x * cos - y * sin, 50.0 + x * sin + y * cos);
+                let mut ps = vec![Path::new(vec![at(0.0, -1.5), at(l, -1.5), at(l, 1.5), at(0.0, 1.5)], true)];
+                for _ in 0..3 {
+                    let o = OffsetOptions { distance: 1.5, outward: true, inward: false, corners: c, outer_only: false };
+                    ps = offset_items(&[ps], &o).items.remove(0).outward;
+                }
+                assert_eq!(ps.len(), 1);
+                let p = &ps[0].pts;
+                if c == Corners::Sharp {
+                    assert_eq!(p.len(), 4, "{i}: {p:?}");
+                    assert!((area(&ps) - (l + 9.0) * 12.0).abs() < 0.2);
+                }
+                for k in 0..p.len() {
+                    let (a, b, d) = (p[k], p[(k + 1) % p.len()], p[(k + 2) % p.len()]);
+                    let (u, v) = ((b.x - a.x, b.y - a.y), (d.x - b.x, d.y - b.y));
+                    assert!((u.0 * v.0 + u.1 * v.1) / (u.0.hypot(u.1) * v.0.hypot(v.1)) > -0.9, "{c:?} {i}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -333,8 +465,5 @@ mod tests {
         let p = &r.items[0].outward[0].pts;
         assert!(p.len() < 400, "{}", p.len());
         assert!(p.iter().all(|q| (q.x.hypot(q.y) - 22.0).abs() < 0.02));
-        // lines and open paths have no inside: nothing made
-        let open = Path::new(vec![Pt::new(0.0, 0.0), Pt::new(9.0, 0.0)], false);
-        assert!(offset_items(&[vec![open]], &opts(1.0, true, true, Corners::Round, false)).items[0].outward.is_empty());
     }
 }

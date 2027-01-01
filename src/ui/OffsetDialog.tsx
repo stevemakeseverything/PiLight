@@ -34,15 +34,17 @@ export function OffsetForm({ done, buttonClass = "btn small primary" }: { done: 
     return () => { stale = true; };
   }, [v, typing, selection, items]);
   useEffect(() => clearBooleanPreview, []);
-  const anyClosed = items.some((i) => i.kind === "vector" && selection.includes(i.id) && i.paths.some((p) => p.closed));
+  const paths = items.flatMap((i) => (i.kind === "vector" && selection.includes(i.id) ? i.paths : []));
+  const anyClosed = paths.some((p) => p.closed), anyOpen = paths.some((p) => !p.closed);
   const nothing = !!found && !found.out && !found.in;
   return (
     <div className="offset-form">
-      <Segmented value={v.direction} onChange={(direction) => set({ direction })} options={[
+      {/* an open line has no inside: one outline round it, whichever way (PiLight#302) */}
+      {(anyClosed || !anyOpen) && <Segmented value={v.direction} onChange={(direction) => set({ direction })} options={[
         ["out", t("Outward"), t("Bigger than the shape; holes get smaller")],
         ["in", t("Inward"), t("Smaller than the shape; holes get bigger")],
         ["both", t("Both"), t("One outline on each side of the shape")],
-      ]} />
+      ]} />}
       <Num label={t("Distance")} unit="mm" pick="offset.distance" value={v.distance} min={0.01} step={0.1} onChange={(distance) => set({ distance })} onTyping={setTyping} />
       <div className="field">
         <span className="field-label">{t("Corners")}</span>
@@ -56,8 +58,9 @@ export function OffsetForm({ done, buttonClass = "btn small primary" }: { done: 
         <Toggle label={t("Outer outlines only")} value={v.outerOnly} onChange={(outerOnly) => set({ outerOnly })} hint={t("Leave out holes and shapes that lie inside another one")} />
       )}
       <Toggle label={t("Keep original")} value={v.keep} onChange={(keep) => set({ keep })} hint={t("Off: the offset takes the original's place")} />
-      {nothing && <div className="offset-note">{v.direction !== "in" || !anyClosed ? t("Only closed shapes can be offset.") : t("Nothing fits inside at this distance. Try a smaller one.")}</div>}
-      {v.direction === "both" && found?.out && !found.in && <div className="offset-note">{t("Too far to fit inside: you'll get the outward one only.")}</div>}
+      {nothing && <div className="offset-note">{v.direction !== "in" || !anyClosed ? t("Select shapes or lines to offset.") : t("Nothing fits inside at this distance. Try a smaller one.")}</div>}
+      {anyOpen && !nothing && <div className="offset-note">{t("Open lines get an outline round them, this far on each side.")}</div>}
+      {v.direction === "both" && anyClosed && found?.out && !found.in && <div className="offset-note">{t("Too far to fit inside: you'll get the outward one only.")}</div>}
       <button className={buttonClass} disabled={nothing} onClick={() => { void offsetSelection(v); done(); }}>{t("Offset")}</button>
     </div>
   );

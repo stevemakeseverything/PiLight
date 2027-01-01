@@ -549,7 +549,10 @@ button on the **Shape Tools** toolbar or choose **Tools ▸ Offset Shapes…** (
 - **Keep original**: keep the original shape as well; off, the offset takes its place.
 
 The design shows the result as you change the settings. Click **Offset** to make it: the new outlines are selected, ready
-to move to another layer. Only closed shapes can be offset. Both places remember the values you used last.
+to move to another layer. An open line has no inside, so it gets one closed outline round it, the distance away on each
+side: a quick way to turn a single line into a wider road on a map. Its ends are round with **Round** corners and square
+with the others, and lines that cross share one outline if you **Combine** them first. Offset the outline again for a wider
+one. Both places remember the values you used last.
 ⌘-click (Ctrl+click) the button on the toolbar to do the last offset again straight away.
 
 ### Smooth to curves

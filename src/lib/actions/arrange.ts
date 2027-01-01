@@ -424,7 +424,7 @@ export async function offsetSelection(o: Offset) {
   clearBooleanPreview();
   const s = getState();
   const items = selectedItems().filter((i): i is VectorItem => i.kind === "vector");
-  if (!items.length) return toast(tr("Select closed vector shapes to offset."));
+  if (!items.length) return toast(tr("Select shapes or lines to offset."));
   if (!o.keep && heldBack(items.map((i) => i.id))) return;
   try {
     const r = await runOffset(items, o);
@@ -433,7 +433,7 @@ export async function offsetSelection(o: Offset) {
       ([["outset", r.items[i].outward], ["inset", r.items[i].inward]] as const)
         .filter(([, paths]) => paths.length)
         .map(([what, paths]): VectorItem => ({ kind: "vector", id: newId(), layerId: it.layerId, name: `${it.name} ${what} ${by}`, paths })));
-    if (!made.length) return toast(o.direction === "out" ? tr("Only closed shapes can be offset.") : tr("Nothing left — the inset is larger than the shape."), "error");
+    if (!made.length) return toast(o.direction === "out" ? tr("Select shapes or lines to offset.") : tr("Nothing left — the inset is larger than the shape."), "error");
     const remove = o.keep ? new Set<string>() : new Set(items.map((i) => i.id));
     finishEdit(s, items, () => {
       const doc = getState().doc;

@@ -543,7 +543,7 @@
   {
     "name": "offset_shapes",
     "title": "Offset outlines",
-    "description": "Outlines grown (positive) or shrunk (negative) by a distance, e.g. a border round text.",
+    "description": "Outlines grown (positive) or shrunk (negative) by a distance, e.g. a border round text. An open line gets one closed outline round it, the distance away on each side.",
     "inputSchema": {
       "type": "object",
       "properties": {
