@@ -40,6 +40,7 @@ Object.assign(globalThis, {
   Image: class { onerror?: () => void; set src(_: string) { setTimeout(() => this.onerror?.()); } },
   document: { createElement: () => fakeCanvas() },
   window: Object.assign(globalThis, {
+    addEventListener: () => {},
     __TAURI_INTERNALS__: { invoke, transformCallback: () => 1, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } } },
   }),
 });

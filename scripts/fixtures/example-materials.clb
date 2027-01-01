@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<LightBurnLibrary DisplayName="Example laser">
+    <Material name="Sample Board">
+        <Entry Thickness="3.0000" Desc="Cut">
+            <CutSetting type="Cut">
+                <speed Value="12"/>
+                <maxPower Value="40"/>
+                <minPower Value="40"/>
+                <runBlower Value="0"/>
+            </CutSetting>
+        </Entry>
+        <Entry Thickness="3.0000" Desc="Engrave">
+            <CutSetting type="Scan">
+                <speed Value="180"/>
+                <maxPower Value="22"/>
+                <minPower Value="22"/>
+            </CutSetting>
+        </Entry>
+        <Entry Thickness="3.0000" Desc="Score">
+            <CutSetting type="Cut">
+                <speed Value="20"/>
+                <maxPower Value="40"/>
+                <runBlower Value="1"/>
+                <LinkPath Value="Sample Board/3.0000/Score"/>
+            </CutSetting>
+        </Entry>
+        <Entry Thickness="3.0000" Desc="Score">
+            <CutSetting type="Cut">
+                <speed Value="80"/>
+                <maxPower Value="15"/>
+                <runBlower Value="0"/>
+                <LinkPath Value="Sample Board/3.0000/Score-light"/>
+            </CutSetting>
+        </Entry>
+        <Entry Thickness="-1.0000" Desc="Mark" NoThickTitle="Blue coat">
+            <CutSetting type="Scan">
+                <speed Value="250"/>
+                <maxPower Value="18"/>
+                <runBlower Value="0"/>
+            </CutSetting>
+        </Entry>
+    </Material>
+    <Material name="Sample Card">
+        <Entry Thickness="1.5000" Desc="Cut">
+            <CutSetting type="Cut">
+                <speed Value="30"/>
+                <maxPower Value="35"/>
+                <runBlower Value="1"/>
+            </CutSetting>
+        </Entry>
+    </Material>
+</LightBurnLibrary>

@@ -85,6 +85,7 @@ export async function importFile(path: string) {
   const ext = name.split(".").pop()?.toLowerCase();
   try {
     if (ext === "lbrn" || ext === "lbrn2") return await importLightBurn(path);
+    if (ext === "lbart") return await import("./art").then((a) => a.importLbart(path));
     // a laser device file dropped on the window installs it, after checking it and showing what it adds
     if (ext === "pidev") return await import("../pidev/installed").then((d) => d.importLaserDevice(path));
     // a laser backup: shows what's in it and asks before changing anything
@@ -116,7 +117,7 @@ export async function importFile(path: string) {
     }
     const mime = pictureType(name);
     if (!mime && (await inPlugin?.open(path))) return;
-    if (!mime) return toast(t("Can't import .{ext} files (supported: SVG, DXF, PDF, AI, LightBurn projects and bitmaps).", { ext: String(ext) }), "error");
+    if (!mime) return toast(t("Can't import .{ext} files (supported: SVG, DXF, PDF, AI, LightBurn projects, art libraries and bitmaps).", { ext: String(ext) }), "error");
     const { item, px, scale } = await pictureItem(name, await api.readB64(path), mime);
     addItems([item]);
     const said = t("Imported {name} ({w}×{h} px)", { name: String(name), w: String(px.w), h: String(px.h) });
@@ -306,8 +307,9 @@ export async function importDialog() {
     multiple: true,
     defaultPath: getLastDir(getState().projectPath),
     filters: [
-      { name: "Images", extensions: ["svg", "dxf", "pdf", "ai", "lbrn2", "lbrn", "png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp", ...more] },
+      { name: "Images", extensions: ["svg", "dxf", "pdf", "ai", "lbrn2", "lbrn", "lbart", "png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp", ...more] },
       { name: "LightBurn Project", extensions: ["lbrn2", "lbrn"] },
+      { name: "LightBurn art library", extensions: ["lbart"] },
     ],
   });
   if (!r) return;

@@ -367,10 +367,11 @@ export interface LbProject {
 
 const mimeOf = (b64: string) => (b64.startsWith("/9j/") ? "image/jpeg" : b64.startsWith("R0lG") ? "image/gif" : b64.startsWith("Qk") ? "image/bmp" : "image/png");
 
-/** Read a LightBurn project. Throws with a readable message if it isn't one. */
+/** Read a LightBurn project, or the shapes inside a LightBurn art library (.lbart). Throws with a readable message if it isn't one. */
 export function parseLbrn(text: string): LbProject {
   const root = parseXml(text);
-  const proj = root.children.find((c) => c.name === "LightBurnProject");
+  // art libraries store LightBurnShapes: the same Shape list as a project, without cut settings
+  const proj = root.children.find((c) => c.name === "LightBurnProject" || c.name === "LightBurnShapes");
   if (!proj) throw new Error("That file isn't a LightBurn project (.lbrn / .lbrn2).");
   const layers = proj.children.filter((c) => c.name === "CutSetting" || c.name === "CutSetting_Img").map(readCut);
   const items: LbItem[] = [];

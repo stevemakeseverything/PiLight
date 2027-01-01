@@ -2,7 +2,7 @@ import { t } from "./i18n";
 import { findLayer, isSubKey, patchSub } from "./subLayers";
 import { entryPatch, materialOnAll, withThickness, type JobMaterial } from "./jobMaterial";
 import { commit, getState, setState, toast } from "./store";
-import { entryId, entryLabel, entryLabelText, isFavorite, loadLibrary, normalizeEntry, saveLibrary, settingsOf, thicknessLabel, type MaterialEntry } from "./library";
+import { entryId, entryLabel, entryLabelText, isFavorite, loadLibrary, mergeLightBurn, normalizeEntry, saveLibrary, settingsOf, thicknessLabel, type MaterialEntry } from "./library";
 import { forgetPhotos, type MaterialPhoto } from "./materialPhotos";
 
 let loaded = false;
@@ -29,6 +29,31 @@ export const libraryEntries = () => getState().library.entries;
 /** Add entries; ones from older files or shares (free-text operation) are brought up to date on the way in. */
 export function addEntries(list: (Omit<MaterialEntry, "name"> & { name?: string })[]) {
   setEntries([...libraryEntries(), ...list.map(normalizeEntry)]);
+}
+
+/** A LightBurn import: matching settings already in the library are updated, the rest added. */
+export function mergeLightBurnEntries(list: (Omit<MaterialEntry, "name"> & { name?: string })[]) {
+  const r = mergeLightBurn(libraryEntries(), list.map(normalizeEntry));
+  setEntries(r.entries);
+  if (Object.keys(r.replaced).length) {
+    const doc = getState().doc;
+    const relink = (m?: { entryId: string; label: string }) => {
+      const to = m && r.replaced[m.entryId];
+      if (!to) return m;
+      const e = r.entries.find((x) => x.id === to);
+      return e ? { entryId: e.id, label: entryLabel(e) } : undefined;
+    };
+    if (doc.layers.some((l) => (l.material && r.replaced[l.material.entryId]) || l.subs?.some((s) => s.material && r.replaced[s.material.entryId])))
+      commit({
+        ...doc,
+        layers: doc.layers.map((l) => ({
+          ...l,
+          material: relink(l.material),
+          ...(l.subs ? { subs: l.subs.map((s) => ({ ...s, material: relink(s.material) })) } : {}),
+        })),
+      });
+  }
+  return r;
 }
 
 export function updateEntry(id: string, patch: Partial<MaterialEntry>) {

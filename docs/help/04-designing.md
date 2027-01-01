@@ -899,6 +899,8 @@ right-clicking.
   **rename** or **remove** beside its button; removing one keeps its designs in the library.
 - Double-click a name to rename it; click **delete** to remove it from the library. A search box appears once there
   are more than six designs; it looks in names and categories.
+- **Import…** reads a LightBurn art library (.lbart). Each design is filed under the library's name. Importing the
+  same file again updates a design of that name in that category. You can also drop a .lbart on the window.
 
 ## Apps
 

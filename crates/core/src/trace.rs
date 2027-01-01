@@ -407,7 +407,7 @@ mod tests {
             let waves: Vec<[f64; 4]> = (0..24)
                 .map(|k| {
                     let (f, a) = (0.03 * 1.17f64.powi(k), rnd() * std::f64::consts::TAU);
-                    [f * a.cos(), f * a.sin(), rnd() * 6.28, 1.0 / (1.0 + k as f64 * 0.25)]
+                    [f * a.cos(), f * a.sin(), rnd() * std::f64::consts::TAU, 1.0 / (1.0 + k as f64 * 0.25)]
                 })
                 .collect();
             let gray: Vec<f32> = (0..w * h)

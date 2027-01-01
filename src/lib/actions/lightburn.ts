@@ -11,7 +11,7 @@ import { BAR_NAMES, defaultBarcode, is2dBarcode, textToPaths } from "./text";
 import { commit, getState, insertPages, makeLayer, newId, newPageId, resetHistory, setPages, setState, toast, type Page } from "../store";
 import type { BarcodeSpec, Doc, ImageItem, Item, Layer, Pt, VectorItem } from "../types";
 import { translate } from "../geom";
-import { cacheImage } from "./importing";
+import { cacheImage, imageCache } from "./importing";
 import { clearAutosave } from "./project";
 import { addRecent } from "../recent";
 import { nameFrom } from "../projectName";
@@ -166,6 +166,19 @@ export async function openLightBurn(path: string) {
   } catch (e) {
     toast(t("Could not open {v}: {v2}", { v: String(path.split(/[\\/]/).pop()), v2: String(e instanceof Error ? e.message : e) }), "error");
   }
+}
+
+/** Shapes from a LightBurn project or art-library piece, as PiLight items on their own layers, unplaced. */
+export async function lightBurnPieces(p: LbProject): Promise<{ items: Item[]; layers: Layer[]; images: Record<string, string> }> {
+  const layers = layersOf(p, []);
+  const items = await itemsOf(p, layers, { x: 0, y: 0 });
+  const images: Record<string, string> = {};
+  for (const it of items) if (it.kind === "image") {
+    const c = imageCache.get(it.imageId);
+    if (c) images[it.imageId] = c.dataUrl;
+  }
+  const used = new Set(items.map((i) => i.layerId));
+  return { items, layers: [...layers.values()].filter((l) => used.has(l.id)), images };
 }
 
 /** File ▸ Import Image, or dropped on the window: the project's layers are added to the design's, its objects placed on them. */

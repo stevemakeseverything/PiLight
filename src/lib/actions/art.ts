@@ -2,11 +2,14 @@
 import { t } from "../i18n";
 import { workArea } from "../workArea";
 import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { translate, unionBox } from "../geom";
-import { commit, getState, makeLayer, newId, toast } from "../store";
+import { commit, getState, makeLayer, newId, setState, toast } from "../store";
 import { categoryFor, filed, moveCategory, normalize, placeEntry, type ArtEntry } from "../artLibrary";
+import { parseLbart } from "../lbart";
+import { parseLbrn } from "../lbrn";
+import { lightBurnPieces } from "./lightburn";
 import { withGroups } from "./arrange";
 import { takeOut } from "../groups";
 import { cacheImage, imageCache } from "./importing";
@@ -87,4 +90,48 @@ export async function setArtCategory(id: string, category: string) {
 /** Rename a category (onto another one: they merge), or drop it with an empty name; its designs stay in the library. */
 export async function renameArtCategory(from: string, to: string) {
   await storeArt(moveCategory(await artEntries(), from, to));
+}
+
+/** A LightBurn art library (.lbart): each design goes into PiLight's art library, filed under the file's name.
+ *  Importing the same file again updates a design of that name in that category. */
+export async function importLbart(path: string) {
+  const name = path.split(/[\\/]/).pop() || path;
+  const category = name.replace(/\.lbart$/i, "") || name;
+  try {
+    const raw = Uint8Array.from(atob(await api.readB64(path)), (c) => c.charCodeAt(0));
+    const lib = await parseLbart(raw);
+    if (!lib.length) return toast(t("No artwork found in that file."), "error");
+    const all = [...(await artEntries())];
+    let added = 0, updated = 0, skipped = 0;
+    for (const piece of lib) {
+      const p = parseLbrn(piece.xml);
+      const { items, layers, images } = await lightBurnPieces(p);
+      const box = unionBox(items);
+      if (!items.length || !box) { skipped++; continue; }
+      const { items: atOrigin, width, height } = normalize(items, box, translate);
+      const entry: ArtEntry = { id: `a${Date.now().toString(36)}${added + updated}`, name: piece.name, items: atOrigin, layers, images, width, height, savedAt: Date.now() };
+      const filedEntry = filed(entry, categoryFor(all, category));
+      const i = all.findIndex((e) => e.name === filedEntry.name && e.category === filedEntry.category);
+      if (i >= 0) {
+        all[i] = { ...filedEntry, id: all[i].id, savedAt: all[i].savedAt };
+        updated++;
+      } else {
+        all.unshift(filedEntry);
+        added++;
+      }
+    }
+    if (!added && !updated) return toast(t("No artwork found in that file."), "error");
+    await storeArt(all);
+    setState({ artLibraryOpen: true });
+    toast(t("Imported {added} design{s} from {name}, updated {updated}.", { added: String(added), s: added === 1 ? "" : "s", name, updated: String(updated) }) + (skipped ? " " + t("({skipped} skipped)", { skipped: String(skipped) }) : ""));
+  } catch (e) {
+    toast(t("Could not import {v}: {v2}", { v: String(name), v2: String(e instanceof Error ? e.message : e) }), "error");
+  }
+}
+
+/** Pick a LightBurn art library and add its designs to the art library. */
+export async function importLbartDialog() {
+  const path = await open({ filters: [{ name: t("LightBurn art library"), extensions: ["lbart"] }] });
+  if (!path || Array.isArray(path)) return;
+  await importLbart(path);
 }

@@ -16,6 +16,7 @@ const invoke = async (cmd: string, a: any) => {
 };
 Object.assign(globalThis, {
   window: Object.assign(globalThis, {
+    addEventListener: () => {},
     __TAURI_INTERNALS__: { invoke, transformCallback: () => 1, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } } },
   }),
 });

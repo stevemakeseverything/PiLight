@@ -28,8 +28,8 @@ core in a native desktop app (Tauri 2).
   PiLight measures material height and will focus on lasers that can.
 - **A Virtual Laser to play with.** Simulate any laser and watch jobs burn in 3D, rotary included, with no
   hardware.
-- **Opens your LightBurn work.** LightBurn projects (.lbrn2 / .lbrn), device files and material libraries import
-  directly.
+- **Opens your LightBurn work.** LightBurn projects (.lbrn2 / .lbrn), device files, material libraries and art
+  libraries (.lbart) import directly.
 - **Material tests that remember.** Grid tests of speed, power, interval, frequency or passes, saved as presets for
   each laser, plus a material library per laser.
 - **Design tools built in.** Text (including text on a path), barcodes and QR codes, box maker, arrays, image tracing,

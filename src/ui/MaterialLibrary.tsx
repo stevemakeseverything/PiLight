@@ -10,7 +10,7 @@ import { PlasmaLayerFields } from "./PlasmaFields";
 import { DEFAULT_SETTINGS, entryId, entryLabelText, exportJson, forModel, importJson, importLightBurn, isFavorite, LIBRARY_TYPES, libraryType, libraryTypePatch, suitsLaser, summary, thicknessLabel, typeAndName, typeAndNameText, type LibraryType, type MaterialEntry } from "../lib/library";
 import { catalogWith, type CatalogMaker } from "../lib/laserCatalog";
 import { loadVendors } from "../lib/lbvendor";
-import { addEntries, applyEntry, deleteEntry, duplicateEntry, setJobMaterial, toggleFavorite, updateEntry } from "../lib/libraryActions";
+import { addEntries, applyEntry, deleteEntry, duplicateEntry, mergeLightBurnEntries, setJobMaterial, toggleFavorite, updateEntry } from "../lib/libraryActions";
 import { materialOf } from "../lib/jobMaterial";
 import { packPhotos, unpackPhotos } from "../lib/materialPhotos";
 import { MaterialPhotos, PhotoImg } from "./MaterialPhotos";
@@ -97,11 +97,17 @@ export function MaterialLibrary() {
       toast(tr("Import failed: {e}", { e: String(e) }), "error");
     }
   };
-  /** the laser model picked for the file: tag its settings for it and add them */
+  /** the laser model picked for the file: tag its settings for it and add them (a LightBurn re-import updates ones already there) */
   const finishImport = (maker: string, model: string) => {
     if (!pending) return;
-    addEntries(unpackPhotos(forModel(pending.entries, maker, model), (e) => toast(e, "error")));
-    toast(tr("Imported {length} setting{s} for {maker} {model}{v}.", { length: String(pending.entries.length), s: String(pending.entries.length === 1 ? "" : "s"), maker: String(maker), model: String(model), v: String(pending.lightburn ? (" " + tr("from LightBurn; check speeds before use")) : "") }));
+    const tagged = unpackPhotos(forModel(pending.entries, maker, model), (e) => toast(e, "error"));
+    if (pending.lightburn) {
+      const { added, updated } = mergeLightBurnEntries(tagged);
+      toast(tr("Imported {added} new setting{s} for {maker} {model}, updated {updated}{v}.", { added: String(added), s: String(added === 1 ? "" : "s"), maker: String(maker), model: String(model), updated: String(updated), v: " " + tr("from LightBurn; check speeds before use") }));
+    } else {
+      addEntries(tagged);
+      toast(tr("Imported {length} setting{s} for {maker} {model}{v}.", { length: String(pending.entries.length), s: String(pending.entries.length === 1 ? "" : "s"), maker: String(maker), model: String(model), v: "" }));
+    }
     setPending(null);
   };
 

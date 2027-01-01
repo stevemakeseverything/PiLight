@@ -4,7 +4,7 @@ import { t } from "../lib/i18n";
 import { Fragment, useEffect, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { setState, useStore } from "../lib/store";
-import { artEntries, deleteArt, insertArt, onArt, renameArt, renameArtCategory, saveSelectionToArt, setArtCategory } from "../lib/actions";
+import { artEntries, deleteArt, importLbartDialog, insertArt, onArt, renameArt, renameArtCategory, saveSelectionToArt, setArtCategory } from "../lib/actions";
 import { artCategories, categoryFor, searchArt, type ArtEntry } from "../lib/artLibrary";
 import { fmtSizeU } from "../lib/units";
 
@@ -145,6 +145,7 @@ export function ArtLibrary() {
             <input className="art-cat-new" list="art-cats" placeholder={t("Category (optional)")} title={t("Pick a category or type a new one")} value={category} disabled={!selCount} onChange={(ev) => setCategory(ev.target.value)} onKeyDown={(ev) => ev.key === "Enter" && save()} />
             <datalist id="art-cats">{names.map((n) => <option key={n} value={n} />)}</datalist>
             <button className="btn small primary" disabled={!selCount || !name.trim()} onClick={save}>{t("Save selection")}</button>
+            <button className="btn small" onClick={() => void importLbartDialog()} title={t("A LightBurn art library (.lbart)")}>{t("Import…")}</button>
           </div>
           {cats.length > 0 && (
             <div className="art-cats">

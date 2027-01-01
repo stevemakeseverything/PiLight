@@ -8,7 +8,12 @@ let nested: any = null; // what nesting was last asked for
 let improved: ((r: any) => void) | null = null; // the search for a tighter nesting: sends a better one
 let improvedFrom: any[] = [];
 let endSearch: () => void = () => {};
+const artFiles: Record<string, string> = {};
+let artLib = "";
 const invoke = async (cmd: string, a: any) => {
+  if (cmd === "read_file_b64") return artFiles[a.path] ?? "";
+  if (cmd === "appdata_load" && a.name === "artlib.json") return artLib;
+  if (cmd === "appdata_save" && a.name === "artlib.json") { artLib = a.json; return null; }
   if (cmd === "nest_improve") {
     improvedFrom = a.from;
     improved = a.better.onmessage;
@@ -28,6 +33,7 @@ const invoke = async (cmd: string, a: any) => {
 };
 Object.assign(globalThis, {
   window: Object.assign(globalThis, {
+    addEventListener: () => {},
     __TAURI_INTERNALS__: { invoke, transformCallback: () => 1, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } } },
   }),
 });
@@ -635,6 +641,121 @@ function check(ok: unknown, what: string) {
     const lt = importLightBurn(`<LightBurnLibrary><Material name="Gold">${[["Base", "14K Rose", "Scan"], ["Cut", "10-14K Cut", "Cut"], ["Thin Sheet", "Cut", "Cut"], ["Dark", "General", "Scan"]].map(([d, n, k]) => `<Entry Thickness="-1.0000" Desc="${d}" NoThickTitle="${n}"><CutSetting type="${k}"><speed Value="10"/></CutSetting></Entry>`).join("")}</Material></LightBurnLibrary>`, null).entries;
     check(lt.map((e) => typeAndName(e)).join("|") === "Fill · 14K Rose, Base|Cut · 10-14K|Cut · Thin Sheet|Fill · Dark", "LightBurn's titles tell settings apart and say which are cuts");
     check(lb.map((e) => libraryType(e)).join() === "cut,line", "LightBurn settings named Cut come in as cuts");
+    const air = importLightBurn(`<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Cut"><CutSetting type="Cut"><speed Value="12"/><runBlower Value="0"/></CutSetting></Entry><Entry Thickness="3" Desc="Engrave"><CutSetting type="Scan"><speed Value="180"/></CutSetting></Entry><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="40"/><runBlower Value="1"/></CutSetting></Entry><Entry Thickness="3" Desc="Mark"><CutSetting type="Scan"><speed Value="90"/><airassist Value="0"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries;
+    check(air.map((e) => e.settings.airAssist).join() === "false,true,true,false", "LightBurn air assist comes from runBlower, and stays on when LightBurn left it out");
+    const { mergeLightBurn, forModel } = await import("../src/lib/library");
+    const first = forModel(importLightBurn(`<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Cut"><CutSetting type="Cut"><speed Value="12"/><runBlower Value="0"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries, "Example", "Laser");
+    const once = mergeLightBurn([], first);
+    const twice = mergeLightBurn(once.entries, forModel(importLightBurn(`<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Cut"><CutSetting type="Cut"><speed Value="15"/><runBlower Value="0"/></CutSetting></Entry><Entry Thickness="3" Desc="Engrave"><CutSetting type="Scan"><speed Value="180"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries, "Example", "Laser"));
+    check(once.added === 1 && once.updated === 0 && twice.added === 1 && twice.updated === 1 && twice.entries.length === 2, "a second LightBurn import updates the matching setting and adds only the new one");
+    check(twice.entries[0].id === once.entries[0].id && twice.entries[0].settings.speed === 15 && twice.entries[0].settings.airAssist === false, "the updated setting keeps its id and takes the new speed and air");
+    const other = mergeLightBurn(twice.entries, forModel(first, "Example", "Other"));
+    check(other.added === 1 && other.entries.length === 3, "the same library for another laser model is a separate setting");
+    const mine = { ...once.entries[0], id: "mine", source: "user" as const, settings: { ...once.entries[0].settings, speed: 9 } };
+    const keptUser = mergeLightBurn([mine], first);
+    check(keptUser.added === 1 && keptUser.entries[0].settings.speed === 9, "a setting the user saved is not overwritten by a LightBurn import");
+  }
+
+  // LightBurn art libraries (.lbart): names and shapes, from a small made-up file
+  {
+    const { parseLbart } = await import("../src/lib/lbart");
+    const { parseLbrn } = await import("../src/lib/lbrn");
+    const { importLightBurn } = await import("../src/lib/library");
+    const { readFileSync } = await import("node:fs");
+    const lib = await parseLbart(new Uint8Array(readFileSync("scripts/fixtures/example-art.lbart")));
+    check(lib.map((x) => x.name).join() === "Badge,Ring", "an art library lists each design by name");
+    const badge = parseLbrn(lib[0].xml), ring = parseLbrn(lib[1].xml);
+    check(badge.items.length === 1 && badge.items[0].kind === "vector" && ring.items.length === 1, "each design's shapes come in as vectors");
+    const clb = importLightBurn(readFileSync("scripts/fixtures/example-materials.clb", "utf8"), null).entries;
+    check(clb.length === 6 && clb.filter((e) => !e.settings.airAssist).length === 3, "the example library keeps air off where LightBurn has it off");
+    check(clb.filter((e) => e.name === "Score").length === 2 && new Set(clb.filter((e) => e.name === "Score").map((e) => e.linkPath)).size === 2, "two settings that share a name both come in, each with LightBurn's path");
+    const { mergeLightBurn, forModel } = await import("../src/lib/library");
+    const tagged = forModel(clb, "Example", "Laser");
+    const again = mergeLightBurn(mergeLightBurn([], tagged).entries, tagged);
+    check(again.added === 0 && again.updated === 6 && again.entries.length === 6, "importing the example library again creates no duplicates");
+    const older = tagged.map(({ linkPath, ...e }) => e);
+    const upgraded = mergeLightBurn(older, tagged);
+    check(upgraded.added === 0 && upgraded.updated === 6 && upgraded.entries.length === 6 && upgraded.entries.every((e, i) => e.id === older[i].id) && upgraded.entries.filter((e) => e.name === "Score").every((e) => e.linkPath), "a library imported before paths were kept still updates in place");
+    const oldWay = older.map((e, i) => ({ ...e, id: `old${i}` }));
+    const duplicated = [...oldWay, ...oldWay.map((e, i) => ({ ...e, id: `dup${i}`, photos: i === 0 ? [{ id: "p", note: "", taken: "" }] : e.photos }))];
+    const cleaned = mergeLightBurn(duplicated, tagged);
+    check(cleaned.entries.length === tagged.length && cleaned.entries.filter((e) => e.name === "Score").length === 2, "a library imported twice the old way ends up with one copy per setting after re-import");
+    check(cleaned.entries.some((e) => e.id === "dup0" && e.photos?.length === 1), "the kept copy is the one with photos, and it keeps its id");
+
+    const twinXml = (a: number, b: number) => `<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="${a}"/></CutSetting></Entry><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="${b}"/></CutSetting></Entry></Material></LightBurnLibrary>`;
+    const twins = forModel(importLightBurn(twinXml(20, 80), null).entries, "Example", "Laser");
+    const firstTwins = mergeLightBurn([], twins);
+    check(firstTwins.added === 2 && firstTwins.entries.length === 2 && firstTwins.entries.map((e) => e.settings.speed).sort((x, y) => x - y).join() === "20,80", "a first import keeps two settings that share a name when the file has no LightBurn path");
+
+    const againTwins = mergeLightBurn(firstTwins.entries.map((e, i) => ({ ...e, photos: i === 0 ? [{ id: "p", note: "", taken: "" }] : e.photos, favoriteFor: i === 1 ? ["m1"] : e.favoriteFor })), twins);
+    check(againTwins.added === 0 && againTwins.updated === 2 && againTwins.entries.length === 2 && againTwins.entries[0].id === firstTwins.entries[0].id && againTwins.entries[1].id === firstTwins.entries[1].id && againTwins.entries[0].settings.speed === 20 && againTwins.entries[1].settings.speed === 80 && againTwins.entries[0].photos?.[0]?.id === "p" && againTwins.entries[1].favoriteFor?.includes("m1"), "re-importing two same-name settings with no LightBurn path keeps both ids, speeds, photos and stars");
+
+    const unrelated = mergeLightBurn(againTwins.entries, forModel(importLightBurn(`<LightBurnLibrary><Material name="Other Board"><Entry Thickness="2" Desc="Cut"><CutSetting type="Cut"><speed Value="12"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries, "Example", "Laser"));
+    check(unrelated.added === 1 && unrelated.updated === 0 && unrelated.entries.filter((e) => e.name === "Score").length === 2 && unrelated.entries.some((e) => e.id === firstTwins.entries[0].id && e.settings.speed === 20) && unrelated.entries.some((e) => e.id === firstTwins.entries[1].id && e.settings.speed === 80), "an unrelated library for the same laser leaves the other settings alone");
+
+    const doubled = [...twins.map((e, i) => ({ ...e, id: `one${i}` })), ...twins.map((e, i) => ({ ...e, id: `two${i}`, settings: { ...e.settings, speed: e.settings.speed + 1 } }))];
+    const folded = mergeLightBurn(doubled, twins);
+    check(folded.added === 0 && folded.updated === 2 && folded.entries.length === 2 && folded.entries.every((e) => e.id === "one0" || e.id === "one1") && folded.entries.map((e) => e.settings.speed).sort((a, b) => a - b).join() === "20,80", "a library duplicated by an earlier import collapses back to one copy per setting, and those copies take the new speeds");
+
+    const stale = [
+      { ...twins[0], id: "stale0", settings: { ...twins[0].settings, speed: 10 } },
+      { ...twins[0], id: "stale1", settings: { ...twins[0].settings, speed: 20 }, photos: [{ id: "p", note: "", taken: "" }] },
+    ];
+    const synced = mergeLightBurn(stale, twins.slice(0, 1).map((e) => ({ ...e, settings: { ...e.settings, speed: 50 } })));
+    check(synced.entries.length === 1 && synced.entries[0].id === "stale1" && synced.entries[0].settings.speed === 50 && synced.entries[0].photos?.length === 1, "re-import writes the new speed onto the copy that is kept");
+
+    const pathA = { ...twins[0], id: "pathA", linkPath: "Sample Board/3/Score", settings: { ...twins[0].settings, speed: 20 } };
+    const pathB = { ...twins[0], id: "pathB", linkPath: "Sample Board/3/Score-light", settings: { ...twins[0].settings, speed: 80 } };
+    const legacy = { ...twins[0], id: "legacy", settings: { ...twins[0].settings, speed: 10 } };
+    delete (legacy as { linkPath?: string }).linkPath;
+    const bridged = mergeLightBurn([legacy, pathA, pathB], forModel(importLightBurn(`<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="21"/><LinkPath Value="Sample Board/3/Score"/></CutSetting></Entry><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="81"/><LinkPath Value="Sample Board/3/Score-light"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries, "Example", "Laser"));
+    check(bridged.entries.some((e) => e.id === "pathA") && bridged.entries.some((e) => e.id === "pathB") && bridged.entries.filter((e) => e.linkPath).length === 2, "a legacy entry does not join two settings that already have different LightBurn paths");
+
+    const own = { ...twins[0], id: "own", source: "user" as const, settings: { ...twins[0].settings, speed: 9 } };
+    const withOwn = mergeLightBurn([own, { ...twins[0], id: "lb1" }, { ...twins[0], id: "lb2" }], twins.slice(0, 1));
+    check(withOwn.entries.some((e) => e.id === "own" && e.settings.speed === 9 && e.source === "user"), "a setting the user saved stays as it is when LightBurn copies are collapsed");
+
+    const otherModel = { ...twins[0], id: "other", maker: "Example", model: "Other", settings: { ...twins[0].settings, speed: 7 } };
+    const withOther = mergeLightBurn([otherModel, { ...twins[0], id: "here1" }, { ...twins[0], id: "here2" }], twins.slice(0, 1));
+    check(withOther.entries.some((e) => e.id === "other" && e.settings.speed === 7) && withOther.entries.filter((e) => e.model === "Laser").length === 1, "copies for another laser model are left alone");
+
+    const carried = mergeLightBurn([
+      { ...twins[0], id: "keep", favoriteFor: ["m1"] },
+      { ...twins[0], id: "gone", photos: [{ id: "p2", note: "", taken: "" }], favoriteFor: ["m2"] },
+    ], twins.slice(0, 1));
+    const kept = carried.entries.find((e) => e.id === "gone");
+    check(carried.entries.length === 1 && kept?.photos?.some((p) => p.id === "p2") && kept.favoriteFor?.includes("m1") && kept.favoriteFor?.includes("m2") && carried.replaced.keep === "gone", "photos and stars from a removed copy move onto the survivor");
+
+    const tied = mergeLightBurn([
+      { ...twins[0], id: "earliest", settings: { ...twins[0].settings, speed: 10 } },
+      { ...twins[0], id: "later", settings: { ...twins[0].settings, speed: 11 } },
+    ], twins.slice(0, 1));
+    check(tied.entries.length === 1 && tied.entries[0].id === "earliest", "when copies have the same photos and stars, the earliest is kept");
+
+    const { mergeLightBurnEntries } = await import("../src/lib/libraryActions");
+    const S = await import("../src/lib/store");
+    const lay = S.makeLayer(0, { id: "relink" });
+    S.setState({
+      library: { version: 1, entries: stale },
+      doc: { ...S.getState().doc, layers: [{ ...lay, material: { entryId: "stale0", label: "old" } }] },
+    });
+    mergeLightBurnEntries(twins.slice(0, 1).map((e) => ({ ...e, settings: { ...e.settings, speed: 50 } })));
+    check(S.getState().library.entries.length === 1 && S.getState().library.entries[0].id === "stale1" && S.getState().doc.layers[0].material?.entryId === "stale1", "a layer that pointed at a removed copy is relinked to the survivor");
+  }
+
+  // importLbart files designs under the file name and does not duplicate on a second import
+  {
+    const { importLbart, artEntries } = await import("../src/lib/actions/art");
+    const { readFileSync } = await import("node:fs");
+    artLib = "";
+    artFiles["example-art.lbart"] = readFileSync("scripts/fixtures/example-art.lbart").toString("base64");
+    await importLbart("example-art.lbart");
+    const once = await artEntries();
+    check(once.length === 2 && once.every((e) => e.category === "example-art") && once.map((e) => e.name).sort().join() === "Badge,Ring", "an art library files each design under the file name");
+    const ids = once.map((e) => e.id).sort().join();
+    await importLbart("example-art.lbart");
+    const twice = await artEntries();
+    check(twice.length === 2 && twice.map((e) => e.id).sort().join() === ids, "importing the same art library again creates no duplicates");
   }
 
   // node editing: Add, Delete, Scissors and what can be done to selected nodes

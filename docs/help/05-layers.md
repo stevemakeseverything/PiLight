@@ -640,7 +640,10 @@ Any it already has are skipped. Check each one on a scrap piece first.
 
 - **Import…** reads a PiLight library (.json) or a LightBurn library (.clb). PiLight then asks which laser model the
   settings are for; every laser you have of that model lists them, including ones you add later. Check speeds from a
-  LightBurn library before you use them. Line settings with "cut" in their name or a kerf offset come in as **Cut**, the others as
+  LightBurn library before you use them. Air assist follows LightBurn's setting for each entry. Importing the same
+  LightBurn library again updates settings already imported for that model and adds only new ones. Re-import syncs
+  imported settings from LightBurn (overwrites them) and leaves your own saves alone. Two settings that
+  share a name both stay. Line settings with "cut" in their name or a kerf offset come in as **Cut**, the others as
   **Line**: change the **Type** of any that are wrong.
 - **Export…** saves the settings shown in the current view as a PiLight .json file, to back up or share.
 

@@ -21,7 +21,7 @@ function zip(entries: Record<string, string | Uint8Array>): Uint8Array {
 }
 
 export default async function (check: Check) {
-  Object.assign(globalThis, { window: Object.assign(globalThis, { __TAURI_INTERNALS__: { invoke: async () => null, transformCallback: () => 1, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } } } }) });
+  Object.assign(globalThis, { window: Object.assign(globalThis, { addEventListener: () => {}, __TAURI_INTERNALS__: { invoke: async () => null, transformCallback: () => 1, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } } } }) });
   const { cleanIcon } = await import("../src/lib/plugins/icon");
   const { readManifest, sizeText, readPackage } = await import("../src/lib/plugins/manifest");
   const G = await import("../src/lib/plugins/gate");
