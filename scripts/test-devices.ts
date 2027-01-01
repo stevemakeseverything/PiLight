@@ -1126,7 +1126,7 @@ for (const name of ["F1", "F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   const m = fromCatalog(profiles, "Mecpow", x, 10)!;
   const g = m.galvo!;
   ok(!!x.verified && m.controller === "bsl" && m.kind === "fiber" && m.bedW === 105 && m.bedH === 105, "Mecpow X1: a verified BSL galvo, 105 × 105");
-  ok(g.sourceOutput === 2 && g.sourceHigh === true && g.jobOutput === 3 && g.irScale1 === 89.58 && g.irScale2 === 89.87, "Mecpow X1: which output picks the source, and the fan's");
+  ok(g.sourceOutput === 2 && g.sourceHigh === true && g.jobOutput === 3 && g.endOutput === 0 && g.irScale1 === 89.58 && g.irScale2 === 89.87, "Mecpow X1: which output picks the source, and the fan's");
   ok(g.galvo1.reverse && g.galvo1.scale === 93.97 && !g.galvo2.reverse && g.galvo2.scale === 92.55 && g.maxFreqKhz === 30, "Mecpow X1: its mirrors and frequencies");
   ok(layerFieldsFor(m).has("laserSource"), "Mecpow X1: each layer picks blue or infrared");
   ok(takesHeight(m) && m.maxHeight === 80, "Mecpow X1: told the material's height, up to 80 mm");

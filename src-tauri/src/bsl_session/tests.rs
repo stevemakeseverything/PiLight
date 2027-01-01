@@ -483,3 +483,57 @@ fn no_height_while_a_job_runs_and_no_z_steps_on_an_x1() {
 fn height(mm: f64, output: i32) -> Cmd {
     Cmd::Measure { x: 0.0, y: 0.0, bed_w: 105.0, bed_h: 105.0, how: MeasureHow::Height { height: mm, output, max_height: 80.0 } }
 }
+
+/// The X1's board is told that a job is over by output 0, high for a moment (PiLight#212)
+fn with_end_output(after: f64) -> Box<pilight_core::Machine> {
+    let mut m = cox();
+    m.galvo.end_output = 0;
+    m.galvo.job_output = 3;
+    m.galvo.job_output_after = after;
+    m
+}
+
+#[test]
+fn a_job_and_a_stop_end_with_the_signal_and_a_frame_doesnt() {
+    let r = rig();
+    r.tx.send(Cmd::FrameShapes(vec![vec![(60.0, 60.0), (70.0, 60.0), (70.0, 70.0)]], with_end_output(0.0), 0.0)).unwrap();
+    r.wait("Framing");
+    r.tx.send(Cmd::Realtime(0x18)).unwrap();
+    r.wait("Frame stopped.");
+    assert!(r.card.lock().unwrap().outputs.is_empty());
+    r.tx.send(planned(job(&[0.0]), with_end_output(0.0))).unwrap();
+    r.wait("Job finished");
+    assert_eq!(r.card.lock().unwrap().outputs, [(1, 1), (1, 0)]);
+    r.tx.send(planned(job(&[0.0; 200]), with_end_output(0.0))).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    r.tx.send(Cmd::Realtime(0x18)).unwrap();
+    r.wait("Stopped.");
+    assert_eq!(r.card.lock().unwrap().outputs, [(1, 1), (1, 0), (1, 1), (1, 0)]);
+    r.end();
+}
+
+#[test]
+fn the_fan_runs_on_after_a_job_but_holds_nothing_up() {
+    let over = [(8, 0), (1, 1), (1, 0)];
+    // by itself, when its time is up
+    let r = rig();
+    r.tx.send(planned(job(&[0.0]), with_end_output(0.6))).unwrap();
+    r.wait("Job finished");
+    assert!(r.card.lock().unwrap().outputs.is_empty());
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(r.card.lock().unwrap().outputs, over);
+    r.end();
+    // a new job doesn't wait for it, and a disconnect ends it too
+    let r = rig();
+    r.tx.send(planned(job(&[0.0]), with_end_output(500.0))).unwrap();
+    r.wait("Job finished");
+    r.tx.send(planned(job(&[0.0; 200]), with_end_output(500.0))).unwrap();
+    let end = Instant::now() + Duration::from_secs(5);
+    while r.card.lock().unwrap().outputs.len() < 3 && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(r.card.lock().unwrap().outputs, over);
+    let card = r.card.clone();
+    r.end();
+    assert_eq!(card.lock().unwrap().outputs, [over, over].concat());
+}

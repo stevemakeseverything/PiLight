@@ -119,7 +119,7 @@ pub fn run_bsl<R: Runtime>(app: AppHandle<R>, link: BslLink, rx: Receiver<Cmd>) 
     }
     console("info", "Just switched on? Wait until the laser's own light says it's ready before you frame or start.".into());
     status_ev(&app, "Idle");
-    let mut s = Bsl { link, greeted: false, seq: 0, screen: 0x0a, run: None, last_poll: Instant::now(), last_prog: Instant::now(), failures: 0, goes_up: None };
+    let mut s = Bsl { link, greeted: false, seq: 0, screen: 0x0a, run: None, last_poll: Instant::now(), last_prog: Instant::now(), failures: 0, goes_up: None, winding_down: None };
     crate::session::run(&app, &rx, &mut s);
 }
 
@@ -156,6 +156,8 @@ struct Bsl {
     failures: u32,
     /// the head was seen to go up when told to (the height sensor); None: not tried on this connection
     goes_up: Option<bool>,
+    /// a job is over, and the laser is told so then (`wind_down`)
+    winding_down: Option<(Instant, Box<pilight_core::machine::Machine>)>,
 }
 
 impl<R: Runtime> Session<R> for Bsl {
@@ -171,6 +173,7 @@ impl<R: Runtime> Session<R> for Bsl {
         if !self.greet(h) {
             return Next::Go;
         }
+        self.wind_down();
         let job: Arc<Job> = job.into();
         // a rotary: the job in strips across the field's middle, the object turned between them
         let mut rotary = None;
@@ -290,6 +293,7 @@ impl<R: Runtime> Session<R> for Bsl {
         if !self.greet(h) {
             return;
         }
+        self.wind_down();
         let recs = bsl::encode_frame(&shapes, &machine, FRAME_LOOPS);
         for p in bsl::before_job(self.screen) {
             let _ = self.link.status(&p);
@@ -339,6 +343,8 @@ impl<R: Runtime> Session<R> for Bsl {
                 break;
             }
         }
+        // a fan kept on after a job: the laser is told now, as nobody can later
+        self.wind_down();
     }
 
     /// Focus: the head's distance sensor, as ComMarker Studio does, or (the Mecpow X1) the material's height for the
@@ -452,6 +458,10 @@ impl<R: Runtime> Session<R> for Bsl {
             }
         }
 
+        if self.winding_down.as_ref().is_some_and(|(t, _)| Instant::now() >= *t) {
+            self.wind_down();
+        }
+
         // ---- status
         let busy = self.run.is_some();
         if self.last_poll.elapsed() >= Duration::from_millis(if busy { 50 } else { 100 }) {
@@ -515,7 +525,14 @@ impl<R: Runtime> Session<R> for Bsl {
                                 }
                             }
                             let down = r.z.as_ref().map_or(0.0, |z| z.down as f64 / z.steps_per_mm);
-                            self.run = None;
+                            let m = self.run.take().unwrap().machine;
+                            if !framing {
+                                let wait = if m.galvo.job_output >= 0 { m.galvo.job_output_after.clamp(0.0, 600.0) } else { 0.0 };
+                                self.winding_down = Some((Instant::now() + Duration::from_secs_f64(wait), m));
+                                if wait == 0.0 {
+                                    self.wind_down();
+                                }
+                            }
                             status_ev(h.app, "Idle");
                             if down > 0.0 {
                                 // a move up was never recorded: PiLight doesn't guess it
@@ -715,6 +732,23 @@ fn wait_idle(link: &mut BslLink, max: Duration, listen: &mut dyn FnMut(&mut bool
 const Z_JOG_MM: f64 = 10.0;
 
 impl Bsl {
+    /// Tell the laser that its job is over, now: the job output off if it was kept on, then the end-of-job output high
+    /// for 50 ms. A new job or frame, and a disconnect, don't wait for a fan: they do this first. Nothing when it's done.
+    fn wind_down(&mut self) {
+        let Some((_, m)) = self.winding_down.take() else { return };
+        let g = &m.galvo;
+        if g.job_output_after > 0.0 {
+            if let Some(off) = bsl::output_signal(g.job_output, false) {
+                let _ = self.link.status(&off);
+            }
+        }
+        if let (Some(on), Some(off)) = (bsl::output_signal(g.end_output, true), bsl::output_signal(g.end_output, false)) {
+            let _ = self.link.status(&on);
+            std::thread::sleep(Duration::from_millis(50));
+            let _ = self.link.status(&off);
+        }
+    }
+
     /// Move the head up (+) or down by `up` mm, laser off. The first way up on a connection is 1 mm, checked with the
     /// height sensor: how to go up is from another laser's recording (`bsl::z_move`), and down is where the material is.
     /// `k`: motor steps per mm, below 0 where the lift is wired the other way round.
@@ -872,7 +906,7 @@ fn send_height(link: &mut BslLink, seq: &mut u8, mm: f64, output: i32, max: f64)
     if !mm.is_finite() || mm < 0.0 || (max > 0.0 && mm > max) {
         return Err(format!("The material's height has to be between 0 and {max:.0} mm on this laser."));
     }
-    let (Some(on), Some(off)) = (bsl::height_signal(output, true), bsl::height_signal(output, false)) else {
+    let (Some(on), Some(off)) = (bsl::output_signal(output, true), bsl::output_signal(output, false)) else {
         return Err("Set this laser's Focus output in Device Settings first.".into());
     };
     let signalled = link.status(&on);

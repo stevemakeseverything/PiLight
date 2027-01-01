@@ -236,6 +236,11 @@ pub struct GalvoSettings {
     /// BSL cards: an output, counted from 0, held high while a job burns and set low at its end or a Stop (the
     /// Mecpow X1's software does so with output 3). Below 0: none
     pub job_output: i32,
+    /// s that `job_output` stays on after a job, so a fan clears the smoke (the source goes off at once)
+    pub job_output_after: f64,
+    /// BSL cards: an output, counted from 0, high for 50 ms when a job ends or is stopped (the Mecpow X1's software does
+    /// so with output 0, its `markEndGpo`; without it the fan runs on and the red dot stays off, PiLight#212). Below 0: none
+    pub end_output: i32,
     /// BSL cards in lasers that set their own head height from the material's (the Mecpow X1: 1): the output, counted
     /// from 0, that says the height is coming (`bsl::height_signal`). Below 0: none
     pub focus_output: i32,
@@ -323,6 +328,8 @@ impl Default for GalvoSettings {
             ir_scale1: 0.0,
             ir_scale2: 0.0,
             job_output: -1,
+            job_output_after: 0.0,
+            end_output: -1,
             focus_output: -1,
             red_dot_offset_x: 0.0,
             red_dot_offset_y: 0.0,

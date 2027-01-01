@@ -555,7 +555,7 @@ const SETTING_LABEL: Record<string, string> = {
   laserOnDelay: tr("Laser on delay (µs)"), laserOffDelay: tr("Laser off delay (µs)"), endDelay: tr("End delay (µs)"), polygonDelay: tr("Polygon delay (µs)"),
   ticklePulseUs: tr("Tickle pulse (µs)"), tickleKhz: tr("Tickle frequency (kHz)"), fpkStartPower: tr("FPK start power (%)"), fpkIncrement: tr("FPK increment"), zStepsPerMm: tr("Powered Z (steps per mm, 0 = not known)"), zReverse: tr("Powered Z the other way round"), focusDistance: tr("Focus distance (mm, 0 = not known)"),
   fiberType: tr("Fiber type"), qPulse: tr("Q-pulse control"), qPulseUs: tr("Q-pulse in µs sets the source (UV)"), pwm: tr("PWM power control"), tickle: tr("Tickle"),
-  sourceOutput: tr("Source output (from 0, -1 = none)"), sourceHigh: tr("Source output high for blue"), irScale1: tr("Infrared scale, galvo 1 (%)"), irScale2: tr("Infrared scale, galvo 2 (%)"), jobOutput: tr("Output on during jobs (from 0, -1 = none)"), focusOutput: tr("Focus output (from 0, -1 = none)"),
+  sourceOutput: tr("Source output (from 0, -1 = none)"), sourceHigh: tr("Source output high for blue"), irScale1: tr("Infrared scale, galvo 1 (%)"), irScale2: tr("Infrared scale, galvo 2 (%)"), jobOutput: tr("Output on during jobs (from 0, -1 = none)"), jobOutputAfter: tr("Job output off after (s)"), endOutput: tr("End-of-job output (from 0, -1 = none)"), focusOutput: tr("Focus output (from 0, -1 = none)"),
 };
 const labelFor = (k: string) => {
   if (SETTING_LABEL[k]) return SETTING_LABEL[k];

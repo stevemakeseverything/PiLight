@@ -366,6 +366,8 @@ export const DRIVERS: DriverDescriptor[] = [
       sourceOutput: n(-1, 31, t("Two sources: the card output, from 0, that picks one (-1: none)")), sourceHigh: b(t("Level of that output for the blue source: on = high")),
       irScale1: n(0, undefined, t("Galvo 1 scale with the infrared source, % (0: as the blue one)")), irScale2: n(0, undefined, t("Galvo 2 scale with the infrared source, %")),
       jobOutput: n(-1, 31, t("A card output, from 0, held on while a job burns, such as a fan's (-1: none)")),
+      jobOutputAfter: n(0, 600, t("How long that output stays on after a job, s")),
+      endOutput: n(-1, 31, t("A card output, from 0, switched on for a moment when a job ends or stops, for lasers that wait for it (-1: none)")),
       focusOutput: n(-1, 31, t("A laser that sets its own head height: the card output, from 0, that says the material's height is coming (-1: none)")) },
   },
   {

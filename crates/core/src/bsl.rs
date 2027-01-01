@@ -406,7 +406,10 @@ pub fn after_moves(m: &Machine) -> Vec<Vec<u8>> {
         move_rec(false, 5000, 200, CENTRE, CENTRE),
         source_off(),
     ];
-    v.extend(output_rec(m.galvo.job_output, false));
+    // (kept on for a while after the job: the session switches it off then)
+    if m.galvo.job_output_after <= 0.0 {
+        v.extend(output_rec(m.galvo.job_output, false));
+    }
     v.push(record(0x0a, 0, &[0, 0, 0, 2]));
     v
 }
@@ -755,9 +758,9 @@ pub const HEIGHT_BUSY_INPUT: u32 = 2;
 /// Z steps per mm of material height.
 pub const HEIGHT_STEPS_PER_MM: f64 = 10.0;
 
-/// The focus output high or low, on the status channel (data after two zero bytes: mask, then level, LE). None: not an
-/// output of the card.
-pub fn height_signal(output: i32, high: bool) -> Option<Vec<u8>> {
+/// One of the card's outputs high or low at once, on the status channel (data after two zero bytes: mask, then level,
+/// LE), as recorded for the focus output. None: not an output of the card.
+pub fn output_signal(output: i32, high: bool) -> Option<Vec<u8>> {
     let mask = 1u32.checked_shl(u32::try_from(output).ok()?)?;
     let level = if high { mask } else { 0 };
     Some(status_cmd(0x22, &[&[0, 0][..], &mask.to_le_bytes(), &level.to_le_bytes()].concat()))
@@ -849,14 +852,14 @@ mod tests {
     #[test]
     fn the_x1_is_told_the_material_height() {
         // Mecpow's software focusing an X1 for 10 mm, then 50 mm (the recording, 2026-12-26)
-        assert_eq!(height_signal(1, true).unwrap(), hex("fe ff 00 14 80 00 aa 22 00 00 02 00 00 00 02 00 00 00 00 cc"));
-        assert_eq!(height_signal(1, false).unwrap(), hex("fe ff 00 14 80 00 aa 22 00 00 02 00 00 00 00 00 00 00 00 cc"));
+        assert_eq!(output_signal(1, true).unwrap(), hex("fe ff 00 14 80 00 aa 22 00 00 02 00 00 00 02 00 00 00 00 cc"));
+        assert_eq!(output_signal(1, false).unwrap(), hex("fe ff 00 14 80 00 aa 22 00 00 02 00 00 00 00 00 00 00 00 cc"));
         assert_eq!(before_motor()[0], hex("fe ff 00 14 80 00 aa 10 00 01 00 00 00 00 00 00 00 00 00 ba"));
         assert_eq!(before_motor()[1], hex("fe ff 00 14 80 00 aa 10 00 03 00 00 00 00 00 00 00 00 00 ba"));
         assert_eq!(packet(7, &height_steps(10.0)), hex("fe ff 00 2c 07 00 03 a0 1c 00 00 00 00 00 00 00 00 00 00 64 07 d0 27 10 ff 27 10 0c 80 58 12 c0 e5 70 0a 00 08 00 00 00 00 02 00 a5"));
         assert_eq!(packet(0x0c, &height_steps(50.0)), hex("fe ff 00 2c 0c 00 03 a0 1c 00 00 00 00 00 00 00 00 00 01 f4 07 d0 27 10 ff 27 10 0c 80 58 12 c0 e5 70 0a 00 08 00 00 00 00 02 00 a5"));
         assert_eq!(height_steps(0.0), height_steps(0.1));
-        assert!([-1, 32, 1000].iter().all(|&o| height_signal(o, true).is_none()));
+        assert!([-1, 32, 1000].iter().all(|&o| output_signal(o, true).is_none()));
         // the head moving (input 2 high), then still, in the recorded replies
         let moving = hex("fe ff 00 28 80 01 aa 05 00 00 01 00 00 00 00 00 00 00 01 00 03 ff ff ff ff ff 00 00 00 00 00 00 00 00 00 01 00 00 00 af");
         let still = hex("fe ff 00 28 80 01 aa 05 00 00 01 00 00 00 00 00 00 00 01 00 03 ff ff ff ff fb 00 00 00 00 00 00 00 00 00 01 00 00 00 af");
@@ -1076,6 +1079,9 @@ mod tests {
         r.start.remove(on);
         r.end.remove(off);
         assert_eq!((&r.start, &r.moves, &r.end), (&plain.start, &plain.moves, &plain.end));
+        // kept on after the job: the job's end leaves it alone, and the source still goes off there
+        m.galvo.job_output_after = 5.0;
+        assert_eq!(after_moves(&m), plain.end);
     }
 
     #[test]

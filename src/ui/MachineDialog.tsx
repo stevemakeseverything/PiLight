@@ -408,6 +408,10 @@ function MotionPage({ m, up }: DeviceTabProps) {
               </div>
             )}
             <Num label={t("Output on during jobs")} value={m.galvo.jobOutput ?? -1} min={-1} max={31} step={1} onChange={(v) => up({ galvo: { ...m.galvo!, jobOutput: Math.round(v) } })} hint={t("A card output, counted from 0, switched on when a job starts and off when it ends or stops, such as the exhaust fan's. −1 = not used. On the Mecpow X1: 3")} />
+            {(m.galvo.jobOutput ?? -1) >= 0 && (
+              <Num label={t("Job output off after")} unit="s" value={m.galvo.jobOutputAfter ?? 0} min={0} max={600} step={5} onChange={(jobOutputAfter) => up({ galvo: { ...m.galvo!, jobOutputAfter } })} hint={t("How long that output stays on after a job, so a fan can clear the smoke. The laser itself goes off at once, and a new job or frame doesn't wait. 0 = off with the job")} />
+            )}
+            <Num label={t("End-of-job output")} value={m.galvo.endOutput ?? -1} min={-1} max={31} step={1} onChange={(v) => up({ galvo: { ...m.galvo!, endOutput: Math.round(v) } })} hint={t("A card output, counted from 0, switched on for a moment when a job ends or stops. Some lasers wait for it before they turn their fan off and their red dot back on. −1 = not used. On the Mecpow X1: 0")} />
             <Num label={t("Focus output")} value={m.galvo.focusOutput ?? -1} min={-1} max={31} step={1} onChange={(v) => up({ galvo: { ...m.galvo!, focusOutput: Math.round(v) } })} hint={t("For lasers that set their own head height from the material's: the card output, counted from 0, that tells them it's coming. The Job pane then has the height and a Focus button. −1 = not used. On the Mecpow X1: 1")} />
           </section>
         )}

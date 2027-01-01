@@ -237,6 +237,9 @@ sections above, it has:
   **Scale**. Bowed or skewed lines are corrected over the whole field by the Galvo lens calibration, or on JCZ cards by a
   lens corrections (`.cor`) file.
 - **Laser source:** frequency range, fiber source extras (tickle, first pulse killer) where your source has them.
+  On BSL cards also the card's outputs, for lasers that need them: **Output on during jobs** (such as a fan's), **Job output
+  off after** (how long it stays on after a job, to clear the smoke) and **End-of-job output** (tells the laser that the
+  job is over). PiLight sets them for the Mecpow X1. A wrong number switches something else in the laser.
 - **Red dot:** the pointer's **Offset X**, **Offset Y**, **Scale X** and **Scale Y**, set by the
   [Red dot](10-calibration.md#red-dot) calibration.
 - **Setup Checklist…:** for a new laser, the order to calibrate in: the field, the red dot, the timing, then the scale. Each step
