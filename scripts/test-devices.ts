@@ -1499,7 +1499,7 @@ for (const name of ["F1", "F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   ok(![...catalogOn(profiles, "grbl")].some((c) => c.maker === "Marlin"), "a GRBL laser that was found isn't offered as a Marlin one");
   const art = LASER_CATALOG.find((c) => c.maker === "Snapmaker")!.models.find((x) => x.model === "Artisan")!;
   const a = fillMachine(fromCatalog(profiles, "Snapmaker", art, 40)!);
-  ok(a.family === "marlin" && a.options?.laserPower === "move" && a.sMax === 255 && a.bedW === 400 && a.watts === 40 && !art.verified, "Snapmaker Artisan: Marlin, the power with each move");
+  ok(a.family === "marlin" && a.options?.laserPower === "move" && a.sMax === 255 && a.bedW === 400 && a.watts === 40 && art.verified, "Snapmaker Artisan: Marlin, the power with each move, run by an owner");
   const grbl = profiles.find((p) => p.id === "diode-10w")!;
   const to = { ...grbl, ...controllerPatch(grbl, "marlin") } as Machine;
   ok(driverOf(to)?.id === "marlin" && to.sMax === 255 && !to.dynamicPower, "Device Settings: choosing Marlin takes its power scale");

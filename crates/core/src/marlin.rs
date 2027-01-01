@@ -1,5 +1,5 @@
 //! G-code for Marlin firmware (3D printers with a laser head, Snapmaker). Written from Marlin's own documentation
-//! (marlinfw.org: "Laser and Spindle Control", M3, M5, M106, G4, G28). Not yet run on a real one (2026-12-23).
+//! (marlinfw.org: "Laser and Spindle Control", M3, M5, M106, G4, G28). Run on a Snapmaker Artisan by its owner (2027-01-01, PiLight#318).
 //!
 //! PiLight writes its jobs, frames and moves as GRBL G-code; `Marlin` turns them, line by line, into what Marlin takes:
 //! - **power on each move**: with `M3 I` the S on a G1 is that move's power, and a G0 is always off. PiLight states S on

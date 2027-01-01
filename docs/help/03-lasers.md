@@ -13,8 +13,8 @@ your laser uses decides how it connects and which settings you see.
 - **GRBL lasers.** Most diode lasers and many hobby CO2 lasers run GRBL (or grblHAL / FluidNC). These are *gantry*
   lasers: the laser head moves on rails over the bed. PiLight sends them G-code over USB or over the network.
 - **Marlin lasers (first version).** Marlin is the software in many 3D printers, and some lasers and laser heads for
-  printers run on it. PiLight sends them G-code over USB or over the network. **This hasn't been tried on a real laser
-  yet**: start with a small job at low power, and stay with the laser. In the list it's **Marlin ▸ Laser**; set the work
+  printers run on it. PiLight sends them G-code over USB or over the network. It works on a
+  Snapmaker Artisan, and **hasn't been tried on other lasers yet**: start with a small job at low power, and stay with the laser. In the list it's **Marlin ▸ Laser**; set the work
   area to your own laser's. The firmware has to be made with its laser support. If the laser doesn't come on, try another
   choice under **Device Settings ▸ Machine ▸ How the laser is switched**. When it connects, PiLight tells you in the Console
   if the firmware has no *emergency parser*: **Stop** then takes effect only after the moves the laser already has.
