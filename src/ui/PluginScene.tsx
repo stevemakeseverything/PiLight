@@ -352,7 +352,7 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
           if (stage) { world.remove(stage); clear(stage); }
           stage = new THREE.Group();
           // plates turn: the view stays as near as it is for how long what they make is
-          const now = Math.max(20, stack ? Math.max(long * 1.35, room.z * 1.15) : 0, ...(s?.solids ?? []).map((x) => Math.hypot(...x.size)));
+          const now = Math.max(20, stack ? Math.max(long * 1.35, long ? room.z * 1.15 : room.length()) : 0, ...(s?.solids ?? []).map((x) => Math.hypot(...x.size)));
           stage.add(floor(now, C, base), ...(s?.solids ?? []).map((x) => solid(x, C)));
           world.add(stage);
           const first = !size;

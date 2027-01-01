@@ -1,7 +1,9 @@
 // Sheets of material lying on each other in a plugin's 3D view: outlines with holes, as thick as the sheet.
 import * as THREE from "three";
 import { drawPath } from "../lib/plugins/gate";
+import { toBox, type Vec } from "../lib/plugins/boxes";
 import type { Plate } from "../lib/plugins/form";
+import { bendStops, foldedFaces, foldedLines } from "./bend3D";
 
 /** two kinds of wood in turn, so each sheet can be told from the next, and one for those that stand */
 const WOOD = [0xd9ac78, 0xc8935f, 0xa87243], EDGE = 0x5a3d22, MARK = 0x3b2412;
@@ -31,10 +33,21 @@ function areas(rings: THREE.Vector2[][]): { edge: THREE.Vector2[]; holes: THREE.
   return out;
 }
 
+/** Where a point of a bent sheet goes, and the box it then has: it's put in the middle, on its underside */
+function bent(p: Plate, rings: ReturnType<typeof ringsOf>) {
+  const way = toBox({ at: [0, 0, 0], right: [1, 0, 0], down: [0, 1, 0], lid: false, bends: p.bends }, p.thick), flat = new THREE.Box2().setFromPoints(rings.flatMap((r) => r.pts)), box = new THREE.Box3();
+  if (!flat.isEmpty()) for (const x of [flat.min.x, flat.max.x, ...bendStops(p.bends)]) if (x >= flat.min.x && x <= flat.max.x) for (const y of [flat.min.y, flat.max.y]) for (const up of [0, p.thick]) box.expandByPoint(new THREE.Vector3(...way(x, y, up)));
+  const mid = box.getCenter(new THREE.Vector3()), dz = p.z - box.min.z;
+  return { box: box.translate(new THREE.Vector3(-mid.x, -mid.y, dz)), at: (x: number, y: number, z: number): Vec => { const q = way(x, y, z); return [q[0] - mid.x, q[1] - mid.y, q[2] + dz]; } };
+}
+
 /** The box round all of them */
 export function plateBox(plates: readonly Plate[], rings: ReturnType<typeof ringsOf>[]): THREE.Box3 {
   const b = new THREE.Box3();
-  plates.forEach((p, i) => { for (const r of rings[i]) for (const q of r.pts) for (const up of [0, p.thick]) b.expandByPoint(p.x == null ? new THREE.Vector3(q.x, q.y, p.z + up) : new THREE.Vector3(p.x + up, -q.x, q.y)); });
+  plates.forEach((p, i) => {
+    if (p.bends.length) { b.union(bent(p, rings[i]).box); return; }
+    for (const r of rings[i]) for (const q of r.pts) for (const up of [0, p.thick]) b.expandByPoint(p.x == null ? new THREE.Vector3(q.x, q.y, p.z + up) : new THREE.Vector3(p.x + up, -q.x, q.y));
+  });
   return b;
 }
 
@@ -47,7 +60,9 @@ export function platesOf(plates: readonly Plate[], rings: ReturnType<typeof ring
   const line = (to: number[], pts: THREE.Vector2[], z: number, closed: boolean) => { for (let i = closed ? 0 : 1; i < pts.length; i++) { const a = pts[(i + pts.length - 1) % pts.length], b = pts[i]; put(to, a.x, a.y, z); put(to, b.x, b.y, z); } };
   plates.forEach((p, k) => {
     upright = p.x;
-    const to = faces[p.x == null ? k % 2 : 2], low = p.x == null ? p.z : 0, high = low + p.thick;
+    // a bent one is drawn flat first
+    const flat = p.bends.length > 0, own = { faces: [] as number[], edges: [] as number[], marks: [] as number[] }, kind = faces[p.x == null ? k % 2 : 2];
+    const to = flat ? own.faces : kind, rim = flat ? own.edges : edges, low = p.x == null && !flat ? p.z : 0, high = low + p.thick;
     for (const { edge, holes } of areas(rings[k].filter((r) => r.closed).map((r) => r.pts))) {
       // three.js wants the edge one way round and the holes the other
       if (THREE.ShapeUtils.area(edge) < 0) edge.reverse();
@@ -59,11 +74,17 @@ export function platesOf(plates: readonly Plate[], rings: ReturnType<typeof ring
       }
       for (const r of [edge, ...holes]) {
         for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; put(to, a.x, a.y, low); put(to, b.x, b.y, low); put(to, b.x, b.y, high); put(to, a.x, a.y, low); put(to, b.x, b.y, high); put(to, a.x, a.y, high); }
-        line(edges, r, high, true);
-        line(edges, r, low, true);
+        line(rim, r, high, true);
+        line(rim, r, low, true);
       }
     }
-    for (const r of ringsOf(p.lines)) line(marks, r.pts, high + Math.min(0.1, p.thick * 0.05), r.closed);
+    for (const r of ringsOf(p.lines)) line(flat ? own.marks : marks, r.pts, high + Math.min(0.1, p.thick * 0.05), r.closed);
+    if (flat) {
+      const stops = bendStops(p.bends, 4), { at } = bent(p, rings[k]), add = (l: number[], more: number[]) => { for (const n of more) l.push(n); };
+      add(kind, foldedFaces(own.faces, stops, at));
+      add(edges, foldedLines(own.edges, stops, at));
+      add(marks, foldedLines(own.marks, stops, at));
+    }
   });
   faces.forEach((l, k) => {
     if (!l.length) return;
