@@ -21,11 +21,18 @@ pub struct Feed {
 
 impl Feed {
     pub fn of(job: &Arc<Job>, m: &Machine) -> Feed {
+        Feed::made_by(job, m, |job, m, out| {
+            let _ = pilight_core::plugin::plugin_for(m).card_job(job, m, out);
+        })
+    }
+
+    /// The same, for a card whose transfers `make` makes.
+    pub fn made_by(job: &Arc<Job>, m: &Machine, make: fn(&Job, &Machine, &mut dyn FnMut(Vec<u8>, u64) -> bool)) -> Feed {
         let (tx, rx) = sync_channel(AHEAD);
         let (job, m) = (job.clone(), m.clone());
         std::thread::spawn(move || {
             // a Stop drops the other end: the next transfer has nowhere to go and this ends
-            let _ = pilight_core::plugin::plugin_for(&m).card_job(&job, &m, &mut |b, us| tx.send((b, us)).is_ok());
+            make(&job, &m, &mut |b, us| tx.send((b, us)).is_ok());
         });
         let mut f = Feed { ready: VecDeque::new(), made: Some(rx) };
         f.refill();

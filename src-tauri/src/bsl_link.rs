@@ -79,6 +79,8 @@ pub struct BslLink {
     odd: u32,
     /// the last status wasn't one PiLight knows: another kind of card (issue 291)
     pub strange: bool,
+    /// and that answer was 12 bytes, as from the card of `bsl_short`
+    pub twelve: bool,
 }
 
 /// Wait for a transfer, at most `d`; dropping it on timeout cancels it.
@@ -115,7 +117,7 @@ impl BslLink {
                     format!("Couldn't open the laser's USB card through its Cypress driver ({}): {e}. Is LightBurn or the laser's own app still connected to it?", driver.unwrap_or("?"))
                 })?;
                 crate::connlog::line("·", "BSL card: through the Cypress CyUSB3 driver");
-                return Ok(BslLink { pipe: Box::new(pipe), trace: true, seen: vec![], odd: 0, strange: false });
+                return Ok(BslLink { pipe: Box::new(pipe), trace: true, seen: vec![], odd: 0, strange: false, twelve: false });
             }
         }
         let dev = info.open().map_err(|e| claim_failed(&e.to_string(), "Couldn't open"))?;
@@ -123,13 +125,13 @@ impl BslLink {
             .detach_and_claim_interface(0)
             .or_else(|_| dev.claim_interface(0))
             .map_err(|e| claim_failed(&e.to_string(), "Couldn't use"))?;
-        Ok(BslLink { pipe: Box::new(NusbPipe(iface)), trace: true, seen: vec![], odd: 0, strange: false })
+        Ok(BslLink { pipe: Box::new(NusbPipe(iface)), trace: true, seen: vec![], odd: 0, strange: false, twelve: false })
     }
 
     /// A stand-in card (tests).
     #[cfg(test)]
     pub(crate) fn on(pipe: Box<dyn Pipe>) -> BslLink {
-        BslLink { pipe, trace: false, seen: vec![], odd: 0, strange: false }
+        BslLink { pipe, trace: false, seen: vec![], odd: 0, strange: false, twelve: false }
     }
 
     fn out(&self, ep: u8, p: &[u8]) -> Result<(), String> {
@@ -163,6 +165,29 @@ impl BslLink {
         Ok(r)
     }
 
+    /// Send a list of moves to a card that takes `bsl_short`'s records. It answers every one, with no word on whether it's
+    /// taken.
+    pub fn list(&self, p: &[u8]) -> Result<(), String> {
+        self.out(EP_CMD_OUT, p)?;
+        self.input(EP_CMD_IN).map(|_| ())
+    }
+
+    /// The status of a card that takes `bsl_short`'s records, or None: another kind of card. A change goes in the log.
+    pub fn short_poll(&mut self) -> Result<Option<pilight_core::bsl_short::Status>, String> {
+        let t = std::mem::replace(&mut self.trace, false);
+        let r = self.status(&pilight_core::bsl_short::STATUS);
+        self.trace = t;
+        let r = r?;
+        let st = pilight_core::bsl_short::parse_status(&r);
+        // not the room in its memory, nor the record it's at
+        let says = vec![r.get(2).copied().unwrap_or(0), st.is_some() as u8];
+        if t && says != self.seen {
+            crate::connlog::line("←", &format!("[poll] {}", short_hex(&r)));
+        }
+        self.seen = says;
+        Ok(st)
+    }
+
     /// Send a status-channel packet and read the reply.
     pub fn status(&self, p: &[u8]) -> Result<Vec<u8>, String> {
         self.out(EP_STATUS_OUT, p)?;
@@ -189,6 +214,7 @@ impl BslLink {
         self.seen = says;
         let st = pilight_core::bsl::parse_status(&r);
         self.strange = st.is_none();
+        self.twelve = self.strange && r.len() == pilight_core::bsl_short::REC;
         Ok(st)
     }
 }

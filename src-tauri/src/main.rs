@@ -15,6 +15,7 @@ mod topwisdom_link;
 mod feed;
 mod cyusb3;
 mod bsl_session;
+mod bsl_short_session;
 mod jcz_link;
 mod jcz_session;
 mod galvo_cal_cmd;

@@ -44,6 +44,7 @@ pub mod xtool_v2;
 pub mod xtool_gs;
 pub mod xtool_p3;
 pub mod bsl;
+pub mod bsl_short;
 pub mod bsl_cor;
 pub mod jcz;
 pub mod galvo_cal;

@@ -108,6 +108,11 @@ pub fn run_bsl<R: Runtime>(app: AppHandle<R>, link: BslLink, rx: Receiver<Cmd>) 
         crate::session::closed(&app);
         return;
     }
+    // another kind of card with the same USB number (PiLight#291). Only one that answers in 12 bytes is asked in its own
+    // way: a BSL card still starting up isn't sent anything new
+    if link.twelve && matches!(link.short_poll(), Ok(Some(_))) {
+        return crate::bsl_short_session::run(app, link, rx);
+    }
     console("info", "Connected ✓ (BSL galvo card)".into());
     if link.strange {
         console("error", STRANGE.into());

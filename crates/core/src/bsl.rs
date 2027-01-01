@@ -327,7 +327,7 @@ fn job_start(job: Option<&Machine>, ir: bool) -> Vec<Vec<u8>> {
 /// Pictures with gray levels burn at one power per layer for now.
 pub fn encode_job(job: &Job, m: &Machine) -> JobRecords {
     let (mut moves, mut times) = (Vec::new(), Vec::new());
-    job_moves(job, m, &mut |r, us| {
+    job_moves(job, m, &mut |s, w| section_set(s, m, w), &mut |r, us| {
         moves.push(r);
         times.push(us);
         true
@@ -351,7 +351,7 @@ pub fn job_bodies(job: &Job, m: &Machine, max_body: usize, out: &mut dyn FnMut(V
     };
     before_moves(job, m).iter().for_each(|r| take(r, 0, &mut go));
     take(&[], 0, &mut go);
-    job_moves(job, m, &mut |r, us| {
+    job_moves(job, m, &mut |s, w| section_set(s, m, w), &mut |r, us| {
         take(&r, us, &mut go);
         go
     });
@@ -361,7 +361,7 @@ pub fn job_bodies(job: &Job, m: &Machine, max_body: usize, out: &mut dyn FnMut(V
 }
 
 /// A section's frequency (kHz) and highest power (0…1); none when nothing in it burns.
-fn section_laser(s: &crate::plan::Section, m: &Machine) -> Option<(f64, f64)> {
+pub(crate) fn section_laser(s: &crate::plan::Section, m: &Machine) -> Option<(f64, f64)> {
     let g = &m.galvo;
     let power = s.moves.max_power();
     let freq = s.layer.frequency_khz.clamp(g.min_freq_khz.max(0.1), g.max_freq_khz.max(g.min_freq_khz).max(0.1));
@@ -420,8 +420,11 @@ pub(crate) fn corner_delay(full: f64, a: (f64, f64), b: (f64, f64), c: (f64, f64
     full * (1.0 - (u.0 * v.0 + u.1 * v.1) / lengths).clamp(0.0, 1.0)
 }
 
-/// Each record of the job's moves with its µs; `out` says whether to go on.
-fn job_moves(job: &Job, m: &Machine, out: &mut dyn FnMut(Vec<u8>, u32) -> bool) {
+/// The records that set the laser for a section (none: nothing in it burns), given the pulse width set so far.
+pub(crate) type SetLaser<'a> = dyn FnMut(&crate::plan::Section, &mut Option<u16>) -> Option<Vec<Vec<u8>>> + 'a;
+
+/// Each record of the job's moves with its µs; `set` makes the laser settings, `out` says whether to go on.
+pub(crate) fn job_moves(job: &Job, m: &Machine, set: &mut SetLaser, out: &mut dyn FnMut(Vec<u8>, u32) -> bool) {
     let mut f = Field::new(m);
     let mut ir = false;
     let g = &m.galvo;
@@ -439,7 +442,7 @@ fn job_moves(job: &Job, m: &Machine, out: &mut dyn FnMut(Vec<u8>, u32) -> bool) 
         out(move_rec(mark, t, delay.round().max(0.0) as u32, x, y), t + delay.round().max(0.0) as u32)
     };
     for s in &job.sections {
-        let Some(set) = section_set(s, m, &mut width) else { continue };
+        let Some(set) = set(s, &mut width) else { continue };
         // the other source: off, switch, on, its settings, its warm-up, then back to the same point in its own field
         let switch = infrared(&s.layer, m) != ir;
         if switch {
