@@ -358,7 +358,7 @@ impl<R: Runtime> Session<R> for Bsl {
             let r = send_height(&mut self.link, &mut self.seq, height, output, max_height);
             match &r {
                 Ok(true) => h.console("info", "Focused ✓".into()),
-                Ok(false) => h.alert("The laser got the material's height but didn't say when its head was done. Wait until the head stands still, and check the focus before you burn.".into()),
+                Ok(false) => h.alert("The laser got the material's height but didn't say when its head was done. Wait until the head stands still, and check the focus before you start a job.".into()),
                 Err(e) => h.alert(e.clone()),
             }
             crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: r.is_ok() });
@@ -873,7 +873,7 @@ fn send_height(link: &mut BslLink, seq: &mut u8, mm: f64, output: i32, max: f64)
         return Err(format!("The material's height has to be between 0 and {max:.0} mm on this laser."));
     }
     let (Some(on), Some(off)) = (bsl::height_signal(output, true), bsl::height_signal(output, false)) else {
-        return Err("Set this laser's focus output in Laser Settings first.".into());
+        return Err("Set this laser's Focus output in Device Settings first.".into());
     };
     let signalled = link.status(&on);
     std::thread::sleep(Duration::from_millis(50));

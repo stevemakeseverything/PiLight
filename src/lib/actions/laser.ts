@@ -1304,9 +1304,10 @@ export const zLine = (m: Machine, up: number) => `$J=G91 G21 Z${((m.zReverse ? -
 
 /** The Move pane has Z buttons: Device Settings ▸ Motorized Z is on, and the laser takes G-code Z moves (the user,
  *  2026-12-22, PiLight#137). A laser that focuses itself has a powered Z too (the user, 2026-12-27); a galvo card needs
- *  the sensor, to check the way up. */
+ *  the sensor, to check the way up. Never one that's told the material's height (the Mecpow X1): it would take the steps
+ *  of a move for a height. */
 export function canJogZ(m: Machine | null | undefined) {
-  if (!m) return false;
+  if (!m || takesHeight(m)) return false;
   const c = capsFor(m), focuses = c.autoFocusSetting && !!m.autoFocus;
   return c.jogZ && (m.motion === "galvo" ? c.galvoCard && focuses : !!m.zAxis || focuses);
 }

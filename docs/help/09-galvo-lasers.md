@@ -167,6 +167,9 @@ moves the head to the **Focus distance** set for your lens in **Device Settingsâ
 the head goes the right way. Stay beside the laser the first time you use it with a lens. On the Virtual Laser the button
 is there too, but nothing moves.
 
+The Mecpow X1 works another way. Type the material's height in the Job pane and press **Focus** beside it
+(see [Height and Measure](06-running-jobs.md#height-and-measure)).
+
 On the ComMarker COX, PiLight can also lower the head during a job, so the focus follows the laser into the material:
 **Focus offset** and **Z step per pass** on a layer, and **Step Z down by** on a 3D slice layer. On another laser with a
 BSL card and a motorized head, turn on **Motorized Z** in **Device Settings** and fill in **Z steps per mm**. PiLight

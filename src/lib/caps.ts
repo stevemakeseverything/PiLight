@@ -178,7 +178,8 @@ export function linkCaps(s: { connKind?: string | null; machine?: Machine | null
     noPause: !!l.noPause,
     noJog: !!l.noJog,
     tools: !!l.tools,
-    autoFocus: !!l.autoFocus && !!m && capsFor(m).autoFocusSetting && !!m.autoFocus,
+    // (one that takes the material's height has its Focus beside that)
+    autoFocus: !!l.autoFocus && !!m && capsFor(m).autoFocusSetting && !!m.autoFocus && !takesHeight(m),
     // only on a connection the laser's driver offers (an xTool D can't take the V2's planned job)
     plannedJob: !!l.plannedJob && !!m && connKindsFor(m).some(([k]) => k === s.connKind),
     fileList: !!l.fileList && !!m && connKindsFor(m).some(([k]) => k === s.connKind),

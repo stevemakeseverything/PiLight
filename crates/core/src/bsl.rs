@@ -763,9 +763,10 @@ pub fn height_signal(output: i32, high: bool) -> Option<Vec<u8>> {
     Some(status_cmd(0x22, &[&[0, 0][..], &mask.to_le_bytes(), &level.to_le_bytes()].concat()))
 }
 
-/// The material's height as Z's motor record, then the list end, as recorded.
+/// The material's height as Z's motor record, then the list end, as recorded. At 0 mm one step (0.1 mm), which is what
+/// was tried on an X1: nobody has seen what it does with none.
 pub fn height_steps(mm: f64) -> Vec<u8> {
-    let steps = (mm.max(0.0) * HEIGHT_STEPS_PER_MM).round() as u32;
+    let steps = ((mm.max(0.0) * HEIGHT_STEPS_PER_MM).round() as u32).max(1);
     let mut d = vec![0u8; 24];
     d[6..10].copy_from_slice(&steps.to_be_bytes());
     // the motor's speeds, as recorded
@@ -854,6 +855,7 @@ mod tests {
         assert_eq!(before_motor()[1], hex("fe ff 00 14 80 00 aa 10 00 03 00 00 00 00 00 00 00 00 00 ba"));
         assert_eq!(packet(7, &height_steps(10.0)), hex("fe ff 00 2c 07 00 03 a0 1c 00 00 00 00 00 00 00 00 00 00 64 07 d0 27 10 ff 27 10 0c 80 58 12 c0 e5 70 0a 00 08 00 00 00 00 02 00 a5"));
         assert_eq!(packet(0x0c, &height_steps(50.0)), hex("fe ff 00 2c 0c 00 03 a0 1c 00 00 00 00 00 00 00 00 00 01 f4 07 d0 27 10 ff 27 10 0c 80 58 12 c0 e5 70 0a 00 08 00 00 00 00 02 00 a5"));
+        assert_eq!(height_steps(0.0), height_steps(0.1));
         assert!([-1, 32, 1000].iter().all(|&o| height_signal(o, true).is_none()));
         // the head moving (input 2 high), then still, in the recorded replies
         let moving = hex("fe ff 00 28 80 01 aa 05 00 00 01 00 00 00 00 00 00 00 01 00 03 ff ff ff ff ff 00 00 00 00 00 00 00 00 00 01 00 00 00 af");

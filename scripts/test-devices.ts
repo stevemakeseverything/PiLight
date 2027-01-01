@@ -34,7 +34,7 @@ import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 import { parseLbdev } from "../src/lib/lbdev";
 import * as scan from "../src/lib/scanOffset";
-import { takesScanOffset } from "../src/lib/caps";
+import { takesHeight, takesScanOffset } from "../src/lib/caps";
 import { parseLbrn } from "../src/lib/lbrn";
 import { expandSubLayers, findLayer, fullName, moveSub, pictureOutline } from "../src/lib/subLayers";
 import { DEFAULT_SETTINGS, differences, normalizeEntry, settingsOf, summary } from "../src/lib/library";
@@ -662,7 +662,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
 // (the old checks, as they were in src/lib/actions/laser.ts and the UI before 2026-12-06)
 {
   type S = { machine: Machine; connKind: string };
-  const capsAuto = (m: Machine) => !!m.autoFocus && (m.controller === "bsl" || m.controller === "ruida");
+  const capsAuto = (m: Machine) => !!m.autoFocus && ((m.controller === "bsl" && !takesHeight(m)) || m.controller === "ruida"); // (the Mecpow X1 has its Focus beside the height)
   const ownFocus = (m: Machine) => m.controller === "xtool" && m.family === "xtool-v2";
   const old = {
     canMeasureHeight: (m: Machine) => ownFocus(m) && (!!xtoolProfileFor(m) || m.motion === "galvo" || m.options?.focus === "bedLift"),
@@ -1129,6 +1129,7 @@ for (const name of ["F1", "F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   ok(g.sourceOutput === 2 && g.sourceHigh === true && g.jobOutput === 3 && g.irScale1 === 89.58 && g.irScale2 === 89.87, "Mecpow X1: which output picks the source, and the fan's");
   ok(g.galvo1.reverse && g.galvo1.scale === 93.97 && !g.galvo2.reverse && g.galvo2.scale === 92.55 && g.maxFreqKhz === 30, "Mecpow X1: its mirrors and frequencies");
   ok(layerFieldsFor(m).has("laserSource"), "Mecpow X1: each layer picks blue or infrared");
+  ok(takesHeight(m) && m.maxHeight === 80, "Mecpow X1: told the material's height, up to 80 mm");
   // (a Ruida turns the power down in corners; the others get one power)
   ok(!layerFieldsFor(m).has("cornerPower"), "no corner power on a galvo card");
 }

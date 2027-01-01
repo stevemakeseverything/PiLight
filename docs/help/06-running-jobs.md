@@ -91,6 +91,10 @@ Lasers that focus themselves (some xTool models, for example) show **Height**: h
 The laser sets its focus from it. Where the laser can measure, **Measure** does it for you: press it, then click the
 spot on the design where the material should be measured. On a galvo it measures at the middle of the field.
 
+The Mecpow X1 has **Focus** beside **Height** instead. Type how thick the material is and press **Focus**: the laser moves
+its head to the right height, with the laser off. The head moves only when you press it, so press it again when you change
+the material. Type the height before you press, and keep the space under the head clear.
+
 On a laser whose jobs focus from this height, **Start** checks it first. If PiLight doesn't know the height yet, it
 asks you to measure or type it. If you set it before the last job, it asks whether that's still the material on the
 laser.

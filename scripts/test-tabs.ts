@@ -187,6 +187,7 @@ check(!(await takeLaser("tcp", "192.168.1.9:23", laser("other", "Other"))) && ge
   Object.assign(globalThis, { window: Object.assign(globalThis, { __TAURI_INTERNALS__: { invoke, transformCallback: () => 1, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } } } }) });
   // the Move pane's Z buttons: + is always more room, by Reverse Z; only where Motorized Z is on and GRBL takes the jog
   const { canJogZ, zLine, startLines, unlockIfHomingFails, homingAlarm } = await import("../src/lib/actions/laser");
+  const { linkCaps } = await import("../src/lib/caps");
   // on connecting: unlock a locked laser, then home if it's set to (PiLight#62)
   const lines = (homeOnConnect: boolean, state?: string) => startLines({ homeOnConnect }, state).join(" ");
   check(lines(true, "Alarm") === "$X $H" && lines(true, "Idle") === "$X $H" && lines(true) === "$X $H", "a laser that homes is unlocked first, then homed");
@@ -213,6 +214,9 @@ check(!(await takeLaser("tcp", "192.168.1.9:23", laser("other", "Other"))) && ge
   check(canJogZ(zm) && !canJogZ({ ...zm, zAxis: false }) && !canJogZ({ ...zm, motion: "galvo" }) && !canJogZ(null), "Z buttons only with a motorized Z on GRBL");
   const bsl = { ...zm, zAxis: false, autoFocus: true, controller: "bsl", motion: "galvo" } as Machine, ru = { ...zm, zAxis: false, controller: "ruida" } as Machine;
   check(canJogZ(bsl) && !canJogZ({ ...bsl, autoFocus: false }) && !canJogZ({ ...bsl, controller: "bjjcz" }), "and on a BSL galvo with auto focus");
+  // the Mecpow X1 takes a height, not steps: a 1 mm step down would be 80 mm of material (PiLight#314)
+  const told = { ...bsl, galvo: { ...bsl.galvo!, focusOutput: 1 } } as typeof bsl;
+  check(!canJogZ(told) && linkCaps({ connKind: "usb-galvo", machine: bsl }).autoFocus && !linkCaps({ connKind: "usb-galvo", machine: told }).autoFocus, "a laser that's told the material's height has no Z buttons and no second Focus");
   check(!canJogZ(ru) && canJogZ({ ...ru, autoFocus: true }) && canJogZ({ ...ru, zAxis: true }), "and on a Ruida with auto focus or a motorized Z");
   const { openLightBurn } = await import("../src/lib/actions/lightburn");
   const { autosaveTick, offerRecovery, saveProject } = await import("../src/lib/actions/project");
