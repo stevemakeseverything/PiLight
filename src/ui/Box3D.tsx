@@ -7,9 +7,10 @@ import { lying, placesOf, type BoxModel } from "../lib/boxLabels";
 import type { Panel } from "../lib/boxMaker";
 import type { CurvedResult } from "../lib/curvedBox";
 import { t as tr } from "../lib/i18n";
-import { cross, toBox, type Bend, type Place, type PluginBox } from "../lib/plugins/boxes";
+import { cross, toBox, type Place, type PluginBox } from "../lib/plugins/boxes";
 import { cssHex, themeColor, useThemeSeq } from "../lib/themes";
 import { pixelRatio } from "../lib/uiScale";
+import { bendStops, folded } from "./bend3D";
 
 const FLAT = 0xc8925d, WALL = 0xd7a873, EDGE = 0x5a3d22;
 
@@ -28,36 +29,7 @@ function placed(box: PluginBox, t: number) {
 }
 const standAt = ({ at, right, down }: Place) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...right), new THREE.Vector3(...down), new THREE.Vector3(...cross(right, down))).setPosition(...at);
 
-/** Where a bent part is folded in the 3D view: every few degrees */
-const bendStops = (bends: Bend[]) => bends.flatMap(({ from, to, angle }) => { const n = Math.max(1, Math.ceil(Math.abs(angle) / 6)); return Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n); });
-/** A flat part bent into its place: its triangles cut at every fold, and each corner put where it goes */
-function bend(flat: THREE.BufferGeometry, place: Place, t: number): THREE.BufferGeometry {
-  const from = flat.index ? flat.toNonIndexed() : flat, pos = from.getAttribute("position"), at = toBox(place, t);
-  type Corner = [number, number, number];
-  let all: Corner[][] = [];
-  for (let i = 0; i < pos.count; i += 3) all.push([0, 1, 2].map((k): Corner => [pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k)]));
-  for (const x of new Set(bendStops(place.bends!))) {
-    const next: Corner[][] = [];
-    for (const tri of all) {
-      if (tri.every((q) => q[0] <= x + 1e-6) || tri.every((q) => q[0] >= x - 1e-6)) { next.push(tri); continue; }
-      const sides: [Corner[], Corner[]] = [[], []];
-      tri.forEach((a, k) => {
-        const b = tri[(k + 1) % 3], da = a[0] - x, db = b[0] - x;
-        if (da <= 1e-6) sides[0].push(a);
-        if (da >= -1e-6) sides[1].push(a);
-        if (Math.abs(da) > 1e-6 && Math.abs(db) > 1e-6 && da * db < 0) { const f = da / (da - db), c: Corner = [x, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; sides[0].push(c); sides[1].push(c); }
-      });
-      for (const s of sides) for (let k = 2; k < s.length; k++) next.push([s[0], s[k - 1], s[k]]);
-    }
-    all = next;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(all.flat().flatMap((q) => at(...q)), 3));
-  geo.computeVertexNormals();
-  if (from !== flat) from.dispose();
-  flat.dispose();
-  return geo;
-}
+const bend = (flat: THREE.BufferGeometry, place: Place, t: number) => folded(flat, bendStops(place.bends!), toBox(place, t));
 
 /** Every part of the box, standing where it goes. */
 function parts(m: BoxModel, t: number, lid: boolean): THREE.Group {
