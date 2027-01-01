@@ -437,6 +437,9 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 }
 .icon-row button:hover:not(:disabled) { border-color: var(--accent); }
 .icon-row button:disabled { opacity: 0.35; cursor: default; }
+.speed-row { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.8fr); gap: 6px 8px; }
+.layer-settings > .grid2:empty { display: none; }
+.under-power { grid-area: 2 / 2; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; }
 .muted-text { font-size: 12px; color: var(--muted); }
 /* a small turning ring for slow laser tasks (photos, calibration); takes the text color */

@@ -325,6 +325,17 @@ export function LayersPanel() {
   const su = useSpeedUnit("layer.speed");
   const plasmaSu = useSpeedUnit("plasma.speed", "mm/min");
   const up = (p: Partial<Layer>) => layer && updateLayer(layer.id, p);
+  const passesField = () => layer && (
+    <Num
+      label={layer.mode === "image" && layer.dither === "slices" ? t("Slices") : t("Passes")}
+      value={layer.passes}
+      min={1}
+      max={layer.mode === "image" && layer.dither === "slices" ? 256 : 100}
+      step={1}
+      onChange={(passes) => up({ passes: Math.round(passes) })}
+      hint={layer.mode === "image" && layer.dither === "slices" ? t("One pass per depth step: each pass burns only what is darker than the one before, so black is burned deepest and white not at all") : undefined}
+    />
+  );
   const frequencyField = () => {
     const r = rng("frequency");
     return (
@@ -691,20 +702,8 @@ export function LayersPanel() {
           })() : (
             <Select<string> label={sources.label} value={sources.of(layer.laserSource)} options={sources.options} onChange={(laserSource) => up({ laserSource })} hint={sources.hint} />
           ))}
-          {/* the layer's type is picked in the list above, and only there (the user, 2027-01-01); tool layers have no passes */}
-          <div className={layer.mode !== "tool" && !plasma ? "grid2" : undefined}>
-          {layer.mode !== "tool" && !plasma && (
-            <Num
-              label={layer.mode === "image" && layer.dither === "slices" ? t("Slices") : t("Passes")}
-              value={layer.passes}
-              min={1}
-              max={layer.mode === "image" && layer.dither === "slices" ? 256 : 100}
-              step={1}
-              onChange={(passes) => up({ passes: Math.round(passes) })}
-              hint={layer.mode === "image" && layer.dither === "slices" ? t("One pass per depth step: each pass burns only what is darker than the one before, so black is burned deepest and white not at all") : undefined}
-            />
-          )}
-          </div>
+          {/* the layer's type is picked in the list above, and only there (the user, 2027-01-01) */}
+          {layer.mode === "inner" && !plasma && <div className="grid2">{passesField()}</div>}
           {plasma && layer.mode !== "tool" ? (
             <>
               {layer.mode !== "line" ? <div className="warning">{blade ? t("A blade cutter only cuts lines. Set this layer to Cut, or turn its output off.") : t("A plasma cutter only cuts lines. Set this layer to Cut, or turn its output off.")}</div> : blade ? <BladeLayerFields layer={layer} up={up} /> : <PlasmaLayerFields layer={layer} up={up} />}
@@ -714,7 +713,8 @@ export function LayersPanel() {
             <InnerSettings layer={layer} up={up} rng={rng} frequency={frequencyField()} pulse={has("qPulse") && fields.pulseUnit} />
           ) : layer.mode !== "tool" ? (
           <>
-          <div className="grid2">
+          {/* speed, power and passes on one line, with the corner power under the power (the user, 2027-01-01) */}
+          <div className={has("power") ? "speed-row" : "grid2"}>
             <Num label={t("Speed")} unit="mm/s" pick="layer.speed" value={layer.speed} min={Math.max(0.1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 1} onChange={(speed) => up({ speed })} />
             {has("power") && (() => {
               const pMinLim = rng("power").min ?? 0;
@@ -760,7 +760,7 @@ export function LayersPanel() {
                     onChange={setMax}
                   />
                   {corners && (
-                    <div className="grid-right">
+                    <div className="under-power">
                       <Num
                         label={isDualTube ? t("Laser {n} min", { n: editTube }) : t("Min power")}
                         unit="%"
@@ -776,6 +776,9 @@ export function LayersPanel() {
                 </>
               );
             })()}
+            {passesField()}
+          </div>
+          <div className="grid2">
             {/* galvos and xTool lasers: the frequency and pulse width come right after speed and power, above DPI
                 (the user, 2026-12-10: they matter most) */}
             {has("frequency") && sources?.of(layer.laserSource) !== "diode" && (
