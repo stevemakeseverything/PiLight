@@ -37,6 +37,11 @@ struct Card {
     stuck: bool,
     /// it answers as the card of issue 291 does
     strange: bool,
+    /// the outputs' changes: mask, levels
+    outputs: Vec<(u8, u8)>,
+    /// an X1: after the height, its busy input is high this long
+    x1: bool,
+    head_until: Option<Instant>,
 }
 
 struct Wire(Arc<Mutex<Card>>);
@@ -59,6 +64,13 @@ impl Pipe for Wire {
                 f.extend((c.height as u32).to_be_bytes());
                 f.extend(bsl::modbus_crc(&f).to_le_bytes());
                 r.extend(f);
+            } else if c.x1 {
+                // the X1's inputs: 2 is high while its head goes to the material's height
+                r.resize(40, 0);
+                r[25] = if c.head_until.is_some_and(|t| t > now) { 4 } else { 0 };
+            }
+            if p[7] == 0x22 {
+                c.outputs.push((p[10], p[14]));
             }
             c.reply = r;
             return Ok(());
@@ -87,6 +99,9 @@ impl Pipe for Wire {
                     let um = steps as i64 * 1000 / 800;
                     c.height += if c.height == 0 || c.stuck { 0 } else if up != c.wrong_way { um } else { -um };
                     c.busy_until = Some(from + Duration::from_millis(200));
+                    if c.x1 {
+                        c.head_until = Some(now + Duration::from_millis(700));
+                    }
                 }
                 _ => {}
             }
@@ -411,4 +426,60 @@ fn a_card_pilight_doesnt_know_is_only_asked() {
     r.tx.send(planned(job(&[0.0]), cox())).unwrap();
     r.wait("Burning");
     r.end();
+}
+
+#[test]
+fn an_x1_gets_the_height_and_is_waited_for() {
+    let r = rig();
+    r.card.lock().unwrap().x1 = true;
+    let t = Instant::now();
+    r.tx.send(height(3.0, 1)).unwrap();
+    r.wait("Focused");
+    assert!(t.elapsed() >= Duration::from_millis(700));
+    assert_eq!(r.did(), [Did::Down(30, false)]);
+    // the signal on, then off, before the height
+    assert_eq!(r.card.lock().unwrap().outputs, [(2, 2), (2, 0)]);
+    r.end();
+}
+
+#[test]
+fn a_laser_that_never_says_its_head_moves() {
+    let r = rig();
+    r.tx.send(height(3.0, 1)).unwrap();
+    r.wait("didn't say when its head was done");
+    r.end();
+}
+
+#[test]
+fn a_wrong_height_moves_nothing() {
+    for (mm, output) in [(80.5, 1), (-1.0, 1), (f64::NAN, 1), (3.0, -1), (3.0, 32)] {
+        let r = rig();
+        r.tx.send(height(mm, output)).unwrap();
+        r.wait("laser-alert");
+        assert_eq!(r.did(), []);
+        assert!(r.card.lock().unwrap().outputs.is_empty());
+        r.end();
+    }
+}
+
+#[test]
+fn no_height_while_a_job_runs_and_no_z_steps_on_an_x1() {
+    let r = rig();
+    r.tx.send(planned(job(&[0.0; 20]), cox())).unwrap();
+    r.tx.send(height(3.0, 1)).unwrap();
+    r.wait("The laser is busy");
+    assert!(r.card.lock().unwrap().outputs.is_empty());
+    r.end();
+    let r = rig();
+    let mut m = cox();
+    m.galvo.focus_output = 1;
+    r.tx.send(planned(job(&[0.0, 0.5]), m)).unwrap();
+    r.wait("sets its head height by itself");
+    assert_eq!(r.did(), []);
+    r.end();
+}
+
+/// Focus on a laser that's told the material's height (the Mecpow X1: output 1, at most 80 mm)
+fn height(mm: f64, output: i32) -> Cmd {
+    Cmd::Measure { x: 0.0, y: 0.0, bed_w: 105.0, bed_h: 105.0, how: MeasureHow::Height { height: mm, output, max_height: 80.0 } }
 }

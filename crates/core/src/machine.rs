@@ -236,6 +236,9 @@ pub struct GalvoSettings {
     /// BSL cards: an output, counted from 0, held high while a job burns and set low at its end or a Stop (the
     /// Mecpow X1's software does so with output 3). Below 0: none
     pub job_output: i32,
+    /// BSL cards in lasers that set their own head height from the material's (the Mecpow X1: 1): the output, counted
+    /// from 0, that says the height is coming (`bsl::height_signal`). Below 0: none
+    pub focus_output: i32,
     /// red dot pointer: offset and scale against the beam
     pub red_dot_offset_x: f64,
     pub red_dot_offset_y: f64,
@@ -320,6 +323,7 @@ impl Default for GalvoSettings {
             ir_scale1: 0.0,
             ir_scale2: 0.0,
             job_output: -1,
+            focus_output: -1,
             red_dot_offset_x: 0.0,
             red_dot_offset_y: 0.0,
             red_dot_scale_x: 1.0,

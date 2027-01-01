@@ -454,6 +454,9 @@ export interface GalvoSettings {
   irScale2?: number;
   /** BSL cards: an output (from 0) held high while a job burns, such as the exhaust fan's; −1 or none = not used */
   jobOutput?: number;
+  /** BSL cards in lasers that set their own head height from the material's (the Mecpow X1: 1): the output that says
+   *  the height is coming; −1 or none = not used */
+  focusOutput?: number;
   redDotOffsetX: number;
   redDotOffsetY: number;
   redDotScaleX: number;

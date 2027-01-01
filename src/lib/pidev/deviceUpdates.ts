@@ -264,7 +264,7 @@ const LABELS: Record<string, string> = {
   "galvo.correction": t("Field calibration"), "galvo.frameSpeed": t("Frame speed"), "galvo.jumpSpeed": t("Jump speed"),
   "galvo.maxSpeed": t("Top marking speed"), "galvo.minFreqKhz": t("Lowest frequency"), "galvo.maxFreqKhz": t("Highest frequency"),
   "galvo.galvo2IsX": t("Galvo 2 is X"), "galvo.galvo1": t("Galvo 1"), "galvo.galvo2": t("Galvo 2"), "galvo.fpk": t("First pulse killer"), "galvo.tickle": t("Tickle"), "galvo.zStepsPerMm": t("Z steps per mm"), "galvo.zReverse": t("Reverse Z"), "galvo.qPulseUs": t("Q-pulse in µs"), "galvo.focusDistance": t("Focus distance"),
-  "galvo.sourceOutput": t("Source output"), "galvo.sourceHigh": t("Level for blue"), "galvo.irScale1": t("Infrared scale, galvo 1"), "galvo.irScale2": t("Infrared scale, galvo 2"), "galvo.jobOutput": t("Output on during jobs"),
+  "galvo.sourceOutput": t("Source output"), "galvo.sourceHigh": t("Level for blue"), "galvo.irScale1": t("Infrared scale, galvo 1"), "galvo.irScale2": t("Infrared scale, galvo 2"), "galvo.jobOutput": t("Output on during jobs"), "galvo.focusOutput": t("Focus output"),
 };
 
 /** "galvo.laserOnDelay" → "Laser on delay"; a macro by its id. */

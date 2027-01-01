@@ -28,7 +28,7 @@ import { showConsoleMenu } from "./contextMenu";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { measureMaterial, setsOwnFocus, startHeightPick } from "../lib/actions";
-import { capsFor, framesWithBeam, linkCaps, rotaryRefused, holdsRedDot } from "../lib/caps";
+import { capsFor, framesWithBeam, linkCaps, rotaryRefused, holdsRedDot, takesHeight } from "../lib/caps";
 import { ownDriver } from "../lib/pidev/drivers";
 import { cancelSeries, hasVariableText } from "../lib/actions";
 import { FocusWith, MaterialHeightBox, PluginFocus } from "./HeightBox";
@@ -477,7 +477,7 @@ export function JobPane() {
   const ownFocus = useStore((s) => !capsFor(s.machine).galvoCard);
   // a plugin focuses this laser; the lasers with a material height have its button there
   usePlugins();
-  const byPlugin = useStore((s) => focusKey(s)) !== PILIGHT && !setsOwnFocus();
+  const byPlugin = useStore((s) => focusKey(s)) !== PILIGHT && !setsOwnFocus() && !takesHeight(machine);
   const held = useStore((s) => s.status?.state === "Hold");
   const out = useStore((s) => s.output);
   const fresh = useStore((s) => s.output != null && s.outputFor === s.doc && s.outputKey === runKey(s));
@@ -511,7 +511,7 @@ export function JobPane() {
           {machine && takesGcode(machine) && <MacroButton />}
         </div>
         {machine && <StartFromBox />}
-        {machine && setsOwnFocus() && <MaterialHeightBox />}
+        {machine && (setsOwnFocus() || takesHeight(machine)) && <MaterialHeightBox />}
         {machine && <FocusWith />}
         {hasVar && <VariableTextBox />}
         <RepeatBox beside={!isPlasma(machine) && <CutOptimizeRow />} />
@@ -533,14 +533,14 @@ export function JobPane() {
             {/* a looping frame: the same button stops it (Stop works too) */}
             <button
               className={`btn${framing ? " on" : ""}`}
-              disabled={!connected || noFrame || (running && !looping)}
+              disabled={!connected || noFrame || (running && !looping) || (focusing && takesHeight(machine))}
               onClick={framing ? stopLaser : () => frameJob()}
               title={(noFrame ? t("PiLight can't frame on this laser yet. Take a photo to see where the job goes.") : framing ? t("Stop framing") : frameMode === "outline" ? t("Trace the outer edge of each shape that burns") : frameMode === "band" ? t("Trace a rubber band stretched round everything that burns") : t("Trace the job's bounding box")) + (!noFrame && machine && framesWithBeam(machine) ? `\n${beamFrameNote()}` : "")}
             >
               {framing ? t("Framing…") : t("Frame")}
             </button>
           </span>
-          <button className="btn go" disabled={!connected || running || uploading} onClick={startJob} title={sim ? t("Start simulation") : undefined}>{uploading ? <><span className="spinner" />{t("Sending…")}</> : t("Start")}</button>
+          <button className="btn go" disabled={!connected || running || uploading || (focusing && takesHeight(machine))} onClick={startJob} title={sim ? t("Start simulation") : undefined}>{uploading ? <><span className="spinner" />{t("Sending…")}</> : t("Start")}</button>
           {onLaser ? (
             <>
               <button className="btn" disabled title={t("Use the button on the laser to pause and carry on")}>{held && running ? t("Paused") : t("Pause")}</button>
