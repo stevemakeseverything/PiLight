@@ -465,7 +465,7 @@ fn plan_layers(
         for pass in 0..passes {
             match layer.mode {
                 LayerMode::Tool | LayerMode::Inner => {} // never burned here (filtered out above)
-                LayerMode::Line => cut |= plan_lines(b, &paths, &units, layer, &area),
+                LayerMode::Line => cut |= plan_lines(b, &paths, &units, layer, &area, doc.optimize.shared_once.then_some(doc.optimize.shared_within)),
                 LayerMode::Fill | LayerMode::Image => {
                     let active_layer;
                     let fill_layer = if layer.angle_step != 0.0 && pass > 0 {
@@ -500,7 +500,7 @@ fn plan_layers(
                             kerf_offset: 0.0,
                             ..layer.clone()
                         };
-                        cut |= plan_lines(b, &paths, &units, &line, &area);
+                        cut |= plan_lines(b, &paths, &units, &line, &area, None);
                         let moves = b.take_section();
                         if !moves.is_empty() {
                             sections.push(Section { layer: line, moves, depth, repeat });
@@ -853,7 +853,8 @@ fn place(job: &mut Job, machine: &Machine, whole: Option<BBox>) -> [f64; 2] {
 const EXTRACTOR_BAND: f64 = 25.0;
 
 /// Returns whether anything was left out for being outside the work area. `units`: which group each path belongs to.
-fn plan_lines(b: &mut Builder, paths: &[Path], units: &[usize], layer: &Layer, area: &WorkArea) -> bool {
+/// `shared`: cut a line that two paths have within this many mm of each other only once.
+fn plan_lines(b: &mut Builder, paths: &[Path], units: &[usize], layer: &Layer, area: &WorkArea, shared: Option<f64>) -> bool {
     let opt = b.optimize.clone();
     let mut cut = false;
     // a fixed cut direction: turn closed loops round to match (as seen on screen, from above)
@@ -878,7 +879,33 @@ fn plan_lines(b: &mut Builder, paths: &[Path], units: &[usize], layer: &Layer, a
             }
         })
         .collect();
-    let paths = &oriented[..];
+    // `whole`: the shapes as drawn, which say what's inside what; `paths`: what's left to cut of each, `of` which shape
+    let whole = &oriented[..];
+    let whole_boxes: Vec<BBox> = whole.iter().map(path_bbox).collect();
+    let holds = |i: usize, j: usize| i != j && whole[i].closed && whole_boxes[i].contains(&whole_boxes[j]) && whole_boxes[i].area() > whole_boxes[j].area();
+    let split = shared.map(|tol| crate::shared_cuts::once(whole, tol));
+    let (pieces, of): (Vec<Path>, Vec<usize>) = match &split {
+        Some(s) => s
+            .pieces
+            .iter()
+            .map(|piece| {
+                let (mut p, from) = (piece.path.clone(), &whole[piece.of]);
+                // tabs stay where the whole shape has them
+                if layer.tabs && from.closed != p.closed || layer.tabs && from.pts.len() != p.pts.len() {
+                    let none = from.closed && layer.tabs_skip_inner && (0..whole.len()).any(|j| holds(j, piece.of));
+                    let tabs = match &from.own_tabs {
+                        Some(t) => t.clone(),
+                        None if none => vec![],
+                        None => crate::shared_cuts::auto_tabs(from, layer.tab_count as usize, layer.tab_size),
+                    };
+                    p.own_tabs = Some(crate::shared_cuts::tabs_on(&p.pts, &tabs));
+                }
+                (p, piece.of)
+            })
+            .unzip(),
+        None => (whole.to_vec(), (0..whole.len()).collect()),
+    };
+    let paths = &pieces[..];
     // start points: sharp corners only (where a start / stop mark hides), if the shape has any
     let starts: Vec<Vec<usize>> = paths
         .iter()
@@ -905,21 +932,28 @@ fn plan_lines(b: &mut Builder, paths: &[Path], units: &[usize], layer: &Layer, a
     let feed = layer.speed * 60.0;
     let power = active_power(layer);
     let n = paths.len();
-    let boxes: Vec<BBox> = paths.iter().map(path_bbox).collect();
+    // a shape whose lines are all cut with its neighbors comes loose with the last of them, so they wait for its holes
+    let mut frees: Vec<Vec<usize>> = vec![Vec::new(); whole.len()];
+    for (&gone, with) in split.iter().flat_map(|s| &s.gone) {
+        with.iter().for_each(|&w| frees[w].push(gone));
+    }
+    let gone_with = |g: usize, j: usize| split.as_ref().is_some_and(|s| s.gone[&g].contains(&j));
     let contains = |i: usize, j: usize| -> bool {
-        i != j && paths[i].closed && boxes[i].contains(&boxes[j]) && boxes[i].area() > boxes[j].area()
+        let (i, j) = (of[i], of[j]);
+        holds(i, j) || (i != j && frees[i].iter().any(|&g| holds(g, j) && !gone_with(g, j)))
     };
     // blocks[i] = how many un-cut paths sit inside path i (cut inner shapes first)
     let mut blocks: Vec<usize> = if opt.inner_first { (0..n).map(|i| (0..n).filter(|&j| contains(i, j)).count()).collect() } else { vec![0; n] };
     let mut done = vec![false; n];
     // Cut Optimization: which outline is next. By default the nearest; `rank` puts some ahead of others first.
     let towards = if opt.order == crate::model::CutOrder::Extractor { b.towards } else { None };
-    let unit_of = |i: usize| units.get(i).copied().unwrap_or(i);
+    let unit_of = |i: usize| units.get(of[i]).copied().unwrap_or(of[i]);
     let rank = |i: usize| -> (i64, usize) {
         let band = match towards {
             // `towards` points toward the extractor (e.g. rear = (0, -1)), so smaller dot = farther from extractor -> cut first
             Some(t) => {
-                let c = Pt::new((boxes[i].min_x + boxes[i].max_x) / 2.0, (boxes[i].min_y + boxes[i].max_y) / 2.0);
+                let w = &whole_boxes[of[i]];
+                let c = Pt::new((w.min_x + w.max_x) / 2.0, (w.min_y + w.max_y) / 2.0);
                 ((c.x * t.x + c.y * t.y) / EXTRACTOR_BAND).floor() as i64
             }
             None => 0,
@@ -953,7 +987,9 @@ fn plan_lines(b: &mut Builder, paths: &[Path], units: &[usize], layer: &Layer, a
             } else {
                 let d0 = p.pts[0].dist(pos);
                 let d1 = p.pts[p.pts.len() - 1].dist(pos);
-                let (rev, d) = if d1 < d0 { (true, d1) } else { (false, d0) };
+                // what's left of a loop keeps the direction picked for it
+                let fixed = whole[of[i]].closed && layer.cut_direction != CutDirection::Any;
+                let (rev, d) = if d1 < d0 && !fixed { (true, d1) } else { (false, d0) };
                 Some((i, 0, rev, d))
             };
             let Some(c) = cand else { continue };
@@ -982,7 +1018,7 @@ fn plan_lines(b: &mut Builder, paths: &[Path], units: &[usize], layer: &Layer, a
             }
         }
         let p = &paths[i];
-        let inner = (0..n).any(|j| contains(j, i));
+        let inner = (0..whole.len()).any(|j| holds(j, of[i]));
         let mut seq: Vec<Pt> = if p.closed {
             let mut s: Vec<Pt> = p.pts[k..].iter().chain(p.pts[..k].iter()).copied().collect();
             s.push(s[0]);
@@ -2170,5 +2206,50 @@ mod paging_tests {
         ];
         let d_ord = Doc { layers: vec![Layer { id: "l".into(), ..Default::default() }], items: ord_items, optimize: Optimize { reduce_travel: false, ..Default::default() }, ..Default::default() };
         assert!(first_burn_xy(&d_ord, &m).0 > 150.0, "reduce_travel=false cuts items in document order");
+    }
+
+    #[test]
+    fn shared_lines_are_cut_once() {
+        use crate::model::{Optimize, VectorItem};
+        let sq = |x: f64, y: f64, s: f64| Path::new(vec![Pt::new(x, y), Pt::new(x + s, y), Pt::new(x + s, y + s), Pt::new(x, y + s)], true);
+        let item = |id: usize, layer: &str, p: Path| Item::Vector(VectorItem { id: id.to_string(), layer_id: layer.into(), name: String::new(), paths: vec![p], group_id: None });
+        // burning stretches, in order
+        let burns = |layers: Vec<Layer>, items: Vec<Item>, o: Optimize| -> Vec<(Pt, Pt)> {
+            let job = plan_holding(&Doc { layers, items, optimize: o, ..Default::default() }, &Machine::default(), &ImageStore::default(), usize::MAX).unwrap().0;
+            let (mut out, mut at) = (Vec::new(), job.start);
+            for s in &job.sections {
+                for v in s.moves.list().iter() {
+                    let to = Pt::new(v.x, v.y);
+                    if !v.rapid && v.power > 0.0 {
+                        out.push((at, to));
+                    }
+                    at = to;
+                }
+            }
+            out
+        };
+        let len = |b: &[(Pt, Pt)]| b.iter().map(|(p, q)| p.dist(*q)).sum::<f64>();
+        let l = |id: &str| Layer { id: id.into(), ..Default::default() };
+        let on = || Optimize { shared_once: true, ..Default::default() };
+        let two = |b: &str| vec![item(1, "l", sq(10.0, 10.0, 20.0)), item(2, b, sq(30.0, 10.0, 20.0))];
+        assert!((len(&burns(vec![l("l")], two("l"), Optimize::default())) - 160.0).abs() < 1e-6, "off unless it's turned on");
+        assert!((len(&burns(vec![l("l")], two("l"), on())) - 140.0).abs() < 1e-6);
+        assert!((len(&burns(vec![l("l"), l("m")], two("m"), on())) - 160.0).abs() < 1e-6, "not between layers");
+        // tabs: the first keeps its four, the second the three that aren't on the shared line
+        let tabs = Layer { tabs: true, tab_count: 4, tab_size: 1.0, ..l("l") };
+        assert!((len(&burns(vec![tabs], two("l"), on())) - (140.0 - 7.0)).abs() < 1e-6);
+        // the way round stays as picked: the second's three sides run clockwise, also when the other end is nearer
+        let round = Layer { cut_direction: CutDirection::Clockwise, ..l("l") };
+        assert!(burns(vec![round], two("l"), on()).iter().any(|(p, q)| p.y == 10.0 && q.y == 10.0 && p.x == 30.0 && q.x == 50.0));
+        // holes come before the lines that free the part round them, also when its neighbors have those lines
+        let mut grid: Vec<Item> = (0..9).filter(|i| *i != 4).map(|i| item(i, "l", sq(10.0 + (i % 3) as f64 * 20.0, 10.0 + (i / 3) as f64 * 20.0, 20.0))).collect();
+        grid.push(item(4, "l", sq(30.0, 30.0, 20.0)));
+        grid.push(item(9, "l", sq(38.0, 38.0, 4.0)));
+        let b = burns(vec![l("l")], grid, on());
+        assert!((len(&b) - (480.0 + 16.0)).abs() < 1e-6);
+        let hole = b.iter().rposition(|(p, _)| p.x > 37.0 && p.x < 43.0 && p.y > 37.0 && p.y < 43.0).unwrap();
+        let side = |p: &Pt| p.x > 29.9 && p.x < 50.1 && p.y > 29.9 && p.y < 50.1;
+        let freed = b.iter().rposition(|(p, q)| side(p) && side(q) && p.dist(*q) > 10.0).unwrap();
+        assert!(hole < freed);
     }
 }

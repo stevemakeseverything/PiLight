@@ -2,10 +2,11 @@
 // Configure cut order per job like LightBurn / RDWorks: inner shapes first, order by layer / group / extractor,
 // minimize rapid travel moves. Changes apply live to the current document and persist as the default.
 import { t } from "../lib/i18n";
-import { DEFAULT_OPTIMIZE, normalizeOptimize, saveDefaultOptimize } from "../lib/optimize";
+import { isBlade } from "../lib/blade";
+import { DEFAULT_OPTIMIZE, SHARED_MAX, normalizeOptimize, saveDefaultOptimize } from "../lib/optimize";
 import { commit, getState, setState, useStore } from "../lib/store";
 import type { CutOrder, ExtractorSide, Optimize } from "../lib/types";
-import { PopSelect, Segmented, Toggle } from "./fields";
+import { Num, PopSelect, Segmented, Toggle } from "./fields";
 
 export function CutOptimizeDialog() {
   const open = useStore((s) => s.optimizeOpen);
@@ -16,6 +17,7 @@ export function CutOptimizeDialog() {
 function Body() {
   const doc = useStore((s) => s.doc);
   const machineExhaust = useStore((s) => s.machine?.exhaust ?? "");
+  const blade = useStore((s) => isBlade(s.machine));
   const opt = normalizeOptimize(doc.optimize);
   const close = () => setState({ optimizeOpen: false });
 
@@ -83,6 +85,29 @@ function Body() {
               onChange={(reduceTravel) => update({ reduceTravel })}
               hint={t("The nearest line comes next. Off: they're cut in the order they were drawn")}
             />
+
+            {!blade && (
+              <Toggle
+                label={t("Cut shared lines once")}
+                value={!!opt.sharedOnce}
+                onChange={(sharedOnce) => update({ sharedOnce })}
+                hint={t("Where shapes on the same Cut or Line layer touch, the line they share is cut once. Your design doesn't change")}
+              />
+            )}
+            {!blade && opt.sharedOnce && (
+              <Num
+                label={t("Distance")}
+                unit="mm"
+                pick="tolerance"
+                value={opt.sharedWithin ?? 0.025}
+                min={0.001}
+                max={SHARED_MAX}
+                step={0.005}
+                digits={3}
+                onChange={(sharedWithin) => update({ sharedWithin })}
+                hint={t("Lines this close together count as one line")}
+              />
+            )}
 
             <div className="offset-note">
               {t("Saved with this design, and used for new ones.")}

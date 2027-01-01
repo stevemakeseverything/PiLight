@@ -112,7 +112,7 @@ run.
 
 ### Cut order
 
-**Cut order** in the Job pane (**Tools ▸ Cut Optimization…**) sets which line on a **Cut** or **Line** layer comes next. The layers themselves still run from
+**Cut order**, under **Cut Optimization** in the Job pane (also **Tools ▸ Cut Optimization…**), sets which line on a **Cut** or **Line** layer comes next. The layers themselves still run from
 the top of the list down.
 
 - **By layer**: the nearest line on the layer. This is how PiLight starts out.
@@ -122,13 +122,18 @@ the top of the list down.
 - **Cut inner shapes first**: holes and inner shapes come before the outline round them, so a part can't drop or shift too early. Leave
   it on for cutting.
 - **Minimize travel moves**: the nearest line comes next. Off, they're cut in the order they were drawn.
+- **Cut shared lines once**: where shapes on the same Cut or Line layer touch, the line they share is cut once instead of
+  twice. Put parts edge to edge to save material and time. Your design doesn't change, so you can still move the parts
+  apart. **Distance** says how close together two lines must be to count as one. It's off to start with.
+  A **Kerf offset** moves the outlines of touching parts away from each other, so they no longer share a line. A shape
+  that shares a line has no lead-in or overcut on what's left of it.
 
 It's saved with the design, and new designs start with what you chose last.
 
 ### Macros
 
 On GRBL lasers (the most common controller in diode and hobby lasers, which takes G-code commands), **Macros ▾**
-sits beside **Start from**. A macro is a saved set of commands you send with one click: unlock after an alarm, home,
+sits beside **Estimated time**. A macro is a saved set of commands you send with one click: unlock after an alarm, home,
 go to origin, air on or off, and so on.
 
 - Click a macro to send it. Macros that would turn the laser on are marked ✸ and always ask first.

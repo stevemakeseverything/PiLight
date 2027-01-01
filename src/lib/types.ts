@@ -359,6 +359,10 @@ export interface Optimize {
   reduceTravel: boolean;
   /** optional override for machine exhaust side when order === "extractor" */
   extractorSide?: ExtractorSide;
+  /** a line two shapes share is cut once; the design keeps both (Rust `shared_cuts`) */
+  sharedOnce?: boolean;
+  /** how far apart two lines can be and still be one, mm */
+  sharedWithin?: number;
 }
 
 export interface Doc {

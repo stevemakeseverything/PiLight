@@ -583,11 +583,15 @@ pub struct Optimize {
     pub reduce_travel: bool,
     /// override for machine.exhaust when ordering towards the extractor ("", "rear", "front", "left", "right")
     pub extractor_side: String,
+    /// a line two shapes share is cut once (`shared_cuts`)
+    pub shared_once: bool,
+    /// how far apart two lines can be and still be one, mm
+    pub shared_within: f64,
 }
 
 impl Default for Optimize {
     fn default() -> Self {
-        Optimize { order: CutOrder::Layer, inner_first: true, reduce_travel: true, extractor_side: String::new() }
+        Optimize { order: CutOrder::Layer, inner_first: true, reduce_travel: true, extractor_side: String::new(), shared_once: false, shared_within: 0.025 }
     }
 }
 

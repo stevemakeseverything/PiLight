@@ -2498,6 +2498,8 @@ function check(ok: unknown, what: string) {
 
     // Cut Optimization defaults & summary
     const { normalizeOptimize, optimizeSummary } = await import("../src/lib/optimize");
+    check(!normalizeOptimize({}).sharedOnce && normalizeOptimize({}).sharedWithin === 0.025 && normalizeOptimize({ sharedOnce: true, sharedWithin: 9 }).sharedWithin === 0.5
+      && optimizeSummary({ sharedOnce: true }) === "By layer · shared lines once", "cut shared lines once: off, 0.025 mm, and named on the button");
     const optGroup = normalizeOptimize({ order: "group", innerFirst: false, reduceTravel: true });
     check(optGroup.order === "group" && !optGroup.innerFirst && optGroup.reduceTravel && optimizeSummary(optGroup) === "By group · inner shapes not first", "normalizeOptimize and optimizeSummary format settings cleanly");
   }

@@ -34,6 +34,7 @@ pub mod ruida_job;
 pub mod topwisdom;
 pub mod topwisdom_job;
 pub mod shapes;
+pub mod shared_cuts;
 pub mod sketch;
 pub mod silhouette;
 pub mod trace;

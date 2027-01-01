@@ -410,6 +410,7 @@ function CutOptimizeRow() {
   const tip = useKeyTip();
   return (
     <div className="field opt-job-row">
+      <span className="field-label">{t("Cut Optimization")}</span>
       <button
         className="btn small wide opt-job-btn"
         title={tip("tools.optimize", t("Cut Optimization"), t(": which lines come first, and how the head gets from one to the next"))}
