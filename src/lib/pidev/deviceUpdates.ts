@@ -117,11 +117,19 @@ export interface Updated {
   kept: string[];
 }
 
+/** "F1 / F1 Ultra" was one device until PiLight#313: they're different lasers. The 10 W one is the F1, with its own device now. */
+function splitF1(m: Machine): Machine {
+  if (m.maker !== "xTool" || m.model !== "F1 / F1 Ultra") return m;
+  if (m.watts > 10) return { ...m, model: "F1 Ultra" };
+  return { ...m, model: "F1", ...(m.device ? { device: { ...m.device, id: "com.xtool.f1" } } : {}) };
+}
+
 /** Bring a laser up to date with its device: remember the device's values if it hasn't yet (lasers added before
  *  this, or from the built-in tables), or take a newer version's values where the user hasn't changed them.
  *  Undefined when there's nothing to do. */
-export function updateFromDevice(profiles: Machine[], m: Machine): Updated | undefined {
-  if (m.virtualLaser) return undefined;
+export function updateFromDevice(profiles: Machine[], given: Machine): Updated | undefined {
+  if (given.virtualLaser) return undefined;
+  const m = splitF1(given);
   const entry = deviceEntryOf(m);
   if (!entry) return undefined;
   const ref = refOf(entry.model);

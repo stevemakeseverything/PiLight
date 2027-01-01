@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.xtool.f1",
+  "version": "1.0.6",
+  "manufacturer": "xTool",
+  "model": "F1",
+  "author": "PiLight",
+  "app": "xTool Studio",
+  "about": "Connects and frames (an owner's test), but it doesn't take PiLight's jobs yet. Each layer picks its laser, the 10 W blue one or the 2 W infrared one.",
+  "laser": { "kind": "diode", "motion": "galvo", "watts": [10], "workArea": { "x": 115, "y": 115 }, "features": { "calibration": false } },
+  "driver": { "id": "xtool-v2", "settings": { "profile": "f1" } },
+  "connect": { "start": "usb", "usb": {}, "wifi": {}, "ethernet": {}, "reportsAs": ["GS001"] }
+}

@@ -41,9 +41,14 @@ fn num(v: f64) -> String {
     crate::gcode::num(v)
 }
 
-/// Whether a layer burns with the diode (else the MOPA).
-fn diode(l: &crate::model::Layer) -> bool {
-    l.laser_source.eq_ignore_ascii_case("diode")
+/// A diode laser with a small infrared one beside it (the F1 and F2), not a MOPA or fiber laser with a diode.
+fn mostly_diode(m: &Machine) -> bool {
+    matches!(m.kind, crate::machine::LaserKind::Diode)
+}
+
+/// Whether a layer burns with the diode (else the MOPA, fiber or infrared laser). Unset: the laser's main one.
+fn diode(l: &crate::model::Layer, m: &Machine) -> bool {
+    l.laser_source.eq_ignore_ascii_case("diode") || (l.laser_source.is_empty() && mostly_diode(m))
 }
 
 /// Does the job move the laser's lift? Only where the device says the laser takes it (its `jobZ` option), with Motorized Z on.
@@ -145,8 +150,11 @@ fn motion_gcode(job: &Job, m: &Machine, focus_z: Option<f64>, out: &mut dyn FnMu
         g.push_str(&format!("# {mark} VECTOR HEAD\n# motion_start\nG4P1\n"));
         if uv(m) {
             g.push_str(&format!("G22\nG90\nG0Q{}\n", num(uv_khz(&s.layer))));
-        } else if diode(&s.layer) {
+        } else if diode(&s.layer, m) {
             g.push_str("G21\nG90\n");
+        } else if mostly_diode(m) {
+            // no MOPA, so no pulse width (as the UV's)
+            g.push_str(&format!("G22\nG90\nG0Q{}\n", num(s.layer.frequency_khz.round())));
         } else {
             g.push_str(&format!("G22\nG90\nG0H{}\nG0Q{}\n", num(s.layer.pulse_ns.round()), num(s.layer.frequency_khz.round())));
         }
@@ -293,7 +301,7 @@ fn description(job: &Job, m: &Machine) -> String {
             ));
             continue;
         }
-        let src = if diode(&s.layer) { "blue" } else { "red" };
+        let src = if diode(&s.layer, m) { "blue" } else { "red" };
         if src == "red" { red = true } else { blue = true }
         params.push(format!(
             "{{\"isFill\":{},\"processingType\":\"VECTOR_ENGRAVING\",\"processIgnore\":false,\"speed\":{},\"processingLightSource\":\"{src}\",\"power\":{},\"repeat\":{},\"pulseWidth\":{},\"mopaFrequency\":{},\"materialType\":\"customize\",\"isCompoundPath\":false,\"mergeIdKey\":null,\"layer_id\":{},\"priority_id\":{}}}",
@@ -494,6 +502,24 @@ mod tests {
         let xf = build_xf(&job, &m, None).unwrap();
         let d = String::from_utf8_lossy(&xf);
         assert!(d.contains("\"light\":\"mixed\"") && d.contains("\"processingLightSource\":\"red\"") && d.contains("\"processingLightSource\":\"blue\""), "{d}");
+    }
+
+    #[test]
+    fn an_f1_uses_its_diode_unless_the_layer_says_infrared() {
+        // PiLight#313: an unset layer went to the 2 W infrared laser, with a MOPA's pulse width
+        let mut m = crate::machine::presets().into_iter().find(|m| m.id == "xtool-f1").unwrap();
+        m.kind = crate::machine::LaserKind::Diode;
+        let job = |source: &str| {
+            let layer = crate::model::Layer { laser_source: source.into(), frequency_khz: 65.0, pulse_ns: 200.0, ..Default::default() };
+            let mv = |x: f64, power: f64| crate::plan::Mv { x, y: 50.0, power, feed: 6000.0, rapid: power == 0.0 };
+            Job { sections: vec![crate::plan::Section { layer, depth: 0.0, repeat: 1, moves: vec![mv(40.0, 0.0), mv(60.0, 0.1)].into() }], ..Default::default() }
+        };
+        let blue = gs_motion_gcode(&job(""), &m);
+        assert!(blue.contains("G21\nG90\nG4P1\n") && !blue.contains("G22"), "{blue}");
+        assert!(description(&job(""), &m).contains("\"light\":\"blue\""));
+        let infrared = gs_motion_gcode(&job("mopa"), &m);
+        assert!(infrared.contains("G22\nG90\nG0Q65\n") && !infrared.contains("G0H") && !infrared.contains("G21"), "{infrared}");
+        assert!(description(&job("mopa"), &m).contains("\"light\":\"red\""));
     }
 
     #[test]

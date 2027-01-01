@@ -52,7 +52,7 @@ export interface Layer {
   pulseNs: number;
   /** Inner Engraving: how long the laser fires for each dot, µs */
   dotTime?: number;
-  /** which source burns the layer on lasers with two (xTool F2 Ultra, F1, F1 Ultra): "" / "mopa" = MOPA (fiber, infrared), "diode";
+  /** which source burns the layer on lasers with two (xTool F2 Ultra, F1 Ultra): "" / "mopa" = MOPA or fiber, "diode"; the xTool F1 and F2: "" / "diode", "mopa" = infrared;
    *  BSL cards with a source output: "ir" = infrared, else blue; a Ruida with two tubes: "2", "both", else the first */
   laserSource?: string;
   wobble: boolean;

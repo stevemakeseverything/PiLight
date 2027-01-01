@@ -495,8 +495,8 @@ These settings show only on lasers that use them, mostly galvo lasers (fiber, MO
 
 ### Laser source
 
-**Laser source** shows on lasers with two sources, such as xTool's F2 Ultra, F1 Ultra and F1. Choose which one burns
-this layer: **MOPA (fiber)** (**Fiber / Infrared** on the F1 Ultra and F1) or **Diode (blue)**. The diode has no frequency or pulse width, so those fields hide
+**Laser source** shows on lasers with two sources, such as xTool's F2 Ultra, F1 Ultra, F1 and F2. Choose which one burns
+this layer: **MOPA (fiber)** (**Fiber** on the F1 Ultra, **Infrared** on the F1 and F2) or **Diode (blue)**. The diode has no frequency or pulse width, so those fields hide
 when it's picked.
 
 ### Frequency

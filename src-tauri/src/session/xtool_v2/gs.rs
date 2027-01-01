@@ -74,6 +74,16 @@ pub(crate) fn gs_translate(raw: &serde_json::Value, prev: &mut String, stop_sent
     out
 }
 
+/// A laser that turns a job down says it's armed just before (an F1, PiLight#313). That report is read after the
+/// refusal: it's dropped here, once, so nobody is told to press the button.
+pub(crate) fn drop_refused_ready(refused: &mut bool, evs: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    if !*refused || !evs.iter().any(|e| e.pointer("/data/0/content/action").and_then(|a| a.as_str()) == Some("ready")) {
+        return evs;
+    }
+    *refused = false;
+    vec![]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,6 +130,22 @@ mod tests {
         assert_eq!(seen, ["ready", "start", "pause", "resume", "finish"]);
         // never idle mid-job (the last one is the laser's own "work done" report, saying idle again)
         assert_eq!(states, ["WorkReady", "WorkPlay", "WorkPause", "WorkPlay", "Idle", "Idle"]);
+    }
+
+    /// An F1's reports for a job it turned down (PiLight#313).
+    #[test]
+    fn a_refused_job_is_never_ready() {
+        let armed = serde_json::json!({"url": "/work/mode", "data": {"info": {"mode": "P_WORK", "taskId": "t", "timeUse": 0}}});
+        let (mut prev, mut stop, mut refused) = ("P_IDLE".to_string(), false, true);
+        assert!(drop_refused_ready(&mut refused, gs_translate(&armed, &mut prev, &mut stop)).is_empty());
+        assert!(!refused);
+        // the next job, taken, is ready as usual
+        prev = "P_IDLE".into();
+        assert_eq!(drop_refused_ready(&mut refused, gs_translate(&armed, &mut prev, &mut stop)).len(), 2);
+        // other reports pass while a refusal is remembered
+        let idle = serde_json::json!({"url": "/work/mode", "data": {"info": {"mode": "P_IDLE"}}});
+        refused = true;
+        assert!(!drop_refused_ready(&mut refused, gs_translate(&idle, &mut prev, &mut stop)).is_empty() && refused);
     }
 
     /// Review finding 29: a stopped job's Stop was still remembered when the next job finished.

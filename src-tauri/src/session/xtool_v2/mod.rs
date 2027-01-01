@@ -143,6 +143,7 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
         mode: String::new(),
         lid_open: false,
         awaiting_ready: None,
+        refused: false,
         est_s: 0.0,
         run_start: None,
         paused_at: None,
@@ -183,6 +184,8 @@ pub(super) struct XtoolV2 {
     /// the F2 Ultra's factory camera grid, fetched with the first photo
     gs_grid: Option<(usize, Vec<(f64, f64)>)>,
     gs_stop_sent: bool,
+    /// the last job was turned down, and the laser's "armed" report from just before may still be unread
+    refused: bool,
     /// P-series and F2 Ultra: the lift position Measure last focused at (P-series: thin material is below the 0 mm height)
     measured_lift: Option<f64>,
     /// P3: where the bed was before a photo lowered it, so a frame can go back up there

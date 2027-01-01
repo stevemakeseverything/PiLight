@@ -2,7 +2,7 @@
 //! link alive, and the job's progress by time.
 
 use super::*;
-use super::gs::gs_translate;
+use super::gs::{drop_refused_ready, gs_translate};
 
 /// How long a dropped link keeps trying to come back before the session ends.
 const RECONNECT_FOR: Duration = Duration::from_secs(60);
@@ -97,7 +97,12 @@ impl XtoolV2 {
                     Some("/camera/imu_check_no_limit_trigger") => self.cam_lid = Some(false),
                     _ => {}
                 }
-                let evs = if self.gs { gs_translate(&raw, &mut self.gs_prev, &mut self.gs_stop_sent) } else { vec![raw] };
+                let evs = if self.gs {
+                    let evs = gs_translate(&raw, &mut self.gs_prev, &mut self.gs_stop_sent);
+                    drop_refused_ready(&mut self.refused, evs)
+                } else {
+                    vec![raw]
+                };
                 for v in evs {
                     self.report(h, &v);
                 }

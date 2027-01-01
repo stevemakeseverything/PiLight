@@ -96,6 +96,7 @@ impl XtoolV2 {
     fn send_gs_job(&mut self, h: &Host, job: &pilight_core::plan::Job, machine: &Machine, thickness: f64, task_id: &str) {
         self.stop_failed = None;
         self.gs_stop_sent = false; // a Stop before this job isn't this job's
+        self.refused = false;
         self.est_s = pilight_core::xtool_v2::estimate_seconds(job, machine);
         self.framing = false;
         let tid36 = &task_id[..task_id.len().min(36)];
@@ -148,7 +149,10 @@ impl XtoolV2 {
                     }
                 }
             }
-            Err(e) => h.console("error", format!("Could not send the job: {e}")),
+            Err(e) => {
+                self.refused = true;
+                h.console("error", format!("Could not send the job: {e}"));
+            }
         }
         self.last_heard = Instant::now();
     }
@@ -158,6 +162,7 @@ impl XtoolV2 {
     /// Only if a photo lowered it does it go back up to where it was (`frame_lift`).
     fn send_p3_frame(&mut self, h: &Host, path: &[(f64, f64)], machine: &Machine, thickness: f64) {
         use pilight_core::xtool_p3 as p3;
+        self.refused = false;
         self.gs_stop_sent = false;
         let (before, focus) = (self.lift_before_photo, p3::lift_for_height(p3::job_height(thickness, self.measured_lift)));
         let client = &mut self.client;
@@ -205,6 +210,7 @@ impl XtoolV2 {
         }
         if self.gs {
             // F2 Ultra: the diode traces the outline at once, over and over, until Stop
+            self.refused = false;
             self.gs_stop_sent = false;
             let g = pilight_core::xtool_gs::gs_frame_gcode(shapes, machine);
             match self.client.gs_send_frame(&g) {

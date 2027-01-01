@@ -1079,7 +1079,8 @@ on a real laser yet. Stay at the laser, and start with a small job at low power.
 | CO2 lasers on a Ruida controller | Network (Ethernet), USB, or an `.rd` file on a USB stick | ✓ Cuts and engraves (Monport Effi9S, OMTech SH-G350, OMTech Pronto 35 to 75 and U1). Framing and Current Position may not work right yet. Start stores the job on the laser and you start it at its panel. No grayscale images, motorized Z or rotary yet |
 | xTool D1 / D1 Pro, S1 | Wi-Fi, USB | S1: an owner connected, homed and framed over USB; the jog buttons didn't move it, and no burn has been reported yet. D1: built, not yet tried on the laser |
 | xTool F2 Ultra | Wi-Fi, USB | ✓ Jobs with the MOPA, the diode or both, framing, camera, auto focus |
-| xTool F1 / F1 Ultra | Wi-Fi | ✓ Jobs, framing, pause and stop (an owner's test). The camera photo may still be upside down |
+| xTool F1 Ultra | Wi-Fi | ✓ Jobs, framing, pause and stop (an owner's test). The camera photo may still be upside down |
+| xTool F1 | Wi-Fi | Connects and frames (an owner's test). It doesn't take PiLight's jobs yet |
 | xTool F2 Ultra UV | USB | ✓ Connect, frame, burn. Wi-Fi, camera, focus and images not yet tried |
 | xTool P2 / P2S | Wi-Fi, USB | ✓ Jobs and camera on a P2S |
 | xTool P3 | Wi-Fi | ✓ Jobs (vectors, fills, images), framing, camera, material height |

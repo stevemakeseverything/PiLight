@@ -415,8 +415,8 @@ export const DRIVERS: DriverDescriptor[] = [
         { motion: "galvo", show: ["frequency", "wobble"] },
         // the F2 Ultra: a MOPA and a diode, picked per layer; the MOPA takes a pulse width
         { motion: "galvo", kind: ["mopa"], show: ["qPulse", "laserSource"] },
-        // the F1 Ultra: a fiber laser and a diode; the F1: an infrared one and a diode (PiLight#118)
-        { motion: "galvo", kind: ["fiber"], show: ["laserSource"] },
+        // the F1 Ultra: a fiber laser and a diode; the F1 and F2: a diode and a small infrared one (PiLight#118, #313)
+        { motion: "galvo", kind: ["fiber", "diode"], show: ["laserSource"] },
         // network gantry lasers set the air assist strength per layer
         { motion: "gantry", show: ["airLevel"] },
       ],

@@ -194,7 +194,7 @@ const oldRules = (m: Machine) => {
   // the old tables had no G-code galvos (WeCreat Lumos, 2026-12-06): their controller moves its own mirrors
   const galvo = m.motion === "galvo" && m.controller !== "grbl";
   const jcz = m.controller === "bjjcz";
-  const twoSources = m.controller === "xtool" && m.family === "xtool-v2" && galvo && (m.kind === "mopa" || m.kind === "fiber"); // (fiber: the F1 and F1 Ultra since issue 118)
+  const twoSources = m.controller === "xtool" && m.family === "xtool-v2" && galvo && (m.kind === "mopa" || m.kind === "fiber" || m.kind === "diode"); // (fiber: the F1 Ultra since issue 118; diode: the F1 and F2 since 313)
   return {
     power: !m.fixedPower,
     frequency: jcz || galvo,
@@ -324,14 +324,25 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
 
 // ---- the F1's photo comes out upside down (PiLight#104): its profile turns it, and F1s added before get it with the update
 {
-  const f1Model = () => LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model === "F1 / F1 Ultra")!;
+  const f1Model = () => LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model === "F1 Ultra")!;
   const f1 = { ...fromCatalog(profiles, "xTool", f1Model(), 20)!, id: "laser-f1" };
   ok(f1.options?.photoTurn === "turned", `a new F1 turns its photos (${f1.options?.photoTurn})`);
   const f2u = fromCatalog(profiles, "xTool", LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model === "F2 Ultra")!, 60)!;
   // each layer picks its laser on all three (PiLight#118)
   const picks = (m: Machine) => laserSources(m)?.options.map(([k, l]) => `${k}: ${l}`).join(", ");
-  ok(picks(f1) === "mopa: Fiber / Infrared, diode: Diode (blue)", `F1 / F1 Ultra: each layer picks its laser (${picks(f1)})`);
+  ok(picks(f1) === "mopa: Fiber, diode: Diode (blue)", `F1 Ultra: each layer picks its laser (${picks(f1)})`);
   ok(picks(f2u) === "mopa: MOPA (fiber), diode: Diode (blue)", "F2 Ultra: as before");
+  // the original F1 is a laser of its own (PiLight#313): its blue laser first, and not verified
+  const plain = LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model === "F1")!;
+  const first = fromCatalog(profiles, "xTool", plain, 10)!;
+  ok(picks(first) === "diode: Diode (blue), mopa: Infrared" && laserSources(first)!.of("") === "diode", `F1: blue unless a layer says infrared (${picks(first)})`);
+  ok(!plain.verified && !!f1Model().verified && first.bedW === 115 && f1.bedW === 220, "the F1 isn't verified, the F1 Ultra is, each with its own field");
+  // lasers saved when both were one device become the right one
+  const both = (watts: number) => ({ ...updateFromDevice(profiles, { ...f1, device: undefined, deviceBase: undefined })!.machine, model: "F1 / F1 Ultra", watts, bedW: 115, bedH: 115 }) as Machine;
+  const was = (w: number): Machine => { const m = both(w); return { ...m, device: { ...m.device!, version: "1.0.5" }, deviceBase: { ...m.deviceBase!, bedW: stamp(115), bedH: stamp(115) } }; };
+  const ten = updateFromDevice(profiles, was(10))!.machine, twenty = updateFromDevice(profiles, was(20))!.machine;
+  ok(ten.model === "F1" && ten.device?.id === "com.xtool.f1" && ten.kind === "diode" && ten.bedW === 115, `a saved 10 W one is the F1 (${ten.model}, ${ten.kind}, ${ten.bedW})`);
+  ok(twenty.model === "F1 Ultra" && twenty.device?.id === "com.xtool.f1-f1-ultra" && twenty.kind === "fiber" && twenty.bedW === 220, `a saved 20 W one is the F1 Ultra (${twenty.model}, ${twenty.kind}, ${twenty.bedW})`);
   ok(f2u.options?.photoTurn === "upright", "an F2 Ultra doesn't");
   const adopted = updateFromDevice(profiles, { ...f1, device: undefined })!.machine;
   const { photoTurn: _t, ...before } = adopted.options!;
@@ -808,7 +819,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
     makerApp: (m: Machine) => (m.controller === "xtool" ? "xTool Studio" : null),
     s1: (m: Machine) => xt(m) === "xtool-s1",
     baudField: (m: Machine) => m.controller !== "xtool",
-    sources: (m: Machine) => xt(m) === "xtool-v2" && m.motion === "galvo" && (m.kind === "mopa" || m.kind === "fiber"),
+    sources: (m: Machine) => xt(m) === "xtool-v2" && m.motion === "galvo" && (m.kind === "mopa" || m.kind === "fiber" || m.kind === "diode"),
     plannedJob: (m: Machine, k: string) => (xt(m) === "xtool-v2" && k === "xtool-v2") || k === "usb-galvo",
     fits: (m: Machine, k: string) => (m.controller === "xtool" ? k !== "tcp" : k === "tcp"),
     family: (m: Machine, k: string) => (m.controller === "xtool" && k !== "tcp" ? (k === "xtool-v2" ? "xtool-v2" : "xtool-d") : undefined),
@@ -1026,7 +1037,7 @@ for (const x of LASER_CATALOG.find((c) => c.maker === "xTool")!.models) {
   ok(read({ calibration: false })?.calibration === false && read({})?.calibration === undefined, "any profile can say so");
 }
 // xTool's galvos correct their own lens, and their jobs use none of PiLight's galvo settings: no tests that would do nothing (2026-12-22)
-for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
+for (const name of ["F1", "F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   const g = fromCatalog(profiles, "xTool", LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model === name)!)!;
   const ids = checklistSteps(g).map((x) => x.id);
   ok(!tabsFor(g, false).some((x) => ["lens", "redDot", "timing", "ruler"].includes(x)), `xTool ${name}: no galvo card calibration`);
