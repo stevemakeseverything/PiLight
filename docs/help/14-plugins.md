@@ -30,6 +30,10 @@ These are in the registry now, and all of them are free:
 - **Scales and Dials** draws rulers in centimeters, millimeters or inches, straight scales with your own numbers, gauges, markings for
   knobs, protractors and clock faces, with every mark exactly in its place. Choose the font and the size of the numbers, and whether
   to cut the shape out. For a scale round a cylinder, set the rotary to the same diameter. It needs PiLight 1.6.0 or newer.
+- **Photo Lines** turns a photo into one long line: a spiral, wavy lines, or string art from nail to nail. Select an image in your design, or
+  choose a file in its window. The line makes tighter waves or gets thicker where the photo is dark, and the window shows how it will look on
+  wood or slate. String art can also be made with real thread: you get the holes for the nails and a list of where the thread goes.
+  It needs PiLight 1.6.0 or newer.
 - **Living Hinges** makes plywood, MDF or acrylic bend. Select a shape, or nothing for a new sheet, and say how far and how tightly it
   has to bend: straight or wavy cuts, slots, leaves or crossed cuts fill that stretch of the shape and follow its outline. The spacing is
   worked out for your material, and you can see the sheet bent in 3D. How tightly it bends is an estimate: try a piece on scrap first.
