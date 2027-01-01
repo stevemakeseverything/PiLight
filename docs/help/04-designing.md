@@ -906,9 +906,9 @@ right-clicking.
   new one.
 - **To add a saved design:** click it. It goes in the middle of the work area, and its layers are added if the design
   doesn't have them.
-- **Categories:** choose one under any design, or **New category…** to start one. Once you have a category, a row of
-  buttons above the designs shows everything, one category, or what's in none. With a category showing, click
-  **rename** or **remove** beside its button; removing one keeps its designs in the library.
+- **Categories:** choose one under any design, or **New category…** to start one. Categories and imported libraries
+  are listed down the left of the window; click one to show its designs. **rename** and **remove** are above them.
+  Removing a category keeps its designs in the Art Library.
 - Double-click a name to rename it; click **delete** to remove it from the library. A search box appears once there
   are more than six designs; it looks in names and categories.
 - **Import…** reads a LightBurn art library (.lbart). It becomes a library of the same name. Importing the

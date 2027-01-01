@@ -163,7 +163,7 @@ export function ArtLibrary() {
       </span>
     ));
   const chip = (f: Filter, label: string, count: number, on: boolean) => (
-    <button className={`art-chip${on ? " on" : ""}`} aria-pressed={on} onClick={() => pick(f)}>{label} <span>{count}</span></button>
+    <button className={`art-lib${on ? " on" : ""}`} aria-pressed={on} title={label} onClick={() => pick(f)}><span className="art-lib-name">{label}</span> <span>{count}</span></button>
   );
   return (
     <div className="modal-back" onMouseDown={(ev) => ev.target === ev.currentTarget && close()}>
@@ -183,13 +183,16 @@ export function ArtLibrary() {
             <button className="btn small" disabled={!!artImport} onClick={() => void importLbartFolder()} title={t("Every LightBurn art library (.lbart) in a folder and the folders inside it")}>{t("Import folder…")}</button>
           </div>
           {artImport && <div className="muted-text" role="status">{t("Importing {done} of {total}…", { done: artImport.done + 1, total: artImport.total })}</div>}
+          <div className="art-split">
           {cats.length > 0 && (
-            <div className="art-cats">
+            <div className="art-libs">
               {chip({ kind: "all" }, libs.length ? t("My art") : t("All"), entries.length, filter.kind === "all")}
-              {cats.map((c) => <Fragment key={c.name}>{chip({ kind: "one", name: c.name }, c.name, c.count, one === c.name)}{one === c.name && catTools}</Fragment>)}
+              {cats.map((c) => <Fragment key={c.name}>{chip({ kind: "one", name: c.name }, c.name, c.count, one === c.name)}</Fragment>)}
               {loose > 0 && chip({ kind: "none" }, t("No category"), loose, filter.kind === "none")}
             </div>
           )}
+          <div className="art-main">
+          {one !== null && <div className="art-shelf"><strong>{one}</strong>{catTools}</div>}
           {here.length > 6 && <input placeholder={t("Search {length} designs…", { length: String(here.length) })} value={q} onChange={(ev) => setQ(ev.target.value)} />}
           {!entries.length && !libs.length ? (
             <div className="muted-text art-empty">{t("Nothing saved yet. Select a logo, jig, border or anything you reuse, give it a name above, and save it — it'll be here in every project, with its layer settings.")}</div>
@@ -220,6 +223,8 @@ export function ArtLibrary() {
               {!shown.length && <div className="muted-text">{q ? <>{t("Nothing matches “")}{q}”.</> : t("Pick a library above to see its designs.")}</div>}
             </div>
           )}
+          </div>
+          </div>
         </div>
         <footer>
           <span className="muted-text">{t("Click a design to add it · double-click a name to rename")}</span>
