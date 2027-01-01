@@ -27,6 +27,9 @@ These are in the registry now, and all of them are free:
   material is, and turn and scale the model while you watch. Every layer becomes a part to cut, with a number and a line that shows
   where the next layer goes. Dowels or slotted ribs cut from the same sheet hold the layers together. To use less material, keep only
   every second, third or fourth layer: the gaps are even and the model keeps its height. It needs PiLight 1.6.0 or newer.
+- **Scales and Dials** draws rulers in centimeters, millimeters or inches, straight scales with your own numbers, gauges, markings for
+  knobs, protractors and clock faces, with every mark exactly in its place. Choose the font and the size of the numbers, and whether
+  to cut the shape out. For a scale round a cylinder, set the rotary to the same diameter. It needs PiLight 1.6.0 or newer.
 - **More Boxes** adds boxes to the Box Maker: with a hinged lid, a drawer in a sleeve, a small-parts tray, any number of sides, a
   heart, and a bin and a tool holder for the wall. Try the hinge, the drawer and the bent walls on scrap first.
 - **Color Split** turns an image with a few flat colors, such as a logo, into clean shapes, with each color on a layer of its own. It
