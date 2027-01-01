@@ -3,8 +3,8 @@ import * as THREE from "three";
 import { drawPath } from "../lib/plugins/gate";
 import type { Plate } from "../lib/plugins/form";
 
-/** two kinds of wood in turn, so each sheet can be told from the next */
-const WOOD = [0xd9ac78, 0xc8935f], EDGE = 0x5a3d22, MARK = 0x3b2412;
+/** two kinds of wood in turn, so each sheet can be told from the next, and one for those that stand */
+const WOOD = [0xd9ac78, 0xc8935f, 0xa87243], EDGE = 0x5a3d22, MARK = 0x3b2412;
 type Ring = { pts: THREE.Vector2[]; box: THREE.Box2; size: number };
 
 /** What a plate's path draws, y to the back; lines that aren't closed have no area */
@@ -34,27 +34,31 @@ function areas(rings: THREE.Vector2[][]): { edge: THREE.Vector2[]; holes: THREE.
 /** The box round all of them */
 export function plateBox(plates: readonly Plate[], rings: ReturnType<typeof ringsOf>[]): THREE.Box3 {
   const b = new THREE.Box3();
-  plates.forEach((p, i) => { for (const r of rings[i]) for (const q of r.pts) { b.expandByPoint(new THREE.Vector3(q.x, q.y, p.z)); b.expandByPoint(new THREE.Vector3(q.x, q.y, p.z + p.thick)); } });
+  plates.forEach((p, i) => { for (const r of rings[i]) for (const q of r.pts) for (const up of [0, p.thick]) b.expandByPoint(p.x == null ? new THREE.Vector3(q.x, q.y, p.z + up) : new THREE.Vector3(p.x + up, -q.x, q.y)); });
   return b;
 }
 
 /** All of them, in a few pieces for the graphics card however many there are */
 export function platesOf(plates: readonly Plate[], rings: ReturnType<typeof ringsOf>[]): THREE.Group {
-  const g = new THREE.Group(), faces: number[][] = [[], []], edges: number[] = [], marks: number[] = [];
-  const line = (to: number[], pts: THREE.Vector2[], z: number, closed: boolean) => { for (let i = closed ? 0 : 1; i < pts.length; i++) { const a = pts[(i + pts.length - 1) % pts.length], b = pts[i]; to.push(a.x, a.y, z, b.x, b.y, z); } };
+  const g = new THREE.Group(), faces: number[][] = [[], [], []], edges: number[] = [], marks: number[] = [];
+  // a standing one is drawn lying down and put upright
+  let upright: number | null = null;
+  const put = (to: number[], x: number, y: number, z: number) => { if (upright == null) to.push(x, y, z); else to.push(upright + z, -x, y); };
+  const line = (to: number[], pts: THREE.Vector2[], z: number, closed: boolean) => { for (let i = closed ? 0 : 1; i < pts.length; i++) { const a = pts[(i + pts.length - 1) % pts.length], b = pts[i]; put(to, a.x, a.y, z); put(to, b.x, b.y, z); } };
   plates.forEach((p, k) => {
-    const to = faces[k % 2], low = p.z, high = p.z + p.thick;
+    upright = p.x;
+    const to = faces[p.x == null ? k % 2 : 2], low = p.x == null ? p.z : 0, high = low + p.thick;
     for (const { edge, holes } of areas(rings[k].filter((r) => r.closed).map((r) => r.pts))) {
       // three.js wants the edge one way round and the holes the other
       if (THREE.ShapeUtils.area(edge) < 0) edge.reverse();
       for (const h of holes) if (THREE.ShapeUtils.area(h) > 0) h.reverse();
       const pts = [edge, ...holes].flat();
       for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(edge, holes)) {
-        to.push(pts[a].x, pts[a].y, high, pts[b].x, pts[b].y, high, pts[c].x, pts[c].y, high);
-        to.push(pts[a].x, pts[a].y, low, pts[c].x, pts[c].y, low, pts[b].x, pts[b].y, low);
+        for (const i of [a, b, c]) put(to, pts[i].x, pts[i].y, high);
+        for (const i of [a, c, b]) put(to, pts[i].x, pts[i].y, low);
       }
       for (const r of [edge, ...holes]) {
-        for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; to.push(a.x, a.y, low, b.x, b.y, low, b.x, b.y, high, a.x, a.y, low, b.x, b.y, high, a.x, a.y, high); }
+        for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; put(to, a.x, a.y, low); put(to, b.x, b.y, low); put(to, b.x, b.y, high); put(to, a.x, a.y, low); put(to, b.x, b.y, high); put(to, a.x, a.y, high); }
         line(edges, r, high, true);
         line(edges, r, low, true);
       }

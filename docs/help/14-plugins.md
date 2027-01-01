@@ -24,8 +24,9 @@ These are in the registry now, and all of them are free:
 - **Map Maker** makes a map of any place to cut or engrave: mountains and islands in layers, cities with land, water, parks and roads
   on sheets of their own, or a flat map. It needs PiLight 1.4.0 or newer, and the internet while you make the map.
 - **Stacked Layers** builds a 3D model from flat sheets. Drop in an STL, OBJ, PLY, GLB, FBX, STEP or IGES file, say how thick your
-  material is, and turn and scale the model while you watch. Every layer becomes a part to cut, with a number, holes for dowels and a
-  line that shows where the next layer goes. It needs PiLight 1.6.0 or newer.
+  material is, and turn and scale the model while you watch. Every layer becomes a part to cut, with a number and a line that shows
+  where the next layer goes. Dowels or slotted ribs cut from the same sheet hold the layers together. To use less material, keep only
+  every second, third or fourth layer: the gaps are even and the model keeps its height. It needs PiLight 1.6.0 or newer.
 - **More Boxes** adds boxes to the Box Maker: with a hinged lid, a drawer in a sleeve, a small-parts tray, any number of sides, a
   heart, and a bin and a tool holder for the wall. Try the hinge, the drawer and the bent walls on scrap first.
 - **Color Split** turns an image with a few flat colors, such as a logo, into clean shapes, with each color on a layer of its own. It

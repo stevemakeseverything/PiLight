@@ -291,6 +291,7 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
     {
       const plates = (x: unknown) => { try { return readPreview({ scene: { plates: [x] } }).scene?.plates; } catch { return null; } };
       check(plates({ d: "M0 0L10 0L10 10Z", thick: 3 })?.[0].z === 0 && plates({ d: "M0 0L10 0L10 10Z", z: 6, thick: 3, lines: "M1 1L2 2" })?.[0].lines === "M1 1L2 2", "a 3D view can show sheets of material");
+      check(plates({ d: "M0 0L10 0L10 -10Z", x: 5, thick: 3 })?.[0].x === 5 && !plates({ d: "M0 0L10 0L10 -10Z", x: 5, z: 0, thick: 3 }), "and sheets that stand upright");
       check(!plates({ d: "<script>", thick: 3 }) && !plates({ d: "M0 0L1 1", thick: 0 }) && !plates({ d: "M0 0L1 1", thick: 3, color: "red" }) && !plates({ d: "M0 0" + "L1 1".repeat(600_000), thick: 3 }), "sheets that can't be drawn are refused");
     }
   }
