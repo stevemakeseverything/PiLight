@@ -113,6 +113,9 @@ const TAB_LABEL: Record<Tab, () => string> = {
   rotaryLine: () => t("Rotary position"),
 };
 
+/** Closes the window as its Done does (its page goes, and the design is back in front); for Align camera's Add to Project. */
+export const calibration = { done: async () => {} };
+
 export function CalibrateDialog() {
   const open = useStore((s) => s.calibrateOpen);
   const m = useStore((s) => s.machine);
@@ -143,6 +146,7 @@ export function CalibrateDialog() {
     }
     setState({ calibrateOpen: false });
   };
+  calibration.done = done;
 
   return (
     <div className="modal-back">

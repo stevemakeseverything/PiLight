@@ -38,6 +38,30 @@ export function withOnlySquares(m: Machine, area?: SquareArea): Doc {
   return { ...doc, layers: [layer], items: doc.items.filter((i) => i.layerId === layer.id) };
 }
 
+/** Add to Project (PiLight#315): the squares on a layer of the design, to frame and engrave one at a time. The layer has
+ *  a name of its own, so nothing here ever takes the design's page for the calibration one (and clears it). */
+export const PROJECT_SQUARES = "Camera squares";
+export function addSquares(doc: Doc, m: Machine, area: SquareArea, like?: Layer): { doc: Doc; added: string[] } {
+  const layer: Layer = { ...(like ?? squaresLayer(m)), id: newId(), name: PROJECT_SQUARES };
+  const items = squareItems(m, layer.id, area);
+  return { doc: { ...doc, layers: [...doc.layers, layer], items: [...doc.items, ...items] }, added: items.map((i) => i.id) };
+}
+
+/** Where this laser's squares were last set to go, for its bed: they may be engraved from the design, and looked for in
+ *  the photo another day. */
+const areaKey = (m: Pick<Machine, "id" | "bedW" | "bedH">) => `pilight.squares.${m.id}.${m.bedW}x${m.bedH}`;
+export function keepArea(m: Pick<Machine, "id" | "bedW" | "bedH">, a: SquareArea) {
+  try { localStorage.setItem(areaKey(m), JSON.stringify(a)); } catch { /* kept while the window is open */ }
+}
+export function keptArea(m: Pick<Machine, "id" | "bedW" | "bedH">): SquareArea | null {
+  try {
+    const a = JSON.parse(localStorage.getItem(areaKey(m)) ?? "null");
+    if (a === "sheet" || a === "half" || a === "whole") return a;
+    if (a && [a.w, a.h].every((v) => typeof v === "number" && v > 0)) return { w: a.w, h: a.h };
+  } catch { /* none kept */ }
+  return null;
+}
+
 // ---- the ruler test (gantries without a camera that can measure the burn; the user, 2026-12-08): one outlined square
 // in the bed's middle, measured with a ruler, gives Scale X / Y
 

@@ -266,9 +266,10 @@ up with where the laser burns, so photos on the canvas show exactly where things
    PiLight spreads the squares over **The whole work area** instead: lay a piece of black paper or card under each of
    the nine places shown. If the camera's image cuts off a side of the bed, make **Width between the outer squares** or
    **Height between the outer squares** smaller first, so the camera sees all nine. Change the speed and power if they don't suit your laser, then press **Run**. PiLight
-   engraves nine small squares.
-4. Press **Squares are engraved — take photo**. PiLight finds the squares by itself. If it needs help, click the
-   centre of each square in turn as it asks.
+   engraves nine small squares. To place and engrave them one at a time, press **Add to Project** instead (see
+   [Engraving the squares from your project](07-camera.md#engraving-the-squares-from-your-project)).
+4. Press **Squares are engraved — take photo**, and check the photo. Then press **Find Squares**, and PiLight finds them
+   by itself. If it needs help, click the center of each square in turn as it asks.
 5. Press **Check alignment**. PiLight shows the accuracy (average and worst square). Leave **Correct lens distortion
    automatically** on unless the fit is poor.
 6. Press **Save alignment**. Your own design isn't touched.

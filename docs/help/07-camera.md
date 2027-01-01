@@ -77,16 +77,33 @@ For a camera you've added, open **Tools ▸ Calibrate Laser… ▸ Camera** and 
 2. **Engrave squares**: lay a letter sheet (8.5 × 11 in) of black scratch paper landscape, close to the middle of the
    bed, and focus the laser on it. Change the speed and power if they don't suit your laser, then press
    **Run**. PiLight engraves nine small squares; your own design isn't touched. When they're done, press
-   **Squares are engraved — take photo**.
-3. **Find squares**: PiLight finds the squares in the image by itself. If it can't, click the centre of each
-   square in order, as the window asks (the pointer is a magnifier: put its cross on the middle). **Undo last** takes back a click and
-   **Retake** takes a new image. Then press **Check alignment**.
+   **Squares are engraved — take photo**. To engrave them one at a time instead, press **Add to Project** (see
+   [Engraving the squares from your project](#engraving-the-squares-from-your-project)).
+3. **Find squares**: look at the photo first. **Retake** takes a new one, as often as you like. When all nine squares are
+   in it and sharp, press **Find Squares**, and PiLight finds them by itself. On a slow computer that can take half a
+   minute. If it can't find them, or you'd rather do it yourself, click the center of each square in order, as the window
+   asks (the pointer is a magnifier: put its cross on the middle). **Undo last** takes back a click. Then press
+   **Check alignment**.
 4. **Check**: the window shows how accurate the fit is (excellent, good or poor). Leave
    **Correct lens distortion automatically** on unless you know better, then press
    **Save alignment**.
 
 > **Note:** The camera must not move after you line it up. Line it up again if you bump it or change the lid
 > height.
+
+#### Engraving the squares from your project
+
+On a large bed it helps to place the scraps one by one. In step 2, press **Add to Project**: the window closes, and the
+nine squares and their small marker are in your design, on a layer called **Camera squares**.
+
+1. Set **Start from** to **Absolute** in the Job pane, and leave the squares where they are: PiLight expects them there.
+2. Select one square, turn on **Selected only** in the Job pane, and press **Frame** to see where its scrap goes. Then
+   engrave it, and do the same for the others. Take the small marker along with square 1, which it sits next to. You can
+   change the layer's settings, or cut the outlines instead.
+3. Go back to **Tools ▸ Calibrate Laser… ▸ Camera**, press **Align the camera…**, then **Next** and **Squares are
+   engraved — take photo**. PiLight remembers how far apart you set the squares.
+
+You can delete the **Camera squares** layer afterward.
 
 > **Note:** If a USB camera's image misses part of the bed, choose a 4:3 **Image size** in **Align camera**, such as
 > 2592 × 1944. Many cameras see more of the bed with it. Line the camera up again after changing the size.

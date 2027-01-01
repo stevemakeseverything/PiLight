@@ -5,7 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { autoLens as findLens, calibrate, type CameraCalib } from "../lib/camera";
 import { bigBed, findSquares, spreadRange, squareLayout, type SquareArea } from "../lib/camSquares";
 import { startJob, stopLaser } from "../lib/actions";
-import { SQUARES_LAYER, withOnlySquares } from "../lib/alignSquares";
+import { SQUARES_LAYER, addSquares, keepArea, keptArea, withOnlySquares } from "../lib/alignSquares";
 import { NET, PHOTO, XTOOL_CAM, cameraError, cameraSize, openCameraSizes, closeCamera, freshFrame, openDeviceId, parkVideo, setCameraSize, grabFrame, isNet, isStill, netUrl, snapNet, lastBlobs, listCameras, surveyXtool, loadPhoto, openCamera, refreshXtool, saveCalibs, snapXtool, sourceElement, updateOverlay } from "../lib/cameraRuntime";
 import { sizeLabel, sizesFor } from "../lib/cameraSizes";
 import { X1_SURVEY_V, x1CalibAt, x1ModelFromBlobs, x1Place, x1Predict } from "../lib/xcamAlign";
@@ -13,7 +13,7 @@ import { capsFor } from "../lib/caps";
 import { Num, PopSelect } from "./fields";
 import { commit, getState, setState, toast, useStore } from "../lib/store";
 import type { Layer, Pt } from "../lib/types";
-import { BurnFields } from "./CalibrateDialog";
+import { BurnFields, calibration } from "./CalibrateDialog";
 import { Toggle } from "./fields";
 import { bedUpX, bedUpY } from "../lib/coords";
 import { fmtLenU } from "../lib/units";
@@ -29,6 +29,8 @@ export function CameraAlign() {
   const xtoolCam = useStore((s) => capsFor(s.machine).camera === "head");
   const [snapping, setSnapping] = useState(false);
   const [learning, setLearning] = useState(false);
+  /** looking for the squares in the photo */
+  const [looking, setLooking] = useState(false);
   /** what a long X1 task is doing right now (shown next to a spinner) */
   const [stage, setStage] = useState("");
   const hasMarkers = useStore((s) => !!(s.machine && s.cameraCalibs[s.machine.id]?.x1));
@@ -76,10 +78,17 @@ export function CameraAlign() {
     if (m && doc.layers.some((l) => l.name === SQUARES_LAYER)) commit(withOnlySquares(m, a), { selection: [] });
   };
 
+  /** …as the user sets it: kept, for squares engraved from the design and photographed later */
+  const setSquares = (a: SquareArea) => {
+    pickArea(a);
+    if (machine) keepArea(machine, a);
+  };
+
   useEffect(() => {
     if (!openState) return;
     setStep("source");
-    pickArea(getState().machine && bigBed(getState().machine!) ? "whole" : "sheet");
+    const m0 = getState().machine;
+    pickArea(m0 && bigBed(m0) ? keptArea(m0) ?? "whole" : "sheet");
     setClicks([]);
     setFrame(null);
     setErr("");
@@ -168,6 +177,16 @@ export function CameraAlign() {
   const setLayer = (patch: Partial<Layer>) => {
     const doc = getState().doc;
     commit({ ...doc, layers: doc.layers.map((l) => (l.name === SQUARES_LAYER ? { ...l, ...patch } : l)) });
+  };
+
+  /** The squares into the design, to frame and engrave there one at a time (PiLight#315); then this window again */
+  const addToProject = async () => {
+    const like = squares;
+    setState({ cameraAlignOpen: false });
+    await calibration.done();
+    const { doc, added } = addSquares(getState().doc, machine, area, like);
+    commit(doc, { selection: added });
+    toast(t("Added the squares to your project. Leave them where they are and engrave them with Start from set to Absolute. Then go to Tools ▸ Calibrate Laser… ▸ Camera for the photo."), "info", Infinity);
   };
 
   const useCamera = async (rawId: string) => {
@@ -267,7 +286,20 @@ export function CameraAlign() {
     const f = grabFrame();
     if (!f) return setErr(t("No image yet — pick a camera or a photo first."));
     setFrame(f);
-    const found = layout ? findSquares(f, layout) : { error: "" };
+    setHover(null);
+    setClicks([]);
+    setErr("");
+    setStep("click");
+  };
+
+  /** Looks for the squares in the photo: on its own button, as it can take half a minute on a slow computer (PiLight#315) */
+  const find = async () => {
+    if (!frame || !layout) return;
+    setErr("");
+    setLooking(true);
+    await new Promise((r) => setTimeout(r, 60)); // the button shows it's working first
+    let found: ReturnType<typeof findSquares>;
+    try { found = findSquares(frame, layout); } finally { setLooking(false); }
     if ("error" in found && "cut" in found && found.cut) {
       // nothing to click: back to where the squares are set
       setClicks([]);
@@ -276,7 +308,6 @@ export function CameraAlign() {
     } else if ("error" in found) {
       setClicks([]);
       setErr(t("{error} Or click the squares' centres yourself.", { error: String(found.error) }));
-      setStep("click");
     } else {
       setErr("");
       setClicks(found.centres);
@@ -292,6 +323,7 @@ export function CameraAlign() {
     const p = toImage(e);
     // click near an existing mark moves it; otherwise place the next one
     const near = clicks.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < frame!.width / 60);
+    if (looking) return;
     if (near >= 0) setClicks(clicks.map((q, i) => (i === near ? p : q)));
     else if (clicks.length < N) setClicks([...clicks, p]);
   };
@@ -480,7 +512,7 @@ export function CameraAlign() {
               {big && (
                 <div className="row">
                   <span>{t("Squares over")}</span>
-                  <PopSelect className="auto" value={wide} disabled={running} onChange={(v) => pickArea(v as SquareArea)} options={[{ value: "whole", label: t("The whole work area") }, { value: "half", label: t("Half of the work area") }, { value: "sheet", label: t("A letter sheet in the middle") }]} />
+                  <PopSelect className="auto" value={wide} disabled={running} onChange={(v) => setSquares(v as SquareArea)} options={[{ value: "whole", label: t("The whole work area") }, { value: "half", label: t("Half of the work area") }, { value: "sheet", label: t("A letter sheet in the middle") }]} />
                 </div>
               )}
               {big && wide === "whole" && layout && spread && (
@@ -490,7 +522,7 @@ export function CameraAlign() {
                     return (
                       <label key={k} className="field">
                         <span className="field-label">{k === "w" ? t("Width between the outer squares:") : t("Height between the outer squares:")}{" "}{bidi(fmtLenU(now[k], getState().units, getState().units === "in" ? 1 : 0))}</span>
-                        <input type="range" disabled={running} min={spread.min[k]} max={spread.max[k]} step={10} value={now[k]} onChange={(e) => pickArea({ ...now, [k]: parseFloat(e.target.value) })} />
+                        <input type="range" disabled={running} min={spread.min[k]} max={spread.max[k]} step={10} value={now[k]} onChange={(e) => setSquares({ ...now, [k]: parseFloat(e.target.value) })} />
                       </label>
                     );
                   })}
@@ -514,7 +546,7 @@ export function CameraAlign() {
                   : <button className="btn go" disabled={!connected || !squares} onClick={() => startJob()}>{t("Run")}</button>}
                 {!connected && <span className="muted-text">{t("Connect to the laser first, then calibrate it.")}</span>}
               </div>
-              <p className="muted-text">{t("Already engraved the squares? Skip straight to the next step. PiLight finds them in the image by itself.")}</p>
+              <p className="muted-text">{t("Already engraved the squares? Skip straight to the next step.")}</p>
               <svg viewBox={`0 0 ${machine.bedW} ${machine.bedH}`} className="bed-mini">
                 <rect width={machine.bedW} height={machine.bedH} style={{ fill: "var(--bed)", stroke: "var(--grid-major)" }} />
                 {layout?.piece && bedMarks.map((p, i) => <rect key={i} x={p.x - layout.piece! / 2} y={p.y - layout.piece! / 2} width={layout.piece} height={layout.piece} style={{ fill: "#222", stroke: "var(--grid-major)" }} />)}
@@ -530,13 +562,14 @@ export function CameraAlign() {
           )}
           {step === "click" && frame && (
             <div className="click-wrap">
+              {!clicks.length && !err && <div className="muted-text">{t("Are all nine squares in the photo, and sharp? Then press Find Squares, or click their centers yourself.")}{device !== PHOTO && ` ${t("If not, press Retake.")}`}</div>}
               <div className="click-guide">
                 {nextMark ? (
                   <>{t("Click the centre of square")}{" "}<b>{clicks.length + 1}</b> <span className="muted-text">({getState().units === "in" ? t("{v}, {v2} in", { v: String((bedUpX(nextMark.x) / 25.4).toFixed(2)), v2: String((bedUpY(nextMark.y) / 25.4).toFixed(2)) }) : t("{v}, {v2} mm", { v: String(bedUpX(nextMark.x).toFixed(0)), v2: String(bedUpY(nextMark.y).toFixed(0)) })}{" "}{t("on the bed)")}</span></>
                 ) : (
                   <>{t("All")}{" "}{N}{" "}{t("squares placed — click near one to move it, or continue.")}</>
                 )}
-                <button className="link-btn" disabled={!clicks.length} onClick={() => setClicks(clicks.slice(0, -1))}>{t("Undo last")}</button>
+                <button className="link-btn" disabled={!clicks.length || looking} onClick={() => setClicks(clicks.slice(0, -1))}>{t("Undo last")}</button>
               </div>
               {big && <div className="muted-text">{t("Is a square cut off by the image's edge? Don't guess where its centre is: go back, make the width or height smaller and engrave the squares again.")}</div>}
               <div className="pic-holder">
@@ -568,7 +601,8 @@ export function CameraAlign() {
           {err && <div className="warning">⚠ {err}</div>}
         </div>
         <footer>
-          {step !== "source" && <button className="btn" disabled={running} onClick={() => setStep(step === "result" ? "click" : step === "click" ? "marks" : "source")}>{t("Back")}</button>}
+          {step !== "source" && <button className="btn" disabled={running || looking} onClick={() => setStep(step === "result" ? "click" : step === "click" ? "marks" : "source")}>{t("Back")}</button>}
+          {step === "marks" && <button className="btn" disabled={running || snapping || !squares} onClick={addToProject} title={t("Put the squares in your project instead, to frame and engrave them one at a time")}>{t("Add to Project")}</button>}
           <span className="spacer" />
           {step === "source" && device === XTOOL_CAM && !!profile && (
             <>
@@ -580,8 +614,9 @@ export function CameraAlign() {
           {step === "marks" && <button className="btn primary" disabled={snapping || running} onClick={capture}>{snapping ? <><span className="spinner" />{t("Taking a photo…")}</> : t("Squares are engraved — take photo")}</button>}
           {step === "click" && (
             <>
-              {device !== PHOTO && <button className="btn" disabled={snapping} onClick={capture}>{snapping ? <><span className="spinner" />{t("Taking a photo…")}</> : t("Retake")}</button>}
-              <button className="btn primary" disabled={clicks.length !== N} onClick={() => setStep("result")}>{t("Check alignment")}</button>
+              {device !== PHOTO && <button className="btn" disabled={snapping || looking} onClick={capture}>{snapping ? <><span className="spinner" />{t("Taking a photo…")}</> : t("Retake")}</button>}
+              <button className={clicks.length ? "btn" : "btn primary"} disabled={snapping || looking} onClick={find}>{looking ? <><span className="spinner" />{t("Looking…")}</> : t("Find Squares")}</button>
+              <button className={clicks.length ? "btn primary" : "btn"} disabled={clicks.length !== N || looking} onClick={() => setStep("result")}>{t("Check alignment")}</button>
             </>
           )}
           {step === "result" && <button className="btn go" disabled={!result || "error" in result} onClick={saveCalib}>{t("Save alignment")}</button>}
