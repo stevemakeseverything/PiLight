@@ -210,7 +210,7 @@ fn pdf_multi_page_selection() {
     assert!(near(a.width_mm, 25.4, 0.01), "page 1 {}", a.width_mm);
     assert!(a.warnings.iter().any(|w| w.contains("page 1 of 3")), "{:?}", a.warnings);
     let e = import::pdf::import(&buf, 2).unwrap_err();
-    assert!(e.contains("No vector shapes"), "{e}");
+    assert!(e.contains("No shapes or images"), "{e}");
     let c = import::pdf::import(&buf, 3).unwrap();
     assert!(near(c.width_mm, 50.8, 0.01), "page 3 {}", c.width_mm);
     assert!(import::pdf::import(&buf, 4).unwrap_err().contains("no page 4"));
@@ -280,4 +280,223 @@ fn dxf_colors_are_kept_apart() {
     got.sort();
     let want = [("0", "#000000"), ("0", "#00ff00"), ("0", "#ff8000"), ("ENGRAVE", "#0000ff"), ("ENGRAVE", "#ff0000")].map(|(a, b)| (a.to_string(), b.to_string()));
     assert_eq!(got, want);
+}
+
+// ---- images in a PDF (PiLight#300) ----
+
+/// A one-page PDF of 612 × 792 pt with these objects by name, drawn by `content`.
+fn pdf_with(xobjects: Vec<(&str, Stream)>, content: &str, page: lopdf::Dictionary) -> Vec<u8> {
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
+    let mut names = dictionary! {};
+    for (n, s) in xobjects {
+        let id = doc.add_object(s);
+        names.set(n, id);
+    }
+    let c = doc.add_object(Stream::new(dictionary! {}, content.as_bytes().to_vec()));
+    let mut p = dictionary! { "Type" => "Page", "Parent" => pages_id, "Contents" => c, "Resources" => dictionary! { "XObject" => names }, "MediaBox" => vec![i(0), i(0), i(612), i(792)] };
+    page.iter().for_each(|(k, v)| p.set(k.clone(), v.clone()));
+    let p = doc.add_object(p);
+    doc.objects.insert(pages_id, Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => vec![p.into()], "Count" => 1 }));
+    let cat = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", cat);
+    let mut buf = Vec::new();
+    doc.save_to(&mut buf).unwrap();
+    buf
+}
+fn pdf_picture(w: i64, h: i64, bits: i64, cs: impl Into<Object>, data: Vec<u8>) -> Stream {
+    Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => w, "Height" => h, "BitsPerComponent" => bits, "ColorSpace" => cs.into() }, data)
+}
+fn with(mut s: Stream, key: &str, v: impl Into<Object>) -> Stream {
+    s.dict.set(key, v.into());
+    s
+}
+fn seen(r: &import::Imported, n: usize) -> image::RgbaImage {
+    use base64::Engine;
+    image::load_from_memory(&base64::engine::general_purpose::STANDARD.decode(&r.pictures[r.images[n].picture].b64).unwrap()).unwrap().to_rgba8()
+}
+fn px(im: &image::RgbaImage) -> Vec<[u8; 4]> {
+    im.pixels().map(|p| p.0).collect()
+}
+/// the one image of a PDF drawn 72 pt square
+fn one(s: Stream) -> image::RgbaImage {
+    let r = import::pdf::import(&pdf_with(vec![("A", s)], "q 72 0 0 72 72 72 cm /A Do Q", dictionary! {}), 1).unwrap();
+    assert_eq!(r.images.len(), 1, "{:?}", r.warnings);
+    seen(&r, 0)
+}
+const R: [u8; 4] = [255, 0, 0, 255];
+const G: [u8; 4] = [0, 255, 0, 255];
+const B: [u8; 4] = [0, 0, 255, 255];
+const W: [u8; 4] = [255; 4];
+const K: [u8; 4] = [0, 0, 0, 255];
+/// red, green / blue, white
+const FOUR: [u8; 12] = [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255];
+
+#[test]
+fn pdf_images_land_where_the_page_has_them() {
+    // a 1 in square at (72, 72), and an image 2 × 1 in with its lower left corner at (144, 144)
+    let pic = || pdf_picture(2, 2, 8, "DeviceRGB", FOUR.to_vec());
+    let r = import::pdf::import(&pdf_with(vec![("A", pic())], "72 72 72 72 re S q 144 0 0 72 144 144 cm /A Do Q", dictionary! {}), 1).unwrap();
+    assert!(near(r.width_mm, 76.2, 0.01) && near(r.height_mm, 50.8, 0.01), "{} × {}", r.width_mm, r.height_mm);
+    assert_eq!((r.groups.len(), r.images.len(), r.pictures.len()), (1, 1, 1));
+    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+    let m = r.images[0].m;
+    for (v, want) in [(m.a, 50.8), (m.b, 0.0), (m.c, 0.0), (m.d, 25.4), (m.e, 25.4), (m.f, 0.0)] {
+        assert!(near(v, want, 0.01), "{m:?}");
+    }
+    assert!(r.images[0].clip.is_empty());
+    assert_eq!(px(&seen(&r, 0)), [R, G, B, W], "top row first");
+
+    // alone on a page, turned a quarter to the left, and the same one again
+    let r = import::pdf::import(&pdf_with(vec![("A", pic())], "q 0 72 -72 0 172 100 cm /A Do Q q 72 0 0 72 172 100 cm /A Do Q", dictionary! {}), 1).unwrap();
+    assert_eq!((r.groups.len(), r.images.len(), r.pictures.len()), (0, 2, 1));
+    let m = r.images[0].m;
+    // its top edge runs up the left side
+    assert!(near(m.a, 0.0, 0.01) && near(m.b, -25.4, 0.01) && near(m.c, 25.4, 0.01) && near(m.e, 0.0, 0.01) && near(m.f, 25.4, 0.01), "{m:?}");
+
+    // a page that's shown turned to the right: the image's top edge runs down the right side
+    let r = import::pdf::import(&pdf_with(vec![("A", pic())], "q 72 0 0 144 100 100 cm /A Do Q", dictionary! { "Rotate" => 90 }), 1).unwrap();
+    assert!(near(r.width_mm, 50.8, 0.01) && near(r.height_mm, 25.4, 0.01));
+    let m = r.images[0].m;
+    assert!(near(m.b, 25.4, 0.01) && near(m.c, -50.8, 0.01) && near(m.e, 50.8, 0.01) && near(m.f, 0.0, 0.01), "{m:?}");
+
+    // small for a preview
+    let big = pdf_picture(900, 300, 8, "DeviceGray", vec![128; 900 * 300]);
+    let r = import::pdf::import_sized(&pdf_with(vec![("A", big)], "q 72 0 0 72 0 0 cm /A Do Q", dictionary! {}), 1, Some(90)).unwrap();
+    assert_eq!(seen(&r, 0).dimensions(), (90, 30));
+}
+
+#[test]
+fn pdf_images_are_cropped_as_on_the_page() {
+    let pic = || pdf_picture(2, 2, 8, "DeviceRGB", FOUR.to_vec());
+    let go = |c: &str| import::pdf::import(&pdf_with(vec![("A", pic())], c, dictionary! {}), 1);
+    // the left half shows
+    let r = go("q 72 72 36 72 re W n 72 0 0 72 72 72 cm /A Do Q").unwrap();
+    assert!(near(r.width_mm, 12.7, 0.01) && near(r.height_mm, 25.4, 0.01), "{} × {}", r.width_mm, r.height_mm);
+    assert_eq!(r.images[0].clip.len(), 1);
+    assert!(near(area(&r.images[0].clip[0]), 12.7 * 25.4, 0.1));
+    assert!(near(r.images[0].m.a, 25.4, 0.01) && near(r.images[0].m.e, 0.0, 0.01));
+    // a clip wholly round it is none, and one that's over after Q doesn't count
+    let r = go("q 0 0 10 10 re W n Q q 50 50 200 200 re W n 72 0 0 72 72 72 cm /A Do Q").unwrap();
+    assert!(r.images[0].clip.is_empty());
+    // outside its clip, or off the page: nothing there
+    assert!(go("q 0 0 10 10 re W n 72 0 0 72 72 72 cm /A Do Q").is_err());
+    assert!(go("q 72 0 0 72 900 72 cm /A Do Q").is_err());
+    // half over the page's edge
+    let r = go("q 72 0 0 72 -36 72 cm /A Do Q").unwrap();
+    assert!(near(r.width_mm, 12.7, 0.01));
+}
+
+#[test]
+fn pdf_images_in_every_usual_kind() {
+    assert_eq!(px(&one(pdf_picture(4, 1, 2, "DeviceGray", vec![0b00_01_10_11]))), [K, [85, 85, 85, 255], [170, 170, 170, 255], W]);
+    // rows start on a byte of their own
+    assert_eq!(px(&one(pdf_picture(3, 2, 1, "DeviceGray", vec![0b101_00000, 0b010_00000]))), [W, K, W, K, W, K]);
+    assert_eq!(px(&one(with(pdf_picture(2, 1, 1, "DeviceGray", vec![0b10_000000]), "Decode", vec![i(1), i(0)]))), [K, W], "back to front");
+    assert_eq!(px(&one(pdf_picture(2, 1, 16, "DeviceGray", vec![255, 255, 0, 9]))), [W, K]);
+    let cmyk = px(&one(pdf_picture(2, 1, 8, "DeviceCMYK", vec![0, 0, 0, 0, 0, 0, 0, 255])));
+    assert_eq!(cmyk, [W, K]);
+    assert_eq!(px(&one(pdf_picture(1, 1, 8, "DeviceCMYK", vec![0, 255, 255, 0]))), [[237, 28, 36, 255]], "the red of a press");
+    let table = Object::Array(vec!["Indexed".into(), "DeviceRGB".into(), i(3), Object::String(FOUR.to_vec(), lopdf::StringFormat::Hexadecimal)]);
+    assert_eq!(px(&one(pdf_picture(4, 1, 4, table, vec![0x32, 0x10]))), [W, B, G, R]);
+
+    // packed, with the row before taken off each (PNG's own way)
+    let mut packed = pdf_picture(2, 2, 8, "DeviceRGB", vec![]);
+    packed.dict.set("Filter", "FlateDecode");
+    packed.dict.set("DecodeParms", dictionary! { "Predictor" => 15, "Colors" => 3, "Columns" => 2 });
+    let mut rows = vec![0u8];
+    rows.extend(&FOUR[..6]);
+    rows.push(2);
+    rows.extend(FOUR[6..].iter().zip(&FOUR[..6]).map(|(a, b)| a.wrapping_sub(*b)));
+    packed.set_content(miniz_oxide::deflate::compress_to_vec_zlib(&rows, 6));
+    assert_eq!(px(&one(packed)), [R, G, B, W]);
+
+    // one color see-through
+    assert_eq!(px(&one(with(pdf_picture(2, 2, 8, "DeviceRGB", FOUR.to_vec()), "Mask", vec![i(250), i(255), i(250), i(255), i(250), i(255)])))[3][3], 0);
+
+    // cut short: kept if there's something of it
+    assert_eq!(px(&one(pdf_picture(2, 2, 8, "DeviceRGB", FOUR[..9].to_vec()))), [R, G, B, W]);
+}
+
+#[test]
+fn pdf_image_masks() {
+    // a stencil, painted red: 0 is where the paint goes
+    let stencil = || Stream::new(dictionary! { "Subtype" => "Image", "Width" => 2, "Height" => 1, "ImageMask" => true }, vec![0b01_000000]);
+    let r = import::pdf::import(&pdf_with(vec![("A", stencil())], "1 0 0 rg q 72 0 0 72 0 0 cm /A Do Q 0 0 1 rg q 72 0 0 72 0 0 cm /A Do Q", dictionary! {}), 1).unwrap();
+    assert_eq!(r.pictures.len(), 2, "one for each color");
+    assert_eq!((px(&seen(&r, 0))[0], px(&seen(&r, 0))[1][3]), (R, 0));
+    assert_eq!(px(&seen(&r, 1))[0], B);
+    assert_eq!(px(&one(with(stencil(), "Decode", vec![i(1), i(0)])))[0][3], 0);
+
+    // how solid it is, as an image of its own (finer than the image, or coarser)
+    let soft = |mw: i64, mh: i64, m: Vec<u8>| {
+        let mut doc = Document::load_mem(&pdf_with(vec![("A", pdf_picture(2, 2, 8, "DeviceRGB", FOUR.to_vec())), ("M", pdf_picture(mw, mh, 8, "DeviceGray", m))], "q 72 0 0 72 0 0 cm /A Do Q", dictionary! {})).unwrap();
+        let id = |doc: &Document, rgb: bool| *doc.objects.iter().find(|(_, o)| o.as_stream().is_ok_and(|s| s.dict.get(b"ColorSpace").is_ok_and(|c| (c.as_name().unwrap() == b"DeviceRGB") == rgb))).unwrap().0;
+        let (a, m) = (id(&doc, true), id(&doc, false));
+        doc.get_object_mut(a).unwrap().as_stream_mut().unwrap().dict.set("SMask", m);
+        let mut buf = vec![];
+        doc.save_to(&mut buf).unwrap();
+        seen(&import::pdf::import(&buf, 1).unwrap(), 0)
+    };
+    assert_eq!(px(&soft(2, 2, vec![0, 255, 128, 255])).iter().map(|p| p[3]).collect::<Vec<_>>(), [0, 255, 128, 255]);
+    assert_eq!(soft(4, 4, vec![100; 16]).dimensions(), (4, 4));
+    assert_eq!(soft(1, 1, vec![100]).dimensions(), (2, 2));
+}
+
+#[test]
+fn pdf_images_inside_the_page_text() {
+    let go = |c: &str| import::pdf::import(&pdf_with(vec![], c, dictionary! {}), 1).unwrap();
+    let r = go("q 72 0 0 72 0 0 cm BI /W 2 /H 1 /BPC 8 /CS /G ID \u{1}\u{7f} EI Q");
+    assert_eq!(px(&seen(&r, 0)), [[1, 1, 1, 255], [127, 127, 127, 255]]);
+    let r = go("q 72 0 0 72 0 0 cm BI /W 2 /H 1 /IM true /D [1 0] ID @ EI Q");
+    assert_eq!(px(&seen(&r, 0)).iter().map(|p| p[3]).collect::<Vec<_>>(), [0, 255]);
+}
+
+#[test]
+fn pdf_jpegs_stay_as_they_are() {
+    let mut jpg = vec![];
+    image::RgbImage::from_fn(16, 8, |x, _| image::Rgb(if x < 8 { [255, 0, 0] } else { [255; 3] })).write_to(&mut std::io::Cursor::new(&mut jpg), image::ImageFormat::Jpeg).unwrap();
+    let pic = || with(pdf_picture(16, 8, 8, "DeviceRGB", jpg.clone()), "Filter", "DCTDecode");
+    let r = import::pdf::import(&pdf_with(vec![("A", pic())], "q 72 0 0 72 0 0 cm /A Do Q", dictionary! {}), 1).unwrap();
+    assert_eq!(r.pictures[0].mime, "image/jpeg");
+    use base64::Engine;
+    assert_eq!(base64::engine::general_purpose::STANDARD.decode(&r.pictures[0].b64).unwrap(), jpg);
+    // back to front: as a PNG
+    let p = one(with(pic(), "Decode", vec![i(1), i(0), i(1), i(0), i(1), i(0)]));
+    assert!(p.get_pixel(1, 1).0[0] < 8 && p.get_pixel(1, 1).0[1] > 247 && p.get_pixel(14, 1).0[1] < 8, "{:?}", p.get_pixel(1, 1));
+    // packed once more on top
+    let z = with(pdf_picture(16, 8, 8, "DeviceRGB", miniz_oxide::deflate::compress_to_vec_zlib(&jpg, 6)), "Filter", vec!["FlateDecode".into(), "DCTDecode".into()]);
+    assert!(one(z).get_pixel(1, 1).0[0] > 247);
+}
+
+#[test]
+fn pdf_scans() {
+    // 40 × 20, black with a white frame of 4, packed the way fax machines do it
+    let dark = |x: u16, y: u16| (4..36).contains(&x) && (4..16).contains(&y);
+    let mut e = fax::encoder::Encoder::new(fax::VecWriter::new());
+    for y in 0..20 {
+        e.encode_line((0..40).map(|x| if dark(x, y) { fax::Color::Black } else { fax::Color::White }), 40).unwrap();
+    }
+    let data = e.finish().unwrap().finish();
+    for black_is_1 in [false, true] {
+        let mut s = with(pdf_picture(40, 20, 1, "DeviceGray", data.clone()), "Filter", "CCITTFaxDecode");
+        s.dict.set("DecodeParms", dictionary! { "K" => -1, "Columns" => 40, "Rows" => 20, "BlackIs1" => black_is_1 });
+        let p = one(s);
+        for (x, y, c) in p.enumerate_pixels() {
+            assert_eq!(c.0 == K, dark(x as u16, y as u16) != black_is_1, "{x}, {y}");
+        }
+    }
+}
+
+#[test]
+fn pdf_images_it_cant_read_are_named() {
+    let odd = || with(pdf_picture(16, 8, 8, "DeviceRGB", vec![1; 50]), "Filter", "JPXDecode");
+    let r = import::pdf::import(&pdf_with(vec![("A", odd())], "72 72 72 72 re S q 72 0 0 72 0 0 cm /A Do Q", dictionary! {}), 1).unwrap();
+    assert!(r.images.is_empty() && r.warnings.iter().any(|w| w.contains("1 image(s) of a kind")), "{:?}", r.warnings);
+    let e = import::pdf::import(&pdf_with(vec![("A", odd())], "q 72 0 0 72 0 0 cm /A Do Q", dictionary! {}), 1).unwrap_err();
+    assert!(e.contains("image(s) of a kind"), "{e}");
+    // nonsense in place of sizes
+    for s in [pdf_picture(0, 5, 8, "DeviceGray", vec![]), pdf_picture(-4, 5, 8, "DeviceGray", vec![0; 20]), pdf_picture(9_000_000, 9_000_000, 8, "DeviceRGB", vec![0; 20]), pdf_picture(2, 2, 7, "DeviceGray", vec![0; 20])] {
+        assert!(import::pdf::import(&pdf_with(vec![("A", s)], "q 72 0 0 72 0 0 cm /A Do Q", dictionary! {}), 1).is_err());
+    }
 }

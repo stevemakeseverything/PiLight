@@ -1,21 +1,27 @@
 //! PDF (and PDF-based Adobe Illustrator .ai) import: interprets a page's
 //! drawing operators — paths, transforms, form XObjects — into Bézier paths.
-//! Text and images are counted and reported, not imported. White fill-only
+//! Images come along with their place and what they're cropped by (pdf_image.rs).
+//! Text is counted and reported, not imported. White fill-only
 //! shapes (page backgrounds, artboards) are skipped.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+
+use base64::Engine;
 
 use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object, ObjectId};
 
-use super::{finish, node, rgb, summarize_skipped, Affine, Imported, Piece, Rgb};
-use crate::model::Pt;
+use super::{finish_with, node, pdf_image, rgb, summarize_skipped, to_path, Affine, Imported, Piece, PictureFile, Placed, Rgb};
+use crate::geom::polygon_area;
+use crate::model::{Path, Pt};
+use crate::shapes::{boolean, BoolOp};
 
 const PT_MM: f64 = 25.4 / 72.0;
 
 /// A color space, as far as it's needed to turn its numbers into red, green and blue.
 #[derive(Clone)]
-enum Space {
+pub(super) enum Space {
     Gray,
     Rgb,
     Cmyk,
@@ -29,7 +35,7 @@ enum Space {
 }
 
 impl Space {
-    fn read(doc: &Document, o: &Object, res: Option<&Dictionary>, depth: usize) -> Space {
+    pub(super) fn read(doc: &Document, o: &Object, res: Option<&Dictionary>, depth: usize) -> Space {
         if depth > 8 {
             return Space::Ink;
         }
@@ -80,7 +86,7 @@ impl Space {
         }
     }
 
-    fn color(&self, v: &[f64]) -> Option<Rgb> {
+    pub(super) fn color(&self, v: &[f64]) -> Option<Rgb> {
         let n = |i: usize| v.get(i).copied().unwrap_or(0.0);
         match self {
             Space::Gray => Some(rgb(n(0), n(0), n(0))),
@@ -140,6 +146,8 @@ struct Gs {
     stroke: Option<Rgb>,
     fill_space: Space,
     stroke_space: Space,
+    /// what's drawn shows only inside all of these
+    clips: Vec<Rc<Vec<Piece>>>,
 }
 
 const WHITE: u8 = 252;
@@ -153,9 +161,19 @@ struct Run<'a> {
     pieces: Vec<(Option<Rgb>, Vec<Piece>)>,
     skipped: BTreeMap<String, usize>,
     depth: usize,
+    /// no image larger than this, pixels along its longer side: for a preview
+    small: Option<u32>,
+    pictures: Vec<PictureFile>,
+    /// where in `pictures` an image of the file is (none: it can't be read), for the color its stencil is painted with
+    known: HashMap<(ObjectId, Option<Rgb>), Option<usize>>,
+    /// each image drawn: which picture, from its own square to the page, and its clips
+    images: Vec<(usize, Affine, Vec<Rc<Vec<Piece>>>)>,
 }
 
-fn num(o: &Object) -> f64 {
+/// The most images taken from a page.
+const MOST_IMAGES: usize = 2000;
+
+pub(super) fn num(o: &Object) -> f64 {
     match o {
         Object::Integer(i) => *i as f64,
         Object::Real(r) => *r as f64,
@@ -163,11 +181,11 @@ fn num(o: &Object) -> f64 {
     }
 }
 
-fn deref<'a>(doc: &'a Document, o: &'a Object) -> &'a Object {
+pub(super) fn deref<'a>(doc: &'a Document, o: &'a Object) -> &'a Object {
     doc.dereference(o).map(|(_, o)| o).unwrap_or(o)
 }
 
-fn dict<'a>(doc: &'a Document, o: &'a Object) -> Option<&'a Dictionary> {
+pub(super) fn dict<'a>(doc: &'a Document, o: &'a Object) -> Option<&'a Dictionary> {
     match deref(doc, o) {
         Object::Dictionary(d) => Some(d),
         Object::Stream(s) => Some(&s.dict),
@@ -188,13 +206,52 @@ fn inherited<'a>(doc: &'a Document, page: ObjectId, key: &[u8]) -> Option<&'a Ob
     None
 }
 
+/// A rectangle from two of its corners, [x0, y0, x1, y1].
+fn rect(doc: &Document, o: &Object, t: &Affine) -> Option<Piece> {
+    let Object::Array(a) = deref(doc, o) else { return None };
+    let v: Vec<f64> = a.iter().map(|o| num(deref(doc, o))).collect();
+    let [x0, y0, x1, y1] = v[..] else { return None };
+    let at = |x, y| node(t.apply(Pt::new(x, y)));
+    (x0 != x1 && y0 != y1).then(|| Piece { nodes: vec![at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], closed: true })
+}
+
 impl Run<'_> {
+    /// An image drawn with this state. `id`: which one it is in the file, so it's only read once.
+    fn image(&mut self, s: &lopdf::Stream, id: Option<ObjectId>, resources: Option<&Dictionary>, gs: &Gs) {
+        let m = gs.ctm;
+        if (m.a * m.d - m.b * m.c).abs() < 1e-9 {
+            return; // no size
+        }
+        let stencil = ["ImageMask", "IM"].iter().any(|k| matches!(s.dict.get(k.as_bytes()).map(|o| deref(self.doc, o)), Ok(Object::Boolean(true))));
+        let fill = stencil.then(|| gs.fill.unwrap_or([0; 3]));
+        let key = id.map(|id| (id, fill));
+        let found = match key.and_then(|k| self.known.get(&k)) {
+            Some(f) => *f,
+            None => {
+                let f = (self.images.len() < MOST_IMAGES).then(|| pdf_image::read(self.doc, s, resources, fill.unwrap_or([0; 3]), self.small)).flatten().map(|p| {
+                    self.pictures.push(PictureFile { mime: p.mime, b64: base64::engine::general_purpose::STANDARD.encode(p.bytes) });
+                    self.pictures.len() - 1
+                });
+                if let Some(k) = key {
+                    self.known.insert(k, f);
+                }
+                f
+            }
+        };
+        match found {
+            Some(p) if self.images.len() < MOST_IMAGES => self.images.push((p, m, gs.clips.clone())),
+            _ => *self.skipped.entry(UNREAD.into()).or_default() += 1,
+        }
+    }
+
     fn content(&mut self, ops: &Content, resources: Option<&Dictionary>, start: Gs) {
         let mut stack: Vec<Gs> = vec![start];
         let mut path: Vec<Piece> = Vec::new();
         let mut cur: Option<Piece> = None;
         let mut current = Pt::new(0.0, 0.0);
         let mut start_pt = current;
+        // W: what's drawn next is also where everything after it shows
+        let mut clip_next = false;
         let gs = |s: &Vec<Gs>| s.last().unwrap().ctm;
         for op in &ops.operations {
             let a = &op.operands;
@@ -279,6 +336,7 @@ impl Run<'_> {
                     path.push(p);
                     current = Pt::new(x, y);
                 }
+                "W" | "W*" => clip_next = true,
                 "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" => {
                     if let Some(mut p) = cur.take() {
                         if matches!(op.operator.as_str(), "s" | "b" | "b*") {
@@ -286,6 +344,9 @@ impl Run<'_> {
                             p.closed = true;
                         }
                         path.push(p);
+                    }
+                    if std::mem::take(&mut clip_next) {
+                        stack.last_mut().unwrap().clips.push(Rc::new(path.iter().filter(|p| p.nodes.len() >= 3).map(|p| Piece { closed: true, ..p.clone() }).collect()));
                     }
                     let fill_only = matches!(op.operator.as_str(), "f" | "F" | "f*");
                     let top = stack.last().unwrap();
@@ -307,7 +368,10 @@ impl Run<'_> {
                     }
                 }
                 "BT" => *self.skipped.entry("text block(s)".into()).or_default() += 1,
-                "BI" => *self.skipped.entry("inline image(s)".into()).or_default() += 1,
+                "BI" => match a.first() {
+                    Some(Object::Stream(s)) => self.image(s, None, resources, stack.last().unwrap()),
+                    _ => *self.skipped.entry(UNREAD.into()).or_default() += 1,
+                },
                 "Do" => {
                     let Some(Object::Name(name)) = a.first() else { continue };
                     let Some(res) = resources else { continue };
@@ -316,7 +380,9 @@ impl Run<'_> {
                     let Object::Stream(stream) = deref(self.doc, xo) else { continue };
                     let subtype = stream.dict.get(b"Subtype").ok().map(|o| deref(self.doc, o));
                     if !matches!(subtype, Some(Object::Name(s)) if s == b"Form") {
-                        *self.skipped.entry("image(s)".into()).or_default() += 1;
+                        if matches!(subtype, Some(Object::Name(s)) if s == b"Image") {
+                            self.image(stream, xo.as_reference().ok(), resources, stack.last().unwrap());
+                        }
                         continue;
                     }
                     if self.depth > 16 {
@@ -330,7 +396,10 @@ impl Run<'_> {
                     let Ok(sub) = Content::decode(&data) else { continue };
                     let sub_res = stream.dict.get(b"Resources").ok().and_then(|o| dict(self.doc, o)).or(resources);
                     self.depth += 1;
-                    let inner = Gs { ctm: ctm.then(&m), ..stack.last().unwrap().clone() };
+                    let mut inner = Gs { ctm: ctm.then(&m), ..stack.last().unwrap().clone() };
+                    if let Some(b) = stream.dict.get(b"BBox").ok().and_then(|o| rect(self.doc, o, &inner.ctm)) {
+                        inner.clips.push(Rc::new(vec![b]));
+                    }
                     self.content(&sub, sub_res, inner);
                     self.depth -= 1;
                 }
@@ -346,8 +415,16 @@ pub fn page_count(bytes: &[u8]) -> Result<usize, String> {
     Ok(doc.get_pages().len())
 }
 
+/// Said of the images that couldn't be taken over.
+const UNREAD: &str = "image(s) of a kind PiLight can't read";
+
 /// Import one page (1-based) of a PDF / AI file.
 pub fn import(bytes: &[u8], page: usize) -> Result<Imported, String> {
+    import_sized(bytes, page, None)
+}
+
+/// `import` with no image larger than `small`, pixels along its longer side: for a page's preview.
+pub fn import_sized(bytes: &[u8], page: usize, small: Option<u32>) -> Result<Imported, String> {
     let doc = Document::load_mem(bytes).map_err(|e| {
         format!("Could not read the file as PDF ({e}). Older Illustrator files must be re-saved with “Create PDF Compatible File” on.")
     })?;
@@ -359,23 +436,59 @@ pub fn import(bytes: &[u8], page: usize) -> Result<Imported, String> {
         Object::Dictionary(d) => Some(d),
         _ => None,
     });
-    let mut run = Run { doc: &doc, pieces: vec![], skipped: BTreeMap::new(), depth: 0 };
+    let mut run = Run { doc: &doc, pieces: vec![], skipped: BTreeMap::new(), depth: 0, small, pictures: vec![], known: HashMap::new(), images: vec![] };
     // points → mm (Y stays up; `finish` flips it)
     let black = Some([0, 0, 0]);
-    let start = Gs { ctm: Affine::scale(PT_MM, PT_MM), fill: black, stroke: black, fill_space: Space::Gray, stroke_space: Space::Gray };
+    let turn = inherited(&doc, pid, b"Rotate").map_or(0.0, num).rem_euclid(360.0);
+    let ctm = Affine::rotate_deg(-turn).then(&Affine::scale(PT_MM, PT_MM));
+    let edge = inherited(&doc, pid, b"CropBox").or_else(|| inherited(&doc, pid, b"MediaBox")).and_then(|o| rect(&doc, o, &ctm));
+    let clips = edge.into_iter().map(|e| Rc::new(vec![e])).collect();
+    let start = Gs { ctm, clips, fill: black, stroke: black, fill_space: Space::Gray, stroke_space: Space::Gray };
     run.content(&ops, resources, start);
     let mut warnings = Vec::new();
     if pages.len() > 1 {
         warnings.push(format!("Imported page {page} of {}.", pages.len()));
     }
-    if let Some(s) = summarize_skipped(&run.skipped, "text and images aren't imported — outline text before exporting") {
+    if let Some(n) = run.skipped.remove(UNREAD) {
+        warnings.push(format!("Skipped {n} {UNREAD}."));
+    }
+    if let Some(s) = summarize_skipped(&run.skipped, "text isn't imported — outline it before exporting") {
         warnings.push(s);
     }
+    // each image as far as it shows: whole, or inside its clips
+    let area = |ps: &[Path]| ps.iter().map(|p| polygon_area(&p.pts)).sum::<f64>().abs();
+    let shown: Vec<(usize, Affine, Vec<Path>, Vec<Pt>)> = std::mem::take(&mut run.images)
+        .into_iter()
+        .filter_map(|(picture, m, clips)| {
+            let box_ = Path::new([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(x, y)| m.apply(Pt::new(x, y))).to_vec(), true);
+            let whole = area(std::slice::from_ref(&box_));
+            let mut seen = vec![box_.clone()];
+            for c in clips {
+                seen = boolean(&[seen, c.iter().map(to_path).collect()], BoolOp::Intersect);
+                if area(&seen) < whole * 1e-6 {
+                    return None;
+                }
+            }
+            // from the image's own square, y down
+            let m = m.then(&Affine::new(1.0, 0.0, 0.0, -1.0, 0.0, 1.0));
+            let all = area(&seen) > whole * 0.999;
+            let pts = if all { box_.pts } else { seen.iter().flat_map(|p| p.pts.clone()).collect() };
+            Some((picture, m, if all { vec![] } else { seen }, pts))
+        })
+        .collect();
     let groups = std::mem::take(&mut run.pieces).into_iter().map(|(c, ps)| (format!("Page {page}"), c, ps)).collect();
     // PDFs often draw shapes as touching open segments too
-    let (groups, w, h) = finish(groups, Some(0.01));
-    if groups.is_empty() {
-        return Err("No vector shapes were found on that page (it may be text or a scanned image only).".into());
+    let reach: Vec<Pt> = shown.iter().flat_map(|s| s.3.iter().copied()).collect();
+    let (groups, w, h, t) = finish_with(groups, Some(0.01), &reach);
+    if groups.is_empty() && shown.is_empty() {
+        return Err(match warnings.iter().find(|w| w.contains(UNREAD)) {
+            Some(w) => format!("No shapes were found on that page. {w}"),
+            None => "No shapes or images were found on that page (it may be text only).".into(),
+        });
     }
-    Ok(Imported { groups, width_mm: w, height_mm: h, warnings })
+    let images = shown
+        .into_iter()
+        .map(|(picture, m, clip, _)| Placed { picture, m: t.then(&m), clip: clip.iter().map(|p| Path::new(p.pts.iter().map(|q| t.apply(*q)).collect(), true)).collect() })
+        .collect();
+    Ok(Imported { groups, width_mm: w, height_mm: h, warnings, pictures: run.pictures, images })
 }

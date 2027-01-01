@@ -1,7 +1,7 @@
 import { t } from "../lib/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { placeVector, type VectorImport } from "../lib/actions";
+import { placeVector, type VectorImport, withPictures } from "../lib/actions";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { fmtSizeU } from "../lib/units";
 
@@ -28,7 +28,7 @@ export function PdfPagePicker() {
         if (run.current !== id) return;
         let st: PageState;
         try {
-          st = { r: await api.importVector(pick.path, p) };
+          st = { r: await api.importVector(pick.path, p, true) };
         } catch (e) {
           st = { error: String(e).replace(/^Error: /, "") };
         }
@@ -53,10 +53,12 @@ export function PdfPagePicker() {
     try {
       const parts = [];
       for (const p of chosen) {
-        const r = pages[p]?.r ?? (await api.importVector(pick.path, p));
+        // the cards have the images small
+        const had = pages[p]?.r;
+        const r = had && !had.images?.length ? had : await api.importVector(pick.path, p);
         parts.push({ label: t("page {p}", { p: String(p) }), r });
       }
-      placeVector(pick.name, parts.length === 1 ? [{ label: t("page {v}", { v: String(chosen[0]) }), r: parts[0].r }] : parts);
+      placeVector(pick.name, await withPictures(pick.name, parts.length === 1 ? [{ label: t("page {v}", { v: String(chosen[0]) }), r: parts[0].r }] : parts));
       close();
     } catch (e) {
       toast(String(e), "error");
@@ -79,15 +81,15 @@ export function PdfPagePicker() {
             const on = chosen.includes(p);
             return (
               <button key={p} className={`page-card ${on ? "on" : ""} ${st?.error ? "empty" : ""}`} disabled={!st?.r} onClick={() => toggle(p)} title={st?.error}>
-                <div className="thumb">{st?.r ? <Thumb r={st.r} /> : <span className="muted-text">{st ? t("no vectors") : "…"}</span>}</div>
+                <div className="thumb">{st?.r ? <Thumb r={st.r} /> : <span className="muted-text">{st ? t("nothing to import") : "…"}</span>}</div>
                 <div className="page-label">
                   <input type="checkbox" readOnly checked={on} disabled={!st?.r} />{" "}{t("Page")}{" "}{p}
                 </div>
                 {st?.r && (
                   <div className="muted-text">
-                    {fmtSizeU(st.r.widthMm, st.r.heightMm, getUnits())} · {st.r.groups.reduce((n, g) => n + g[1].length, 0)}{" "}{t("shapes")}</div>
+                    {fmtSizeU(st.r.widthMm, st.r.heightMm, getUnits())} · {st.r.groups.reduce((n, g) => n + g[1].length, 0)}{" "}{t("shapes")}{st.r.images?.length ? ` · ${t("{n} images", { n: st.r.images.length })}` : ""}</div>
                 )}
-                {st?.error && <div className="muted-text">{t("Text or images only")}</div>}
+                {st?.error && <div className="muted-text">{t("Text only, or empty")}</div>}
               </button>
             );
           })}
@@ -107,6 +109,7 @@ export function PdfPagePicker() {
 }
 
 function Thumb({ r }: { r: VectorImport }) {
+  const id = useId();
   const w = Math.max(r.widthMm, 1), h = Math.max(r.heightMm, 1);
   const d = r.groups
     .flatMap((g) => g[1])
@@ -114,6 +117,12 @@ function Thumb({ r }: { r: VectorImport }) {
     .join("");
   return (
     <svg viewBox={`${-w * 0.04} ${-h * 0.04} ${w * 1.08} ${h * 1.08}`} preserveAspectRatio="xMidYMid meet">
+      {(r.images ?? []).map(({ picture, m, clip }, i) => (
+        <g key={i} clipPath={clip.length ? `url(#${id}-${i})` : undefined}>
+          {clip.length > 0 && <clipPath id={`${id}-${i}`}><path clipRule="evenodd" d={clip.map((p) => `M${p.pts.map((q) => `${q.x} ${q.y}`).join("L")}Z`).join("")} /></clipPath>}
+          <image href={`data:${r.pictures![picture].mime};base64,${r.pictures![picture].b64}`} width={1} height={1} preserveAspectRatio="none" transform={`matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`} />
+        </g>
+      ))}
       <path d={d} fill="none" stroke="currentColor" strokeWidth={Math.max(w, h) / 220} vectorEffect="non-scaling-stroke" />
     </svg>
   );

@@ -112,7 +112,7 @@ export async function importFile(path: string) {
       }
     }
     if (ext === "dxf" || ext === "pdf" || ext === "ai") {
-      placeVector(name, [{ label: "", r: await api.importVector(path) }]);
+      placeVector(name, await withPictures(name, [{ label: "", r: await api.importVector(path) }]));
       return;
     }
     const mime = pictureType(name);
@@ -159,20 +159,25 @@ export async function pictureItem(name: string, b64: string, mime: string, layer
   return { item, px: info, scale: k };
 }
 
-/** The pictures inside an SVG as objects, where the drawing has them, all on one image layer. One that can't be read is left out. */
-async function svgPictures(name: string, pictures: SvgPicture[]): Promise<ImageItem[]> {
+/** The pictures inside an SVG or a PDF page as objects, where the drawing has them, all on one image layer (`layerId`, if there's
+ *  one already). One that can't be read is left out. */
+async function svgPictures(name: string, pictures: SvgPicture[], layerId = ""): Promise<ImageItem[]> {
   const out: ImageItem[] = [];
-  let layerId = "";
+  const known = new Map<string, Awaited<ReturnType<typeof api.importImage>> | null>(); // one drawn several times is kept once
   for (const p of pictures) {
-    const info = await api.importImage(p.b64).catch(() => null);
+    let info = known.get(p.b64);
+    if (info === undefined) {
+      info = await api.importImage(p.b64).catch(() => null);
+      known.set(p.b64, info);
+      if (info?.w && info.h) await cacheImage(info.id, `data:${p.mime};base64,${p.b64}`);
+    }
     if (!info || !info.w || !info.h) continue;
-    await cacheImage(info.id, `data:${p.mime};base64,${p.b64}`);
     layerId ||= getPrefs().imageOwnLayer ? ownImageLayer() : layerFor("image");
     const { crop, rotation, skew, flipY, ...box } = pictureFrame(p, info.w, info.h);
     out.push({
       kind: "image", id: newId(), layerId, name: p.name ? `${name} · ${p.name}` : name, imageId: info.id, ...box,
       brightness: 0, contrast: 0, gamma: 1, invert: false,
-      ...(Math.abs(rotation) > 1e-6 ? { rotation } : {}), ...(skew ? { skew } : {}), ...(flipY ? { flipY } : {}), ...(crop ? { mask: [{ closed: true, pts: crop }] } : {}),
+      ...(Math.abs(rotation) > 1e-6 ? { rotation } : {}), ...(skew ? { skew } : {}), ...(flipY ? { flipY } : {}), ...(p.clip?.length ? { mask: p.clip } : crop ? { mask: [{ closed: true, pts: crop }] } : {}),
       ...(getPrefs().centerAnchorOnImport ? { anchor: [0.5, 0.5] as [number, number] } : {}),
     });
   }
@@ -238,8 +243,8 @@ export async function pasteArt(art: { kind: "svg" | "pdf" | "png" | "txt"; path:
           if (said) toast(said, "info", NOTE_MS);
         } else if (kind === "pdf") {
           const r = await api.importVector(path);
-          if (!r.groups.some((g) => g[1].length)) continue;
-          placeVector(name, [{ label: "", r }], at);
+          if (!r.groups.some((g) => g[1].length) && !r.images?.length) continue;
+          placeVector(name, await withPictures(name, [{ label: "", r }]), at);
         } else if (kind === "png") {
           const { item, scale } = await pictureItem(t("Pasted image"), await api.readB64(path), "image/png");
           addItems(at ? centeredAt([item], at) : [item]);
@@ -259,12 +264,28 @@ export async function pasteArt(art: { kind: "svg" | "pdf" | "png" | "txt"; path:
 
 export type VectorImport = Awaited<ReturnType<typeof api.importVector>>;
 
+/** A page or drawing to place: what's in it, and its images as objects (see `withPictures`). */
+export interface VectorPart { label: string; r: VectorImport; images?: ImageItem[] }
+
+/** The parts with their images (PDF and AI pages have them, PiLight#300) ready for `placeVector`, all on one image layer. */
+export async function withPictures(name: string, parts: VectorPart[]): Promise<VectorPart[]> {
+  const out: VectorPart[] = [];
+  let layerId = "";
+  for (const p of parts) {
+    const pics = (p.r.images ?? []).map((i): SvgPicture => ({ name: p.label, ...p.r.pictures![i.picture], box: { x: 0, y: 0, w: 1, h: 1 }, fit: "none", m: i.m, clip: i.clip }));
+    const images = await svgPictures(name, pics, layerId);
+    layerId ||= images[0]?.layerId ?? "";
+    out.push({ ...p, images });
+  }
+  return out;
+}
+
 /**
- * Add imported vector artwork. Several parts (PDF pages) are laid out left to
+ * Add imported vector artwork, with its images behind the lines. Several parts (PDF pages) are laid out left to
  * right with a gap; the whole set is centered on the bed when it fits. Each color goes on a layer of its own.
  * Larger than the work area, it's scaled down to fit; pages all by the same, so that the largest fits on its own.
  */
-export function placeVector(name: string, parts: { label: string; r: VectorImport }[], at: Pt | null = null) {
+export function placeVector(name: string, parts: VectorPart[], at: Pt | null = null) {
   const m = getState().machine;
   const { w: bedW, h: bedH } = workArea(m);
   const gap = 10;
@@ -273,19 +294,22 @@ export function placeVector(name: string, parts: { label: string; r: VectorImpor
   const totalH = Math.max(...parts.map((p) => p.r.heightMm * k));
   let x = Math.max(0, (bedW - totalW) / 2);
   const y0 = Math.max(0, (bedH - totalH) / 2);
-  const all: VectorItem[] = [];
+  const all: Item[] = [];
   const { layers, layerOf, merged } = colorLayers(parts.flatMap((p) => p.r.groups.map((g) => g[2] ?? undefined)));
   // (a CAD layer or page is a group for each of its colors)
   const names = (r: VectorImport) => new Set(r.groups.map((g) => g[0])).size;
-  for (const { label, r } of parts) {
-    const gid = r.groups.length > 1 || parts.length > 1 ? newId("g") : undefined;
+  for (const { label, r, images = [] } of parts) {
+    const place = <T extends Item>(it: T) => all.push(translate(k < 1 ? scaleAbout(it, 0, 0, k, k) : it, x, y0));
+    const gid = r.groups.length + images.length > 1 || parts.length > 1 ? newId("g") : undefined;
+    for (const im of images) place({ ...im, ...(gid ? { groupId: gid } : {}) });
     for (const [group, paths, color] of r.groups) {
       const parts2 = [name, label, names(r) > 1 ? group : ""].filter(Boolean);
       const it: VectorItem = { kind: "vector", id: newId(), layerId: layerOf(color ?? undefined), name: parts2.join(" · "), paths, ...(gid ? { groupId: gid } : {}) };
-      all.push(translate(k < 1 ? scaleAbout(it, 0, 0, k, k) : it, x, y0) as VectorItem);
+      place(it);
     }
     x += r.widthMm * k + gap;
   }
+  if (!all.length) return toast(t("No drawable shapes found in that file."), "error");
   addItems(at ? centeredAt(all, at) : all, layers);
   const used = Math.max(names(parts[0].r), new Set(all.map((i) => i.layerId)).size);
   const big = totalW > bedW + 1e-6 || totalH > bedH + 1e-6;

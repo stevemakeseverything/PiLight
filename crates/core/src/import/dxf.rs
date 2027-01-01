@@ -293,5 +293,5 @@ pub fn import(bytes: &[u8]) -> Result<Imported, String> {
     if groups.is_empty() {
         return Err("No drawable lines, arcs or curves were found in that DXF.".into());
     }
-    Ok(Imported { groups, width_mm: w, height_mm: h, warnings })
+    Ok(Imported { groups, width_mm: w, height_mm: h, warnings, pictures: vec![], images: vec![] })
 }

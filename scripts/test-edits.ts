@@ -1253,6 +1253,32 @@ function check(ok: unknown, what: string) {
     check(is(W * 0.375, 0, W / 4, H), `fit: a DXF (${at()})`);
     reset([]); placeVector("two.pdf", [part(W * 2, 10), part(W * 0.2, 10)]);
     check(is(0, H / 2 - 2.5, W * 1.1 + 10, 5), `fit: pages by the same, for the largest (${at()})`);
+    // a PDF's images go along, cropped, on one layer of their own behind the lines (PiLight#300)
+    {
+      const { withPictures } = await import("../src/lib/actions/importing");
+      const { api } = await import("../src/lib/api");
+      const real = api.importImage;
+      let read = 0;
+      const Im = (globalThis as any).Image;
+      (globalThis as any).Image = class { onload?: () => void; set src(_: string) { queueMicrotask(() => this.onload?.()); } decode() { return Promise.resolve(); } };
+      api.importImage = (async () => ({ id: `p${++read}`, w: 20, h: 10 })) as never;
+      const pic = (x: number, clip: any[] = []) => ({ picture: 0, m: { a: W, b: 0, c: 0, d: 10, e: x, f: 0 }, clip });
+      const page = { ...part(W * 2, 10), r: { ...part(W * 2, 10).r, pictures: [{ mime: "image/png", b64: "AA==" }], images: [pic(0), pic(W, [{ closed: true, pts: [{ x: W, y: 0 }, { x: W * 1.5, y: 0 }, { x: W * 1.5, y: 10 }, { x: W, y: 10 }] }])] } };
+      reset([]);
+      const parts = await withPictures("a.pdf", [page, page]);
+      placeVector("a.pdf", parts);
+      const items = getState().doc.items as any[], pics = items.filter((i) => i.kind === "image");
+      check(read === 2 && pics.length === 4 && items[0].kind === "image" && items[2].kind === "vector", `pdf images: behind the lines, each file read once a page (${read} ${items.map((i) => i.kind)})`);
+      check(new Set(pics.map((i) => i.layerId)).size === 1 && getState().doc.layers.find((l) => l.id === pics[0].layerId)?.mode === "image", "pdf images: one image layer");
+      check(pics[0].groupId === items[2].groupId && pics[2].groupId !== pics[0].groupId, "pdf images: grouped with their page");
+      check(Math.abs(pics[1].x - W / 2) < 1e-6 && Math.abs(pics[1].w - W / 2) < 1e-6 && Math.abs(pics[1].h - 5) < 1e-6, `pdf images: as large as the page's lines (${pics[1].x} ${pics[1].w})`);
+      const m = pics[1].mask[0].pts;
+      check(!pics[0].mask?.length && Math.abs(m[0].x - W / 2) < 1e-6 && Math.abs(m[1].x - W * 0.75) < 1e-6, `pdf images: the crop goes along (${m.map((q: any) => q.x)})`);
+      reset([]); placeVector("scan.pdf", (await withPictures("scan.pdf", [{ label: "", r: { ...page.r, groups: [], images: [pic(0)] } }])));
+      check(getState().doc.items.length === 1 && !(getState().doc.items[0] as any).groupId, "pdf images: a scan on its own");
+      (globalThis as any).Image = Im;
+      api.importImage = real;
+    }
     setPrefs({ ...getPrefs(), fitImports: false });
     reset([]); note = placeSvg("big.svg", [box(W * 2, 10)]);
     check(is(-W / 2, H / 2 - 5, W * 2, 10) && note === "", "fit: turned off, it keeps its size");

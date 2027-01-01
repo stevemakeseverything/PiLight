@@ -3,6 +3,7 @@
 
 pub mod dxf;
 pub mod pdf;
+mod pdf_image;
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -18,6 +19,25 @@ pub struct Imported {
     pub width_mm: f64,
     pub height_mm: f64,
     pub warnings: Vec<String>,
+    /// the image files in it (PDF / AI), each once
+    pub pictures: Vec<PictureFile>,
+    /// where they lie, in the order they're drawn
+    pub images: Vec<Placed>,
+}
+
+#[derive(Serialize, Debug)]
+pub struct PictureFile {
+    pub mime: &'static str,
+    pub b64: String,
+}
+
+/// An image on the page: which file, where its top left corner, its width and its height go (mm; `m`: from a square of
+/// 1 × 1, y down, to the design), and the outlines it's cropped by (none: it shows whole).
+#[derive(Serialize, Debug)]
+pub struct Placed {
+    pub picture: usize,
+    pub m: Affine,
+    pub clip: Vec<Path>,
 }
 
 /// A color in the file, 8 bits each of red, green and blue.
@@ -36,7 +56,7 @@ pub fn rgb(r: f64, g: f64, b: f64) -> Rgb {
 pub type Drawn = Vec<(String, Option<Rgb>, Vec<Piece>)>;
 
 /// 2D affine map: x' = a·x + c·y + e,  y' = b·x + d·y + f  (PDF order).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Affine {
     pub a: f64,
     pub b: f64,
@@ -217,9 +237,18 @@ pub fn to_path(p: &Piece) -> Path {
 /// Map raw Y-up pieces (already in mm) to design space: flip Y and move the
 /// artwork's top-left to (0, 0). Returns (groups, width, height).
 pub fn finish(groups: Drawn, chain_tol: Option<f64>) -> (Vec<(String, Vec<Path>, Option<String>)>, f64, f64) {
+    let (out, w, h, _) = finish_with(groups, chain_tol, &[]);
+    (out, w, h)
+}
+
+/// `finish`, for artwork that also reaches the points in `more`; and how it was moved.
+pub fn finish_with(groups: Drawn, chain_tol: Option<f64>, more: &[Pt]) -> (Vec<(String, Vec<Path>, Option<String>)>, f64, f64, Affine) {
     let mut gs: Drawn =
         groups.into_iter().map(|(k, c, v)| (k, c, if let Some(t) = chain_tol { chain(v, t) } else { v })).collect();
     let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for q in more {
+        (x0, y0, x1, y1) = (x0.min(q.x), y0.min(q.y), x1.max(q.x), y1.max(q.y));
+    }
     for (_, _, ps) in &gs {
         for p in ps {
             for q in flatten_nodes(&p.nodes, p.closed, 0.05) {
@@ -231,7 +260,7 @@ pub fn finish(groups: Drawn, chain_tol: Option<f64>) -> (Vec<(String, Vec<Path>,
         }
     }
     if !x0.is_finite() {
-        return (vec![], 0.0, 0.0);
+        return (vec![], 0.0, 0.0, Affine::ID);
     }
     let t = Affine::new(1.0, 0.0, 0.0, -1.0, -x0, y1);
     for (_, _, ps) in &mut gs {
@@ -240,7 +269,7 @@ pub fn finish(groups: Drawn, chain_tol: Option<f64>) -> (Vec<(String, Vec<Path>,
         }
     }
     let out = gs.into_iter().filter(|(_, _, ps)| !ps.is_empty()).map(|(k, c, ps)| (k, ps.iter().map(to_path).collect(), c.map(hex))).collect();
-    (out, x1 - x0, y1 - y0)
+    (out, x1 - x0, y1 - y0, t)
 }
 
 pub fn summarize_skipped(skipped: &BTreeMap<String, usize>, what: &str) -> Option<String> {

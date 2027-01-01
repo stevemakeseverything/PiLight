@@ -297,15 +297,15 @@ async fn pdf_page_count(path: String) -> R<usize> {
     .map_err(|e| e.to_string())?
 }
 
-/// Import a DXF, PDF or AI file as vector paths (mm, design space).
+/// Import a DXF, PDF or AI file: its shapes (mm, design space) and the images in it, those for a `preview` small.
 #[tauri::command]
-async fn import_vector(path: String, page: Option<usize>) -> R<pilight_core::import::Imported> {
+async fn import_vector(path: String, page: Option<usize>, preview: Option<bool>) -> R<pilight_core::import::Imported> {
     tauri::async_runtime::spawn_blocking(move || {
         let bytes = std::fs::read(&path).map_err(|e| format!("Could not open {path}: {e}"))?;
         let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
         match ext.as_str() {
             "dxf" => pilight_core::import::dxf::import(&bytes),
-            "pdf" | "ai" => pilight_core::import::pdf::import(&bytes, page.unwrap_or(1)),
+            "pdf" | "ai" => pilight_core::import::pdf::import_sized(&bytes, page.unwrap_or(1), preview.unwrap_or(false).then_some(400)),
             _ => Err(format!("Can't import .{ext} files as vectors")),
         }
     })

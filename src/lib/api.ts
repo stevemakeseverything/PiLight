@@ -2,6 +2,7 @@ import type { Blob, DotSeen } from "./xcamAlign";
 // Thin bridge to the Rust backend (Tauri commands + events).
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { SvgPicture } from "./svg";
 import type { CalCard, CalFit, CalPhoto, Paper, PhotoRead, RulerLengths } from "./galvoCal";
 import type { MeasureHow } from "./caps";
 import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, ImageItem, LaserStatus, Layer, Machine, Output, Path, Pt, Progress } from "./types";
@@ -79,8 +80,9 @@ export const api = {
   /** round what a picture shows, without its white or see-through edges (design mm); empty: it's blank */
   imageOutline: (item: ImageItem) => invoke<Path[]>("image_outline", { item }),
   pdfPageCount: (path: string) => invoke<number>("pdf_page_count", { path }),
-  importVector: (path: string, page?: number) =>
-    invoke<{ groups: [name: string, paths: Path[], color: string | null][]; widthMm: number; heightMm: number; warnings: string[] }>("import_vector", { path, page }),
+  /** a DXF, PDF or AI file's shapes and images; `preview`: the images small, for a page's card */
+  importVector: (path: string, page?: number, preview?: boolean) =>
+    invoke<{ groups: [name: string, paths: Path[], color: string | null][]; widthMm: number; heightMm: number; warnings: string[]; pictures?: { mime: string; b64: string }[]; images?: { picture: number; m: SvgPicture["m"]; clip: Path[] }[] }>("import_vector", { path, page, preview }),
   fitCurves: (paths: Path[], tolerance: number, cornerAngle = 50) => invoke<Path[]>("fit_curves", { paths, tolerance, cornerAngle }),
   /** Look Online…: PiLight's signed list of laser devices (device_index.rs); fetched only when asked */
   deviceIndexFetch: () => invoke<import("./pidev/online").OnlineIndex>("device_index_fetch"),

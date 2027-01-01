@@ -167,7 +167,7 @@ function shapePaths(el: Element): Path[] {
 export interface SvgElement { name: string; paths: Path[]; color?: string }
 
 /** A picture inside an SVG: the file's bytes, its box in the drawing, and how that box lies on the page (mm). */
-export interface SvgPicture { name: string; mime: string; b64: string; box: { x: number; y: number; w: number; h: number }; fit: string; m: { a: number; b: number; c: number; d: number; e: number; f: number } }
+export interface SvgPicture { name: string; mime: string; b64: string; box: { x: number; y: number; w: number; h: number }; fit: string; m: { a: number; b: number; c: number; d: number; e: number; f: number }; /** the outlines it shows inside, mm */ clip?: Path[] }
 
 /** The bytes of a `data:` picture PiLight can read; null for a linked file, or another kind (an SVG in the SVG). */
 export function dataPicture(href: string): { mime: string; b64: string } | null {

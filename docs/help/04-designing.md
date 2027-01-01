@@ -766,7 +766,10 @@ window. You can pick several files at once. PiLight imports:
   object per outline.
 - **DXF** drawings (from CAD programs).
 - **PDF** and **AI** (Adobe Illustrator) files. When a file has several pages, PiLight shows them so you can pick which
-  to import; several pages go in side by side, each grouped. Pages with only text or images can't be imported.
+  to import; several pages go in side by side, each grouped. Their images come in too, where the page has them and cropped the same way, on an Image layer behind the
+  lines; that includes scanned pages. Text is skipped: convert it to outlines in the program that made the file first.
+  A page with only text can't be imported, and PiLight tells you if it can't read an image (JPEG 2000 and JBIG2, which some
+  scanners use).
 - **LightBurn projects** (**.lbrn**, **.lbrn2**): see below.
 - **Images**: PNG, JPG, BMP, GIF, TIFF and WebP.
 

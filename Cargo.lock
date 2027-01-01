@@ -3601,8 +3601,10 @@ name = "pilight-core"
 version = "1.5.0"
 dependencies = [
  "barcoders",
+ "base64 0.22.1",
  "datamatrix",
  "dxf",
+ "fax",
  "grbl-sim",
  "i_overlay",
  "image",
@@ -3612,6 +3614,7 @@ dependencies = [
  "rqrr",
  "serde",
  "serde_json",
+ "zune-jpeg",
 ]
 
 [[package]]
