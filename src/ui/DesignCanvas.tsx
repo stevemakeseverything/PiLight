@@ -936,17 +936,6 @@ export function DesignCanvas() {
       if (!packed) {
         ctx.beginPath(); ctx.moveTo(rh.x, a.y - 4); ctx.lineTo(rh.x, rh.y + 5); ctx.stroke();
         ctx.beginPath(); ctx.arc(rh.x, rh.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        // Center move handle (+) when the selection box is large enough not to crowd the corners
-        if (Math.abs(z.x - a.x) >= 24 && Math.abs(z.y - a.y) >= 24) {
-          const cx = (a.x + z.x) / 2, cy = (a.y + z.y) / 2;
-          ctx.save();
-          ctx.fillStyle = col("--panel");
-          ctx.strokeStyle = col("--accent");
-          ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.arc(cx, cy, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(cx - 3.5, cy); ctx.lineTo(cx + 3.5, cy); ctx.moveTo(cx, cy - 3.5); ctx.lineTo(cx, cy + 3.5); ctx.stroke();
-          ctx.restore();
-        }
       }
     }
     // a dot inside each corner, to drag for that corner's radius
@@ -1517,10 +1506,6 @@ export function DesignCanvas() {
     if (Math.hypot(rh.x - px.x, rh.y - px.y) <= 8) return 8;
     const hi = handles(a, z).findIndex((h) => Math.abs(h.x - px.x) <= HANDLE && Math.abs(h.y - px.y) <= HANDLE);
     if (hi >= 0) return hi;
-    if (Math.abs(z.x - a.x) >= 24 && Math.abs(z.y - a.y) >= 24) {
-      const cx = (a.x + z.x) / 2, cy = (a.y + z.y) / 2;
-      if (Math.hypot(cx - px.x, cy - px.y) <= 8) return 9;
-    }
     return -1;
   };
 
@@ -1885,14 +1870,7 @@ export function DesignCanvas() {
       drag.current = { kind: "rotate", center, a0: Math.atan2(p.y - center.y, p.x - center.x), before: doc, ids: sel, deg: 0 };
       return;
     }
-    if (h === 9 && !e.shiftKey && !(isMac ? e.metaKey : e.ctrlKey)) {
-      const its = doc.items.filter((i) => picked.has(i.id));
-      // a plain click still picks what lies under the handle
-      const under = pickAt(p), pick = under && !picked.has(under.id) ? withGroups([under.id], doc.items, levelOf(doc.items, [under.id], pathTo(doc.items, inGroup))) : undefined;
-      drag.current = { kind: "move", start: p, before: doc, ids: sel, box: unionBox(its), dx: 0, dy: 0, moved: false, pick };
-      return;
-    }
-    if (h >= 0 && h < 9) {
+    if (h >= 0) {
       const its = doc.items.filter((i) => picked.has(i.id));
       const b = unionBox(its)!;
       drag.current = { kind: "scale", handle: h, start: p, before: doc, box: b, ids: sel, anchor: anchorOf(its) ?? DEFAULT_ANCHOR };
@@ -2439,7 +2417,7 @@ export function DesignCanvas() {
   const onGuide = drag.current?.kind === "guide" ? drag.current : !drag.current && !onCorner && cursor ? guideAt(cursor) : null;
   // on the handles: what they do; a side does two things, until the drag says which. 8 turns
   const way = drag.current?.kind === "scale" ? drag.current.way : null, upright = sided === 1 || sided === 5;
-  const handleStyle = sided < 0 ? null : sided === 8 ? "grab" : sided === 9 ? "move" : !onSide ? (sided % 4 ? "nesw-resize" : "nwse-resize") : !way ? SIDE_CURSORS[upright ? 0 : 1] : (way === "size") === upright ? "ns-resize" : "ew-resize";
+  const handleStyle = sided < 0 ? null : sided === 8 ? "grab" : !onSide ? (sided % 4 ? "nesw-resize" : "nwse-resize") : !way ? SIDE_CURSORS[upright ? 0 : 1] : (way === "size") === upright ? "ns-resize" : "ew-resize";
   const cursorStyle = onGuide ? (onGuide.axis === "x" ? "col-resize" : "row-resize") : onCorner ? "pointer" : (ownFocus && picking) || looking || markPicking ? CROSS_CURSOR : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? handleStyle ?? "default" : tool === "eraser" ? "none" : tool === "nodeCut" ? SCISSORS_CURSOR : tool === "moveLaser" && cursor && machine && (cursor.x < 0 || cursor.y < 0 || cursor.x > machine.bedW || cursor.y > machine.bedH) ? "default" : tool === "tabs" && cursor && !drag.current && tabUnder(cursor) ? "pointer" : CROSS_CURSOR;
 
   return (

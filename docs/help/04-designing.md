@@ -42,8 +42,8 @@ With the {{tools.select}} **Select & move** tool (**V**):
   it work one way whichever way you drag, change **Box selection** in **Preferences ▸ Workspace**.
 - Clicking any part of a group selects the whole group (see [Groups](#groups)). Double-click it to
   work on its parts.
-- Drag a selected object to move it, or drag the **+** in the middle of the selection. Arrow keys nudge the selection 1 mm (0.1 in when working in inches); hold Shift
-  for 10 times that, or Alt for a tenth. Set other distances in **Preferences… ▸ Workspace ▸ Arrow key nudge**.
+- Drag a selected object to move it; anywhere inside the selection works. Arrow keys nudge the selection 1 mm (0.1 in when
+  working in inches); hold Shift for 10 times that, or Alt for a tenth. Set other distances in **Preferences… ▸ Workspace ▸ Arrow key nudge**.
 - Drag a handle to resize. The handles in the middle of each side, dragged in or out, change only the width or the height. A corner changes
   both, and keeps the proportions while the {{size.lock}} lock on the **Position & Size** toolbar is closed; click it to
   {{size.unlock}} unlock and stretch freely. Hold Shift while dragging any handle to keep the proportions.
