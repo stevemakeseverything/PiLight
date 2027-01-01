@@ -73,8 +73,10 @@ pub struct BslLink {
     pipe: Box<dyn Pipe>,
     /// every packet sent and received, for the connection log
     pub trace: bool,
-    /// the last status that went into the log: its state and done bytes
-    seen: Option<(u8, u8)>,
+    /// the last status asked for, but for the room in the card's buffer (`telling`)
+    seen: Vec<u8>,
+    /// how many times only its unknown bytes changed
+    odd: u32,
     /// the last status wasn't one PiLight knows: another kind of card (issue 291)
     pub strange: bool,
 }
@@ -113,7 +115,7 @@ impl BslLink {
                     format!("Couldn't open the laser's USB card through its Cypress driver ({}): {e}. Is LightBurn or the laser's own app still connected to it?", driver.unwrap_or("?"))
                 })?;
                 crate::connlog::line("·", "BSL card: through the Cypress CyUSB3 driver");
-                return Ok(BslLink { pipe: Box::new(pipe), trace: true, seen: None, strange: false });
+                return Ok(BslLink { pipe: Box::new(pipe), trace: true, seen: vec![], odd: 0, strange: false });
             }
         }
         let dev = info.open().map_err(|e| claim_failed(&e.to_string(), "Couldn't open"))?;
@@ -121,13 +123,13 @@ impl BslLink {
             .detach_and_claim_interface(0)
             .or_else(|_| dev.claim_interface(0))
             .map_err(|e| claim_failed(&e.to_string(), "Couldn't use"))?;
-        Ok(BslLink { pipe: Box::new(NusbPipe(iface)), trace: true, seen: None, strange: false })
+        Ok(BslLink { pipe: Box::new(NusbPipe(iface)), trace: true, seen: vec![], odd: 0, strange: false })
     }
 
     /// A stand-in card (tests).
     #[cfg(test)]
     pub(crate) fn on(pipe: Box<dyn Pipe>) -> BslLink {
-        BslLink { pipe, trace: false, seen: None, strange: false }
+        BslLink { pipe, trace: false, seen: vec![], odd: 0, strange: false }
     }
 
     fn out(&self, ep: u8, p: &[u8]) -> Result<(), String> {
@@ -167,21 +169,39 @@ impl BslLink {
         self.input(EP_STATUS_IN)
     }
 
-    /// Poll the status without filling the log (it's asked ~10×/s): only an answer that says something new goes in.
+    /// Poll the status without filling the log (it's asked ~10×/s): only an answer that says something new goes in. Its
+    /// unknown bytes count too: a foot pedal should show in one of them (PiLight#231).
     pub fn poll(&mut self) -> Result<Option<pilight_core::bsl::Status>, String> {
         let t = std::mem::replace(&mut self.trace, false);
         let r = self.status(&pilight_core::bsl::status_poll());
         self.trace = t;
         let r = r?;
-        let says = Some((r.get(10).copied().unwrap_or(0), r.get(18).copied().unwrap_or(0)));
-        if t && says != self.seen {
-            crate::connlog::line("←", &format!("[poll] {}", short_hex(&r)));
+        let says = telling(&r);
+        if says != self.seen {
+            let known = |v: &[u8]| (v.get(10).copied(), v.get(18).copied());
+            let odd = known(&says) == known(&self.seen);
+            self.odd += odd as u32;
+            // (one that never stops changing, such as a counter, isn't a pedal)
+            if t && (!odd || self.odd <= ODD_LINES) {
+                crate::connlog::line("←", &format!("[poll] {}", short_hex(&r)));
+            }
         }
         self.seen = says;
         let st = pilight_core::bsl::parse_status(&r);
         self.strange = st.is_none();
         Ok(st)
     }
+}
+
+/// The most lines for changes in a status's unknown bytes, a connection.
+const ODD_LINES: u32 = 300;
+
+/// A status reply without what changes all the time: the room in the card's buffer, and the check byte at the end.
+fn telling(reply: &[u8]) -> Vec<u8> {
+    let mut v = reply.to_vec();
+    v.pop();
+    v.iter_mut().skip(20).take(2).for_each(|b| *b = 0);
+    v
 }
 
 /// What to say when nusb can't open or claim the card. On Windows a driver other than WinUSB and Cypress's CyUSB3
@@ -226,6 +246,19 @@ mod tests {
         assert_eq!(way_for(Some("cyusb3")), Way::CyUsb3);
         assert_eq!(way_for(Some("WinUSB")), Way::Nusb);
         assert_eq!(way_for(None), Way::Nusb);
+    }
+
+    #[test]
+    fn an_unknown_byte_counts_as_news() {
+        let mut r = vec![0xfe, 0xff, 0, 0x28, 0x80, 1, 0xaa, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0x7f, 0xff, 0xff, 0xfc, 0x3d, 0xb7, 5];
+        r.resize(40, 0);
+        let idle = telling(&r);
+        // less room in the buffer, and another check byte
+        (r[20], r[21], r[39]) = (0x12, 0x34, 0xaf);
+        assert_eq!(telling(&r), idle);
+        r[26] = 4;
+        assert_ne!(telling(&r), idle);
+        assert!(telling(&[]).is_empty());
     }
 
     #[test]
