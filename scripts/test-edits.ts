@@ -711,6 +711,16 @@ function check(ok: unknown, what: string) {
     const bridged = mergeLightBurn([legacy, pathA, pathB], forModel(importLightBurn(`<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="21"/><LinkPath Value="Sample Board/3/Score"/></CutSetting></Entry><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="81"/><LinkPath Value="Sample Board/3/Score-light"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries, "Example", "Laser"));
     check(bridged.entries.some((e) => e.id === "pathA") && bridged.entries.some((e) => e.id === "pathB") && bridged.entries.filter((e) => e.linkPath).length === 2, "a legacy entry does not join two settings that already have different LightBurn paths");
 
+    // imported settings changed in PiLight since (updateEntry sets `updated`)
+    const tuned = { ...twins[0], id: "tuned", notes: "mine", updated: "2099", settings: { ...twins[0].settings, speed: 33 } };
+    const one = twins.slice(0, 1), keptOne = mergeLightBurn([tuned], one), keptBoth = mergeLightBurn([{ ...twins[0], id: "plain", settings: { ...twins[0].settings, speed: 1 } }, tuned], one);
+    check(keptOne.kept === 1 && keptOne.added === 0 && keptOne.updated === 0 && keptOne.entries.length === 1 && keptOne.entries[0].settings.speed === 33 && keptOne.entries[0].notes === "mine", "an imported setting changed in PiLight isn't overwritten or added again");
+    check(keptBoth.entries.map((e) => `${e.id} ${e.settings.speed}`).join() === "plain 20,tuned 33" && !Object.keys(keptBoth.replaced).length, "a changed copy isn't dropped for an untouched one");
+    const pair = mergeLightBurn([{ ...twins[0], id: "a", updated: "2099", settings: { ...twins[0].settings, speed: 33 } }, { ...twins[1], id: "b" }], twins);
+    check(pair.entries.map((e) => `${e.id} ${e.settings.speed}`).join() === "a 33,b 80" && pair.kept === 1, "the other setting of that name still gets its own values");
+    const later = mergeLightBurn(mergeLightBurn([{ ...twins[0], id: "x" }], one).entries, one);
+    check(later.updated === 1 && later.kept === 0, "a setting only imports have written keeps following LightBurn");
+
     const own = { ...twins[0], id: "own", source: "user" as const, settings: { ...twins[0].settings, speed: 9 } };
     const withOwn = mergeLightBurn([own, { ...twins[0], id: "lb1" }, { ...twins[0], id: "lb2" }], twins.slice(0, 1));
     check(withOwn.entries.some((e) => e.id === "own" && e.settings.speed === 9 && e.source === "user"), "a setting the user saved stays as it is when LightBurn copies are collapsed");
@@ -745,13 +755,19 @@ function check(ok: unknown, what: string) {
 
   // importLbart files designs under the file name and does not duplicate on a second import
   {
-    const { importLbart, artEntries } = await import("../src/lib/actions/art");
+    const { importLbart, artEntries, insertArt } = await import("../src/lib/actions/art");
+    const S2 = await import("../src/lib/store");
     const { readFileSync } = await import("node:fs");
     artLib = "";
     artFiles["example-art.lbart"] = readFileSync("scripts/fixtures/example-art.lbart").toString("base64");
     await importLbart("example-art.lbart");
     const once = await artEntries();
     check(once.length === 2 && once.every((e) => e.category === "example-art") && once.map((e) => e.name).sort().join() === "Badge,Ring", "an art library files each design under the file name");
+    const ring = once.find((e) => e.name === "Ring")!, before = S2.getState().doc.items.length;
+    check(!ring.items.length && ring.lightburn!.png.startsWith("iVBOR") && Math.abs(ring.width - 16) < 0.01, "it's kept packed, with LightBurn's preview and its size");
+    await insertArt(ring);
+    const put = S2.getState().doc.items.slice(before);
+    check(put.length === 1 && put[0].kind === "vector" && Math.abs(Math.max(...put[0].paths[0].pts.map((q: any) => q.x)) - Math.min(...put[0].paths[0].pts.map((q: any) => q.x)) - 16) < 0.01, "and unpacked when it's added to a design");
     const ids = once.map((e) => e.id).sort().join();
     await importLbart("example-art.lbart");
     const twice = await artEntries();

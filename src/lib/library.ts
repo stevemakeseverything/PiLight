@@ -56,6 +56,8 @@ export interface MaterialEntry {
   source: "user" | "import" | "lightburn" | "shared";
   created: string;
   updated: string;
+  /** when a later LightBurn import last wrote this setting; `updated` differs once it's changed in PiLight */
+  imported?: string;
 }
 
 export interface Library {
@@ -365,10 +367,13 @@ export const lightBurnKey = (e: Pick<MaterialEntry, "maker" | "model" | "machine
 
 const touch = (e: MaterialEntry) => (e.photos?.length ?? 0) + (e.favoriteFor?.length ?? 0);
 
+/** Changed in PiLight since it was imported: a later import leaves it as it is. */
+const changedHere = (e: MaterialEntry) => e.updated !== (e.imported ?? e.created);
+
 const withImport = (old: MaterialEntry, e: MaterialEntry, now: string): MaterialEntry => {
   const next = {
     ...old, material: e.material, thickness: e.thickness, name: e.name, cut: e.cut, settings: e.settings, notes: e.notes,
-    maker: e.maker, model: e.model, machineId: e.machineId, machineName: e.machineName, source: "lightburn" as const, updated: now,
+    maker: e.maker, model: e.model, machineId: e.machineId, machineName: e.machineName, source: "lightburn" as const, updated: now, imported: now,
     ...(e.linkPath ? { linkPath: e.linkPath } : {}),
   };
   if (e.cut === undefined) delete next.cut;
@@ -397,8 +402,9 @@ function carryMarks(into: MaterialEntry, from: MaterialEntry): MaterialEntry {
  *  (same id, photos and stars), and only a new one is added. Matching is driven by the file: LightBurn's path when
  *  the incoming entry has one, otherwise material, thickness, name and type. A legacy entry with no path may fill a
  *  path that is missing, but it cannot join two different paths. Extra copies of a key the file still has are
- *  collapsed into the copies that stay. Keys the file does not mention are left alone. The user's own settings stay. */
-export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntry[]): { entries: MaterialEntry[]; added: number; updated: number; replaced: Record<string, string> } {
+ *  collapsed into the copies that stay. Keys the file does not mention are left alone. The user's own settings stay,
+ *  and so do imported ones they changed since (`kept`): those are never overwritten or dropped. */
+export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntry[]): { entries: MaterialEntry[]; added: number; updated: number; kept: number; replaced: Record<string, string> } {
   const entries = existing.map((e) => ({ ...e }));
   const incomingNorm = incoming.map(normalizeEntry);
   const prior = entries.length;
@@ -406,7 +412,7 @@ export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntr
   const usedIn = new Set<number>();
   const drop = new Set<number>();
   const replaced: Record<string, string> = {};
-  let added = 0, updated = 0;
+  let added = 0, updated = 0, kept = 0;
   const now = new Date().toISOString();
 
   const libIdx = (pred: (e: MaterialEntry) => boolean) =>
@@ -414,15 +420,25 @@ export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntr
 
   const applyGroup = (inIdx: number[], lib: number[], collapse = true) => {
     const n = inIdx.length;
-    const survivors = collapse ? pickSurvivors(entries, lib, n) : lib.slice(0, n);
+    // extra copies: the untouched ones take the file's settings first, a changed one only stands in where there are too few
+    const mine = lib.filter((i) => changedHere(entries[i])), rest = lib.filter((i) => !mine.includes(i));
+    const survivors = !collapse ? lib.slice(0, n)
+      : lib.length <= n ? lib.slice()
+      : [...pickSurvivors(entries, rest, n), ...mine.slice(0, Math.max(0, n - rest.length))].sort((a, b) => a - b);
     for (const i of collapse ? lib : survivors) usedLib.add(i);
+    kept += (collapse ? lib : survivors).filter((i) => mine.includes(i)).length;
     survivors.forEach((s, k) => {
-      entries[s] = withImport(entries[s], incomingNorm[inIdx[k]], now);
+      const e = incomingNorm[inIdx[k]];
       usedIn.add(inIdx[k]);
+      if (mine.includes(s)) {
+        if (e.linkPath) entries[s] = { ...entries[s], linkPath: e.linkPath };
+        return;
+      }
+      entries[s] = withImport(entries[s], e, now);
       updated++;
     });
     if (collapse && survivors.length) {
-      lib.filter((i) => !survivors.includes(i)).forEach((extra, k) => {
+      rest.filter((i) => !survivors.includes(i)).forEach((extra, k) => {
         const s = survivors[k % survivors.length];
         entries[s] = carryMarks(entries[s], entries[extra]);
         drop.add(extra);
@@ -472,5 +488,5 @@ export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntr
     applyGroup(inIdx, lib, distinctPaths.size <= 1);
   }
 
-  return { entries: drop.size ? entries.filter((_, i) => !drop.has(i)) : entries, added, updated, replaced };
+  return { entries: drop.size ? entries.filter((_, i) => !drop.has(i)) : entries, added, updated, kept, replaced };
 }

@@ -10,6 +10,7 @@ import { fmtSizeU } from "../lib/units";
 
 /** A small SVG of an entry: vectors as outlines/fills, pictures as their frame. */
 function Thumb({ e }: { e: ArtEntry }) {
+  if (e.lightburn) return <img loading="lazy" alt="" src={`data:image/png;base64,${e.lightburn.png}`} />;
   const pad = Math.max(e.width, e.height) * 0.06 + 0.5;
   const vb = `${-pad} ${-pad} ${e.width + 2 * pad} ${e.height + 2 * pad}`;
   const modeOf = (layerId: string) => e.layers.find((l) => l.id === layerId)?.mode ?? "line";

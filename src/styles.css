@@ -881,6 +881,8 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .art-thumb { height: 110px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px; cursor: pointer; color: var(--muted); }
 .art-thumb:hover { border-color: var(--accent); }
 .art-thumb svg { width: 100%; height: 100%; }
+/* LightBurn's previews are dark lines on nothing: on white, they show in dark themes too */
+.art-thumb img { width: 100%; height: 100%; object-fit: contain; background: #fff; border-radius: 4px; }
 .art-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }
 .art-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
 .art-cats { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

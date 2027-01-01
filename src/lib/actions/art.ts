@@ -7,7 +7,7 @@ import { api } from "../api";
 import { translate, unionBox } from "../geom";
 import { commit, getState, makeLayer, newId, setState, toast } from "../store";
 import { categoryFor, filed, moveCategory, normalize, placeEntry, type ArtEntry } from "../artLibrary";
-import { parseLbart } from "../lbart";
+import { parseLbart, unpackLbart } from "../lbart";
 import { parseLbrn } from "../lbrn";
 import { lightBurnPieces } from "./lightburn";
 import { withGroups } from "./arrange";
@@ -58,7 +58,15 @@ export async function saveSelectionToArt(name: string, category = "") {
 }
 
 /** Drop an entry into the design, centered on the work area (or at its top-left if it's bigger). */
-export async function insertArt(e: ArtEntry) {
+export async function insertArt(saved: ArtEntry) {
+  let e = saved;
+  if (saved.lightburn) {
+    try {
+      e = { ...saved, ...(await artOf(await unpackLbart(bytesIn(saved.lightburn.xml))))! };
+    } catch (err) {
+      return toast(t("Could not import {v}: {v2}", { v: saved.name, v2: String(err instanceof Error ? err.message : err) }), "error");
+    }
+  }
   const st = getState();
   const m = st.machine;
   const x = m ? Math.max(0, (workArea(m).w - e.width) / 2) : 10, y = m ? Math.max(0, (workArea(m).h - e.height) / 2) : 10;
@@ -92,24 +100,34 @@ export async function renameArtCategory(from: string, to: string) {
   await storeArt(moveCategory(await artEntries(), from, to));
 }
 
+const bytesIn = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+function base64(b: Uint8Array) {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** A LightBurn design's objects, moved to the origin; null when there's nothing PiLight can place. */
+async function artOf(xml: string) {
+  const { items, layers, images } = await lightBurnPieces(parseLbrn(xml));
+  const box = unionBox(items);
+  return items.length && box ? { ...normalize(items, box, translate), layers, images } : null;
+}
+
 /** A LightBurn art library (.lbart): each design goes into PiLight's art library, filed under the file's name.
  *  Importing the same file again updates a design of that name in that category. */
 export async function importLbart(path: string) {
   const name = path.split(/[\\/]/).pop() || path;
   const category = name.replace(/\.lbart$/i, "") || name;
   try {
-    const raw = Uint8Array.from(atob(await api.readB64(path)), (c) => c.charCodeAt(0));
-    const lib = await parseLbart(raw);
+    const lib = await parseLbart(bytesIn(await api.readB64(path)));
     if (!lib.length) return toast(t("No artwork found in that file."), "error");
     const all = [...(await artEntries())];
     let added = 0, updated = 0, skipped = 0;
     for (const piece of lib) {
-      const p = parseLbrn(piece.xml);
-      const { items, layers, images } = await lightBurnPieces(p);
-      const box = unionBox(items);
-      if (!items.length || !box) { skipped++; continue; }
-      const { items: atOrigin, width, height } = normalize(items, box, translate);
-      const entry: ArtEntry = { id: `a${Date.now().toString(36)}${added + updated}`, name: piece.name, items: atOrigin, layers, images, width, height, savedAt: Date.now() };
+      const art = await artOf(piece.xml);
+      if (!art) { skipped++; continue; }
+      const entry: ArtEntry = { id: `a${Date.now().toString(36)}${added + updated}`, name: piece.name, items: [], layers: [], images: {}, width: art.width, height: art.height, savedAt: Date.now(), lightburn: { xml: base64(piece.packed), png: base64(piece.png) } };
       const filedEntry = filed(entry, categoryFor(all, category));
       const i = all.findIndex((e) => e.name === filedEntry.name && e.category === filedEntry.category);
       if (i >= 0) {

@@ -7,6 +7,9 @@ import { inflateRaw } from "./inflate";
 export interface LbartItem {
   name: string;
   xml: string;
+  /** LightBurn's preview (a PNG), and the XML as it's packed in the file: what the art library keeps */
+  png: Uint8Array;
+  packed: Uint8Array;
 }
 
 const u32 = (b: Uint8Array, o: number) => {
@@ -55,6 +58,9 @@ async function inflateZlib(data: Uint8Array, most: number): Promise<Uint8Array> 
   return buf;
 }
 
+/** A design's XML from how the file packs it (`LbartItem.packed`). */
+export const unpackLbart = async (packed: Uint8Array) => new TextDecoder().decode(await inflateZlib(packed, 1 << 30));
+
 /**
  * Designs in a .lbart file. Each item's XML is a LightBurnShapes document that `parseLbrn` can read.
  * Throws with a readable message if the file isn't one.
@@ -80,7 +86,7 @@ export async function parseLbart(bytes: Uint8Array): Promise<LbartItem[]> {
     if (xmlSize && rawXml.length !== xmlSize) throw new Error(t("That doesn't look like a LightBurn art library (.lbart)."));
     const xml = text.decode(rawXml);
     if (!/<LightBurnShapes\b/i.test(xml)) throw new Error(t("That doesn't look like a LightBurn art library (.lbart)."));
-    out.push({ name, xml });
+    out.push({ name, xml, png: bytes.subarray(pngOff, pngStop), packed });
   }
   return out;
 }

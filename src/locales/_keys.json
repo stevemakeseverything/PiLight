@@ -3328,6 +3328,7 @@
  "Settings came from this library entry",
  "Settings exported. On another computer, drop the file on the PiLight window.",
  "Settings on this page have changed since: calibrate again (Tools ▸ Calibrate Laser…).",
+ "Settings you changed in PiLight stay as they are: {n}.",
  "Setup Checklist",
  "Setup Checklist…",
  "Several passes: each written into the job, or one pass and a repeat count the laser runs itself (F2 Ultra)",

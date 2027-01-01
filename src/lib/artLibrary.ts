@@ -18,6 +18,9 @@ export interface ArtEntry {
   width: number;
   height: number;
   savedAt: number;
+  /** from a LightBurn art library: its shapes still packed as LightBurn had them, base64, read when it's added to a
+   *  design (`items` and `layers` are empty), and its preview, a PNG. Written out, one big library took 200 MB. */
+  lightburn?: { xml: string; png: string };
   /** the category it's filed under (issue 82); unset: none */
   category?: string;
 }
