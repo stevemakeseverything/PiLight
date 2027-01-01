@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.loklik.iengrave-10w",
+  "version": "1.0.0",
+  "manufacturer": "LOKLiK",
+  "model": "iEngrave (10 W)",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects. Its USB speed is 921600 baud (PiLight sets that). An owner runs it over USB.",
+  "verified": true,
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [10], "workArea": { "x": 300, "y": 300 } },
+  "driver": { "id": "grbl", "settings": { "baud": 921600, "maxRate": 30000, "accel": 750 } },
+  "connect": { "start": "usb", "usb": {} }
+}
