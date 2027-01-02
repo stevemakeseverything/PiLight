@@ -879,6 +879,11 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
     return toast(t("Nothing to frame — add a shape on a layer with its output on."), "error");
   }
   const m = s.machine;
+  // it goes past the edge of the work area: said, not stopped, as at Start, with what Start from does to it (PiLight#238)
+  if (out.offBed && (b.minX < -0.01 || b.minY < -0.01 || b.maxX > m.bedW + 0.01 || b.maxY > m.bedH + 0.01)) {
+    log({ dir: "error", text: out.offBed });
+    toast(out.offBed, "error");
+  }
   const mode = frameModeOn(s.frameMode, m);
   const shapes = mode === "outline" ? await silhouetteShapes(out, s) : null;
   if (stops !== before) return;
