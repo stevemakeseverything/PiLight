@@ -78,7 +78,8 @@ function StartFromBox() {
         label={t("Start from")}
         value={sf.mode}
         onChange={(mode) => set({ mode })}
-        options={[["absolute", t("Absolute")], ["current", t("Current position")], ["user", t("User origin")]]}
+        // (a galvo never says where its beam is: nothing to start at)
+        options={[["absolute", t("Absolute")], ...(machine.motion === "galvo" ? [] : [["current", t("Current position")] as [typeof sf.mode, string]]), ["user", t("User origin")]]}
         hint={t("Where the job is placed: as on the design (Absolute), at the head, or at an origin you set")}
       />
       {sf.mode !== "absolute" && (

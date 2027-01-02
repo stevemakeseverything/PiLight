@@ -1,6 +1,7 @@
 //! Another galvo card that shows up on USB with the BSL card's number (04b4:1004), but takes records of 12 bytes without
 //! a packet around them. Found in a Monport GA MOPA (PiLight#291); what's here is from its owner's USB recording of
-//! LightBurn (2026-12-31): a frame, a stop, and a 20 mm square at 10 % and at 20 %, both 200 mm/s, 20 kHz, 200 ns.
+//! LightBurn (2026-12-31): a frame, a stop, and a 20 mm square at 10 % and at 20 %, both 200 mm/s, 20 kHz, 200 ns. Pausing
+//! is from a second one (PiLight#330, 2027-01-02): a job held for 8.1 s took 8.1 s longer.
 //!
 //! The endpoints are the BSL card's. The status pair takes commands `01 <command> <data>`, 12 bytes, and answers with the
 //! same two bytes first. Moves go to the other pair, as records `02 <command> <data>`. The card keeps 32 MB of them, and
@@ -28,6 +29,10 @@ pub const VERSION: [u8; REC] = [1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 pub const OPEN: [u8; REC] = [1, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 /// Stops and forgets every move it has.
 pub const STOP: [u8; REC] = [1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+/// Holds the job where it is; the card keeps every move it has.
+pub const PAUSE: [u8; REC] = [1, 0x25, 0x55, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+/// Carries on from there.
+pub const RESUME: [u8; REC] = [1, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 /// Sent once after the first `STOP`.
 pub const FIRST: [u8; REC] = [1, 0x0d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 /// Sent after the red pointer goes off.
@@ -208,6 +213,7 @@ mod tests {
         assert_eq!(width_rec(200).to_vec(), hex("02 06 a5 01 00 c8 00 00 00 00 00 00"));
         assert_eq!(to_middle(1, 200), hex("02 41 00 01 80 00 80 00 00 00 00 c8 02 42 00 01 00 00 00 00 00 00 00 00"));
         assert_eq!(to_middle(0x101e, 0), hex("02 41 10 1e 80 00 80 00 00 00 00 00 02 42 00 01 00 00 00 00 00 00 00 00"));
+        assert_eq!([PAUSE, RESUME].concat(), hex("01 25 55 00 00 00 00 00 00 00 00 00 01 25 00 00 00 00 00 00 00 00 00 00"));
         assert_eq!(pointer(true).to_vec(), hex("01 11 00 00 00 01 00 00 00 00 00 00"));
         // a corner of the square: a line, then its pause
         let line = bsl::move_rec(true, 10000, 100, 0x9273, 0x8f65);

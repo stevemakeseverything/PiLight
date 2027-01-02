@@ -138,7 +138,7 @@ const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; control
   ruida: { upload: true, plannedJob: true, autoFocus: true, fileList: true },
   // a TopWisdom on its USB cable: the pause LightBurn sends does nothing, says an owner (PiLight#152), so only Stop
   topwisdom: { upload: true, plannedJob: true, noPause: true },
-  // no pause was ever recorded on a galvo card: Stop is all PiLight has
+  // most galvo cards: no pause was ever recorded, Stop is all PiLight has. One that has it says so (`canPause`)
   "usb-galvo": { autoFocus: true, plannedJob: true, noPause: true },
   // the button shows, as on the laser; there's no sensor to focus with
   virtual: { autoFocus: true },
@@ -166,7 +166,7 @@ export interface LinkCaps {
 /** A laser that sets its own head height once it's told the material's (BSL card with a focus output: the Mecpow X1). */
 export const takesHeight = (m: Machine | null | undefined) => m?.controller === "bsl" && (m.galvo?.focusOutput ?? -1) >= 0;
 
-export function linkCaps(s: { connKind?: string | null; machine?: Machine | null }): LinkCaps {
+export function linkCaps(s: { connKind?: string | null; machine?: Machine | null; status?: { canPause?: boolean } | null }): LinkCaps {
   const m = s.machine;
   // a Ruida's USB cable is a serial port, but the Ruida driver runs it as on the network
   const kind = s.connKind === "serial" && m?.controller === "ruida" ? "ruida" : s.connKind;
@@ -175,7 +175,7 @@ export function linkCaps(s: { connKind?: string | null; machine?: Machine | null
     upload: !!l.upload,
     buttonResumes: !!l.buttonResumes,
     controlsOnLaser: !!l.controlsOnLaser,
-    noPause: !!l.noPause,
+    noPause: !!l.noPause && !s.status?.canPause,
     noJog: !!l.noJog,
     tools: !!l.tools,
     // (one that takes the material's height has its Focus beside that)

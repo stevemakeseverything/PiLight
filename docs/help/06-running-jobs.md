@@ -60,7 +60,7 @@ from.
 
 - **Absolute**: the job burns exactly where it sits on the work area on screen. Use this when the laser homes itself
   and you place your material by the bed's rulers or a jig.
-- **Current position**: the job is placed at wherever the head is now. Use the nine-point grid that appears to choose
+- **Current position** (not on galvo lasers: their head doesn't move): the job is placed at wherever the head is now. Use the nine-point grid that appears to choose
   which point of the design lands on the head (for example **Bottom left** or **Center**). Move the head over the
   material first (see [The Move pane](#the-move-pane)). PiLight needs to know where the head is: if the laser hasn't
   reported its position yet, **Start** says so and does nothing. The preview always shows such a job at the laser's zero,
@@ -226,8 +226,9 @@ Some lasers are run partly from their own button:
   to drop that one.
 - On some (such as Aliencell lasers on Wi-Fi), only the laser's button pauses, carries on and stops. PiLight's
   **Pause** and **Stop** are greyed out, and the pane says so.
-- On galvo lasers connected by USB, PiLight can't pause a job: **Pause** is greyed out. Use **Stop**. On a rotary, a
-  turn that has begun is finished first; nothing more burns.
+- On most galvo lasers connected by USB, PiLight can't pause a job: **Pause** is greyed out. Use **Stop**. On a
+  rotary, a turn that has begun is finished first; nothing more burns. **Pause** works on the Monport GA MOPA if it has the
+  card PiLight calls "12-byte kind" in the Console when it connects.
 
 Read the Console when you start a job on a laser you haven't used with PiLight before: it tells you when the laser
 is waiting for you.

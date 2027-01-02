@@ -33,9 +33,9 @@ export const STEPS = [
 
 /** The steps of PiLight's own test of this laser: no pausing where PiLight can't pause it, or the test says it failed
  *  (a galvo, issue 90), and no pausing or stopping where only the laser's own button does (Aliencell over Wi-Fi, the
- *  user, 2026-12-23). A recording of another app has them all. */
-export const stepsFor = (m: Machine | null | undefined, mine: boolean) => {
-  const link = linkCaps({ machine: m, connKind: m?.connKind });
+ *  user, 2026-12-23). `status`: the connected laser's, as some cards can pause after all (PiLight#330). A recording of another app has them all. */
+export const stepsFor = (m: Machine | null | undefined, mine: boolean, status?: { canPause?: boolean } | null) => {
+  const link = linkCaps({ machine: m, connKind: m?.connKind, status });
   return STEPS.filter((x) => !(mine && ((x.id === "pause" && (link.noPause || link.controlsOnLaser)) || (x.id === "stop" && link.controlsOnLaser))));
 };
 

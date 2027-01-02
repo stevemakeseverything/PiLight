@@ -390,6 +390,9 @@ pub struct Status {
     pub s: f64,
     /// false when the controller doesn't report a head position (xTool Wi-Fi)
     pub has_pos: bool,
+    /// this laser's card takes a pause, where its kind of connection mostly doesn't (galvos on USB)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub can_pause: bool,
     /// speed and power while a job runs, in % of the job's own (GRBL's overrides): only lasers that report them
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overrides: Option<[u32; 2]>,

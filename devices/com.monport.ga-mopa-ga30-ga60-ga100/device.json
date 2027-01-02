@@ -1,11 +1,11 @@
 {
   "pidev": 1,
   "id": "com.monport.ga-mopa-ga30-ga60-ga100",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "manufacturer": "Monport",
   "model": "GA MOPA (GA30 / GA60 / GA100)",
   "author": "PiLight",
-  "about": "MOPA galvo. PiLight finds out by itself which of the two cards it knows is in this laser. It sends the commands seen in a recording of an owner's GA60, which hasn't been tried on the laser yet: frame first, then start low, on scrap. The size comes from that recording too; measure a square and correct it in Device Settings if it's off.",
+  "about": "MOPA galvo. PiLight finds out by itself which of the two cards it knows is in this laser. It sends the commands seen in recordings of an owner's GA60. Framing works on that laser; a job hasn't been run on it yet, so start low, on scrap. The size comes from that recording too; measure a square and correct it in Device Settings if it's off.",
   "laser": { "kind": "mopa", "motion": "galvo", "watts": [30, 60, 100], "workArea": { "x": 175, "y": 175 } },
   "driver": {
     "id": "bsl",

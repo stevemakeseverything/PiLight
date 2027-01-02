@@ -54,6 +54,7 @@ is("app suggested", [appFor("serial", "xTool Studio"), appFor("xtool", "LightBur
 const steps = (p: Partial<Machine>, mine: boolean) => stepsFor(m(p), mine).map((x) => x.id).join(" ");
 const card = { controller: "bjjcz", connKind: "usb-galvo", motion: "galvo" } as Partial<Machine>;
 is("steps on a galvo card", steps(card, true), "connect frame run stop");
+is("steps on a card that says it can pause", stepsFor(m(card), true, { canPause: true }).map((x) => x.id).join(" "), "connect frame run pause stop");
 is("steps recording its app", steps(card, false), "connect frame run pause stop");
 is("steps on GRBL", steps({ connKind: "serial" }, true), "connect frame run pause stop");
 is("steps on an Aliencell", [steps({ connKind: "aliencell" } as Partial<Machine>, true), steps({ connKind: "aliencell" } as Partial<Machine>, false)], ["connect frame run", "connect frame run pause stop"]);

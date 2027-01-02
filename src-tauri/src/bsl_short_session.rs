@@ -1,6 +1,6 @@
 //! A session with the card of `pilight_core::bsl_short` (Monport GA MOPA, PiLight#291): what LightBurn told it in its
-//! owner's recording, in the same order. Not tried on the laser yet. Unlike the BSL card of the COX it has a stop
-//! command, which empties its memory at once.
+//! owner's recordings, in the same order. Framing works on the laser (PiLight#331); a job hasn't run on it yet. Unlike the BSL card of the COX it has a stop
+//! command, which empties its memory at once, and can pause.
 
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
@@ -39,6 +39,8 @@ struct Run {
     /// it said it has nothing left, twice in a row by now
     idle: u8,
     late: bool,
+    /// paused since then
+    held: Option<Instant>,
 }
 
 struct Short {
@@ -54,7 +56,7 @@ struct Short {
 pub fn run<R: Runtime>(app: AppHandle<R>, link: BslLink, rx: Receiver<Cmd>) {
     let h = Host { app: &app, rx: &rx };
     h.console("info", "Connected ✓ (galvo card, 12-byte kind)".into());
-    h.console("info", "PiLight hasn't been tried on this card yet. Start with Frame, then a small job at low power on scrap, with a hand near the emergency stop.".into());
+    h.console("info", "Framing works on this card, but PiLight hasn't run a job on it yet. Start with a small one at low power on scrap, with a hand near the emergency stop.".into());
     status_ev(&app, "Idle");
     let now = Instant::now();
     let mut s = Short { link, greeted: false, run: None, last_poll: now, last_prog: now, failures: 0 };
@@ -62,7 +64,7 @@ pub fn run<R: Runtime>(app: AppHandle<R>, link: BslLink, rx: Receiver<Cmd>) {
 }
 
 fn status_ev<R: Runtime>(app: &AppHandle<R>, state: &str) {
-    crate::session::emit(app, "laser-status", Status { state: state.into(), has_pos: false, ..Default::default() });
+    crate::session::emit(app, "laser-status", Status { state: state.into(), has_pos: false, can_pause: true, ..Default::default() });
 }
 
 impl Short {
@@ -107,8 +109,12 @@ impl Short {
     }
 
     /// Everything it still has is forgotten, the source goes off, and the beam goes back to the middle.
-    fn halt(&mut self) -> Result<(), String> {
+    /// `held`: the job was paused. The card carries on only once it has nothing left.
+    fn halt(&mut self, held: bool) -> Result<(), String> {
         self.tell(&[card::STOP])?;
+        if held {
+            self.tell(&[card::RESUME])?;
+        }
         self.tell(&[card::OPEN])?;
         self.link.list(&[card::source_off(), card::to_middle(4126, 0)].concat())?;
         self.settle(Duration::from_millis(300))?;
@@ -123,18 +129,36 @@ impl Short {
         h.alert(format!("The laser didn't take the job: {e}"));
     }
 
+    /// Pause a job or carry on with it (a frame is just stopped).
+    fn hold<R: Runtime>(&mut self, h: &Host<R>, pause: bool) {
+        let Some(r) = self.run.as_ref().filter(|r| r.frame.is_none() && r.held.is_some() != pause) else { return };
+        let since = r.held;
+        if let Err(e) = self.tell(&[if pause { card::PAUSE } else { card::RESUME }]) {
+            return h.alert(format!("The laser didn't answer {}: {e}. Press Stop if it isn't doing what you want.", if pause { "Pause" } else { "Resume" }));
+        }
+        let Some(r) = self.run.as_mut() else { return };
+        // the time it was held isn't the job's
+        if let Some(t) = since {
+            r.started += t.elapsed();
+        }
+        r.idle = 0;
+        r.held = pause.then(Instant::now);
+        status_ev(h.app, if pause { "Hold" } else { "Run" });
+        h.console("info", if pause { "Paused." } else { "Carrying on." }.into());
+    }
+
     fn start<R: Runtime>(&mut self, h: &Host<R>, frame: Option<(Vec<Trace>, Box<Machine>)>, queue: Feed, total_us: u64) {
         if let Err(e) = self.begin(frame.is_some()) {
             return self.fail(h, e);
         }
         status_ev(h.app, "Run");
         let now = Instant::now();
-        self.run = Some(Run { frame, queue, started: now, sent_us: 0, total_us, last_sent: now, idle: 0, late: false });
+        self.run = Some(Run { frame, queue, started: now, sent_us: 0, total_us, last_sent: now, idle: 0, late: false, held: None });
     }
 
     /// Keep the card about two seconds ahead. Whether there was more than fits in one go.
     fn send_ahead(&mut self) -> Result<bool, String> {
-        let Some(r) = self.run.as_mut() else { return Ok(false) };
+        let Some(r) = self.run.as_mut().filter(|r| r.held.is_none()) else { return Ok(false) };
         let (elapsed, from) = (r.started.elapsed().as_micros() as u64, Instant::now());
         while r.sent_us.saturating_sub(elapsed) < LEAD_US {
             if from.elapsed() > SEND_FOR {
@@ -214,7 +238,7 @@ impl<R: Runtime> Session<R> for Short {
     fn stop(&mut self, h: &Host<R>) {
         let Some(r) = self.run.take() else { return };
         // a failed transfer once more: a Stop has to arrive
-        if let Err(e) = self.halt().or_else(|_| self.halt()) {
+        if let Err(e) = self.halt(r.held.is_some()).or_else(|_| self.halt(r.held.is_some())) {
             h.alert(format!("The laser didn't answer Stop: {e}. Use its emergency stop."));
         }
         status_ev(h.app, "Idle");
@@ -227,7 +251,8 @@ impl<R: Runtime> Session<R> for Short {
     fn realtime(&mut self, h: &Host<R>, byte: u8) {
         match byte {
             0x18 => self.stop(h),
-            0x21 => h.console("error", "PiLight can't pause this laser; use Stop.".into()),
+            0x21 => self.hold(h, true),
+            0x7e => self.hold(h, false),
             _ => {}
         }
     }
@@ -255,7 +280,7 @@ impl<R: Runtime> Session<R> for Short {
                 Ok(st) => {
                     self.failures = 0;
                     let mut done = false;
-                    if let Some(r) = self.run.as_mut().filter(|r| r.frame.is_none() && r.queue.is_empty()) {
+                    if let Some(r) = self.run.as_mut().filter(|r| r.frame.is_none() && r.held.is_none() && r.queue.is_empty()) {
                         let idle = st.is_some_and(|s| s.idle) && r.last_sent.elapsed() > Duration::from_millis(100);
                         r.idle = if idle { r.idle + 1 } else { 0 };
                         done = r.idle >= 2;
@@ -283,7 +308,7 @@ impl<R: Runtime> Session<R> for Short {
             }
         }
         // by time, as the card doesn't say how far it is
-        if let Some(r) = self.run.as_ref().filter(|r| r.total_us > 0) {
+        if let Some(r) = self.run.as_ref().filter(|r| r.total_us > 0 && r.held.is_none()) {
             if self.last_prog.elapsed() > Duration::from_millis(500) {
                 self.last_prog = Instant::now();
                 let (el, all) = (r.started.elapsed().as_secs_f64(), r.total_us as f64 / 1e6);
@@ -326,6 +351,8 @@ mod tests {
         /// when each line still to come ends, with its µs
         lines: Vec<(Instant, u64)>,
         busy_until: Option<Instant>,
+        /// paused: it keeps its moves and runs none
+        held: Option<Instant>,
         pointer: bool,
         source: bool,
         reply: Vec<u8>,
@@ -335,7 +362,8 @@ mod tests {
     impl Pipe for Wire {
         fn bulk_out(&self, ep: u8, p: &[u8], _t: Duration) -> Result<(), PipeErr> {
             let mut c = self.0.lock().unwrap();
-            let now = Instant::now();
+            // held: its time stands still
+            let now = c.held.unwrap_or_else(Instant::now);
             c.burned += c.lines.iter().filter(|l| l.0 <= now).map(|l| l.1).sum::<u64>();
             c.lines.retain(|l| l.0 > now);
             let busy = c.busy_until.is_some_and(|t| t > now);
@@ -352,6 +380,12 @@ mod tests {
                     5 => {
                         c.lines.clear();
                         c.busy_until = None;
+                    }
+                    0x25 if p[2] == 0x55 => c.held = Some(now),
+                    0x25 => {
+                        let by = c.held.take().map_or(Duration::ZERO, |t| t.elapsed());
+                        c.lines.iter_mut().for_each(|l| l.0 += by);
+                        c.busy_until = c.busy_until.map(|t| t + by);
                     }
                     0x11 => c.pointer = p[5] == 1,
                     _ => {}
@@ -492,6 +526,54 @@ mod tests {
         let t = r.told();
         let i = t.iter().rposition(|x| *x == (2, 0x80)).unwrap();
         assert_eq!(t[i - 2..i + 2], [(1, 5), (1, 4), (2, 0x80), (2, 0x41)]);
+        r.end();
+    }
+
+    /// The order of the second recording: held where it is, and it finishes in full, that much later.
+    #[test]
+    fn a_job_is_paused_and_carries_on() {
+        let r = rig();
+        send(&r, job(60.0, 0.0), monport());
+        r.wait("Burning");
+        std::thread::sleep(Duration::from_millis(250));
+        r.tx.send(Cmd::Realtime(0x21)).unwrap();
+        r.wait("Paused.");
+        let at = Instant::now();
+        // a second one changes nothing
+        r.tx.send(Cmd::Realtime(0x21)).unwrap();
+        std::thread::sleep(Duration::from_millis(900));
+        assert!(!r.has("Job finished") && !r.has("Stopped"));
+        let burned = r.card.lock().unwrap().burned;
+        assert!(burned < 600_000, "{burned}");
+        r.tx.send(Cmd::Realtime(0x7e)).unwrap();
+        r.wait("Carrying on.");
+        r.wait("Job finished");
+        assert!(at.elapsed() > Duration::from_millis(1000));
+        let t = r.told();
+        assert_eq!(t.iter().filter(|x| **x == (1, 0x25)).count(), 2);
+        assert_eq!(r.card.lock().unwrap().burned, 600_000);
+        r.end();
+    }
+
+    /// Stopped while it's paused: everything is forgotten before the card is let go, and the next job runs.
+    #[test]
+    fn stop_ends_a_paused_job() {
+        let r = rig();
+        send(&r, job(100.0, 0.0), monport());
+        r.wait("Burning");
+        std::thread::sleep(Duration::from_millis(200));
+        r.tx.send(Cmd::Realtime(0x21)).unwrap();
+        r.wait("Paused.");
+        r.tx.send(Cmd::Realtime(0x18)).unwrap();
+        r.wait("Stopped.");
+        let t = r.told();
+        let i = t.iter().rposition(|x| *x == (1, 0x25)).unwrap();
+        assert_eq!(t[i - 1..i + 3], [(1, 5), (1, 0x25), (1, 4), (2, 0x80)]);
+        let c = r.card.lock().unwrap();
+        assert!(c.held.is_none() && c.lines.is_empty() && !c.source && c.burned < 500_000, "{}", c.burned);
+        drop(c);
+        send(&r, job(2.0, 0.0), monport());
+        r.wait("Job finished");
         r.end();
     }
 

@@ -1301,6 +1301,10 @@ for (const name of ["F1", "F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   const stale = connectionOf({ ...galvo, connKind: "serial", address: "/dev/cu.debug-console" });
   // loading tidies it: a saved connection the driver doesn't offer becomes the driver's first, with no address; one
   // it offers stays as it was
+  // a galvo can't start at the "current position" (it has none to report): kept from before, it refused every job (PiLight#331)
+  const at = (m: typeof galvo, mode: "current" | "user") => fillMachine({ ...m, startFrom: { ...m.startFrom, mode } }).startFrom.mode;
+  const gantry = profiles.find((p) => p.motion === "gantry")!;
+  if (at(galvo, "current") !== "absolute" || at(galvo, "user") !== "user" || at(gantry, "current") !== "current") bad.push("Start from on a galvo");
   const tidied = fillMachine({ ...galvo, connKind: "serial", address: "/dev/cu.debug-console" });
   if (tidied.connKind !== connKindsFor(galvo)[0][0] || tidied.address !== "") bad.push(`stale serial galvo loads as ${tidied.connKind} ${tidied.address}`);
   for (const p of profiles)

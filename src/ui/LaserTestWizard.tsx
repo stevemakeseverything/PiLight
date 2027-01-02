@@ -80,7 +80,10 @@ function Wizard({ machine, runBy, resumed }: { machine: Machine | null; runBy?: 
   useEffect(() => { api.canSendReports().then(setCanSend).catch(() => {}); }, []);
 
   const mine = s.by === "pilight";
-  const steps = stepsFor(machine, mine);
+  // kept once the card has said so: a step mustn't go away if the connection drops in the middle of the test
+  const canPause = useRef(false);
+  if (useStore((x) => !!x.status?.canPause)) canPause.current = true;
+  const steps = stepsFor(machine, mine, { canPause: canPause.current });
   const target: Target | null = s.typed ? { kind: s.kind, name: "", address: s.address.trim(), baud: 0 } : s.target;
   const app = s.app === "Another app" ? s.other.trim() || tr("your laser app") : s.app;
   const way = target ? wayFor(target, s.listen) : "bridge";

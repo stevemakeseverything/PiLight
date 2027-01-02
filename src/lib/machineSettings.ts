@@ -53,14 +53,20 @@ export async function loadMachineSettings() {
 export function fillMachine(m: Machine): Machine {
   // virtual lasers saved before 2026-12-03 say `simulator: true`
   const { simulator, ...rest } = m as Machine & { simulator?: boolean };
-  return ownConnection({
+  return ownConnection(startsWhereDrawn({
     maxHeight: 0, autoFocus: false, camera: false, homeOnConnect: false, connKind: "virtual", address: "",
     ...rest,
     ...(simulator && rest.virtualLaser === undefined ? { virtualLaser: true } : {}),
     // what its manufacturer's file left out (the Bambu Lab R1 is CO2, not the diode PiLight guessed)
     ...knownFacts(rest),
     ...jczDelays(rest),
-  });
+  }));
+}
+
+/** A galvo's head doesn't move and it never says where its beam is, so a job can't start at the "current position": kept from
+ *  before it wasn't offered, it refused every job (PiLight#331). The job goes where it's drawn, as its frame did. */
+function startsWhereDrawn(m: Machine): Machine {
+  return m.motion === "galvo" && m.startFrom?.mode === "current" ? { ...m, startFrom: { ...m.startFrom, mode: "absolute" } } : m;
 }
 
 /** A saved connection the laser's driver doesn't offer (a galvo once saved as "serial" with a port from long ago, or

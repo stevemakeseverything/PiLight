@@ -766,6 +766,8 @@ export interface LaserStatus {
   feed: number;
   s: number;
   hasPos: boolean;
+  /** the card takes a pause, where its kind of connection mostly doesn't (a Monport GA MOPA on USB) */
+  canPause?: boolean;
   /** speed and power in % of the job's own, on lasers that can change them while it runs (GRBL) */
   overrides?: [number, number];
 }
