@@ -990,6 +990,21 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(!!ga.verified, "and it's verified: an owner's GA60 ran a job");
 }
 
+// The Monport GQ 30 W got its 300 mm lens as a version (PiLight#333); one added before versions keeps its link
+{
+  const gq = LASER_CATALOG.find((c) => c.maker === "Monport")!.models.filter((x) => x.device?.id === "com.monport.gq-30");
+  const at = (v: string) => fromCatalog(profiles, "Monport", gq.find((x) => x.device!.variant === v)!, 30)!;
+  ok(gq.length === 2 && at("200").bedW === 200 && at("300").bedW === 300 && at("300").galvo!.fieldSize === 300 && at("300").galvo!.galvo1.scale === 82.2 && at("300").galvo!.galvo2IsX, "the GQ 30 W comes with a 200 or a 300 mm lens");
+  const { variant: _v, ...ref } = at("200").device!;
+  const old = { ...at("200"), model: "GQ 30 W", bedW: 300, bedH: 300, galvo: { ...at("200").galvo!, maxFreqKhz: 30 }, device: { ...ref, version: "1.0.0" } } as Machine;
+  old.deviceBase = { ...at("200").deviceBase, bedW: stamp(200), bedH: stamp(200), "galvo.maxFreqKhz": stamp(30) };
+  const up = updateFromDevice(profiles, old)?.machine;
+  ok(up?.galvo?.maxFreqKhz === 200 && up.bedW === 300 && up.device?.variant === "200", "one added before is updated, and its owner's own size stays");
+  const s2 = LASER_CATALOG.find((c) => c.maker === "Acmer")!.models.find((x) => x.model === "S2 (20 W)")!;
+  const m = fromCatalog(profiles, "Acmer", s2, 20)!;
+  ok(m.bedW === 300 && m.bedH === 285 && m.controller === "grbl" && m.maxRate === 10000 && m.accel === 200, "Acmer S2 (PiLight#335)");
+}
+
 // Cloudray's galvos (2026-12-20): most on JCZ cards, the MP Neo and TR on BSL
 {
   const all = LASER_CATALOG.find((c) => c.maker === "Cloudray")!.models.map((x) => ({ name: x.model, m: fromCatalog(profiles, "Cloudray", x, x.powers[0])! }));

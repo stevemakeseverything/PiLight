@@ -1,0 +1,12 @@
+{
+  "pidev": 1,
+  "id": "com.acmer.s2-20-w",
+  "version": "1.0.0",
+  "manufacturer": "Acmer",
+  "model": "S2 (20 W)",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects. Shared by an owner, who runs it over USB.",
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [20], "workArea": { "x": 300, "y": 285 } },
+  "driver": { "id": "grbl", "settings": { "maxRate": 10000, "accel": 200 } },
+  "connect": { "start": "usb", "usb": {} }
+}

@@ -1,14 +1,27 @@
 {
   "pidev": 1,
   "id": "com.monport.gq-30",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manufacturer": "Monport",
   "model": "GQ 30 W",
   "author": "PiLight",
-  "about": "30 W fiber galvo on a JCZ (EZCAD) card, 200 mm lens. An owner ran the laser test with it. No lens correction file yet: run Calibrate Laser's lens test.",
+  "about": "30 W fiber galvo on a JCZ (EZCAD) card. An owner ran the laser test with the 200 mm lens, and one with the 300 mm lens. No lens correction file yet: run Calibrate Laser's lens test.",
   "verified": true,
-  "laser": { "kind": "fiber", "motion": "galvo", "watts": [30], "workArea": { "x": 200, "y": 200 } },
+  "laser": { "kind": "fiber", "motion": "galvo", "watts": [30] },
   "driver": { "id": "jcz", "settings": { "galvo2IsX": true } },
   "connect": { "start": "usb", "usb": { "ids": [{ "vid": "0x9588", "pid": "0x9899" }] } },
-  "corrections": { "lens": { "fieldSize": 200 } }
+  "layerFields": { "ranges": { "frequency": { "min": 20, "max": 200 } } },
+  "variants": [
+    { "id": "200", "label": "200 mm lens", "default": true, "set": { "laser.workArea": { "x": 200, "y": 200 }, "corrections.lens": { "fieldSize": 200 } } },
+    { "id": "300", "label": "300 mm lens", "about": "30 W fiber galvo on a JCZ (EZCAD) card, with the 300 mm lens. An owner ran the laser test with it. Its size comes from that owner's scale test: measure a square, and run Calibrate Laser's tests if it's off.",
+      "set": {
+        "laser.workArea": { "x": 300, "y": 300 },
+        "driver.settings": {
+          "galvo2IsX": true,
+          "galvo1": { "reverse": false, "scale": 82.2, "bulge": 1, "skew": 1, "trapezoid": 1 },
+          "galvo2": { "reverse": false, "scale": 82.1, "bulge": 1, "skew": 1, "trapezoid": 1 }
+        },
+        "corrections.lens": { "fieldSize": 300 }
+      } }
+  ]
 }

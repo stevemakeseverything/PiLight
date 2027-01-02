@@ -68,6 +68,9 @@ export function deviceEntryOf(m: Pick<Machine, "device" | "maker" | "model">, li
   if (m.device) {
     const hit = all.find(({ model: x }) => x.device!.id === m.device!.id && (x.device!.variant ?? "") === (m.device!.variant ?? ""));
     if (hit) return hit;
+    // its device had no versions when the laser was added: the first one is what it was
+    const first = !m.device.variant && all.find(({ model: x }) => x.device!.id === m.device!.id && x.first);
+    if (first) return first;
   }
   return all.find(({ maker, model: x }) => maker === m.maker && x.model === m.model);
 }
