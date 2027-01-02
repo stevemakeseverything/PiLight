@@ -227,8 +227,8 @@ Some lasers are run partly from their own button:
 - On some (such as Aliencell lasers on Wi-Fi), only the laser's button pauses, carries on and stops. PiLight's
   **Pause** and **Stop** are greyed out, and the pane says so.
 - On most galvo lasers connected by USB, PiLight can't pause a job: **Pause** is greyed out. Use **Stop**. On a
-  rotary, a turn that has begun is finished first; nothing more burns. **Pause** works on the Monport GA MOPA if it has the
-  card PiLight calls "12-byte kind" in the Console when it connects.
+  rotary, a turn that has begun is finished first; nothing more burns. **Pause** works on the Monport GA MOPA and the
+  Atomstack M4 if the laser has the card PiLight calls "12-byte kind" in the Console when it connects.
 
 Read the Console when you start a job on a laser you haven't used with PiLight before: it tells you when the laser
 is waiting for you.

@@ -1,7 +1,9 @@
 //! Another galvo card that shows up on USB with the BSL card's number (04b4:1004), but takes records of 12 bytes without
 //! a packet around them. Found in a Monport GA MOPA (PiLight#291); what's here is from its owner's USB recording of
 //! LightBurn (2026-12-31): a frame, a stop, and a 20 mm square at 10 % and at 20 %, both 200 mm/s, 20 kHz, 200 ns. Pausing
-//! is from a second one (PiLight#330, 2027-01-02): a job held for 8.1 s took 8.1 s longer.
+//! is from a second one (PiLight#330, 2027-01-02): a job held for 8.1 s took 8.1 s longer. An Atomstack M4 (fiber) has the
+//! card too; LightBurn's recording of its frame and a 20 mm square at 20 % (PiLight#328, 2027-01-02) says the same but for
+//! the record that names the source's kind.
 //!
 //! The endpoints are the BSL card's. The status pair takes commands `01 <command> <data>`, 12 bytes, and answers with the
 //! same two bytes first. Moves go to the other pair, as records `02 <command> <data>`. The card keeps 32 MB of them, and
@@ -53,7 +55,7 @@ pub struct Status {
 
 /// The answer to `STATUS`; None: not this kind of card.
 pub fn parse_status(r: &[u8]) -> Option<Status> {
-    // 26 and 2e: idle (with a list open), 0e: running
+    // 26 and 2e: idle (with a list open), 0e: running (an M4: 6e and 4e)
     (r.len() == REC && r[..2] == [1, 1] && r[2] & 0x06 == 0x06).then(|| Status { idle: r[2] & 0x20 != 0, free: u16::from_be_bytes([r[5], r[6]]) })
 }
 
@@ -111,10 +113,11 @@ pub fn refuses(m: &Machine) -> Option<&'static str> {
         .then_some("PiLight only knows how to run a fiber or MOPA laser on this kind of card. Check the laser's type in Device Settings.")
 }
 
-/// Goes to the card before a job's moves, or a frame's.
-pub fn before(frame: bool) -> Vec<u8> {
+/// Goes to the card before a job's moves, or a frame's. A MOPA source and a plain fiber one each have their own.
+pub fn before(frame: bool, mopa: bool) -> Vec<u8> {
+    let (kind, how) = if mopa { (0x11, 9) } else { (0, 1) };
     [
-        rec(0x11, [0x11, if frame { 0x22 } else { 0 }, 9, 0, 0x1f, 0x40, 0, 0, 0, 0]),
+        rec(0x11, [kind, if frame { 0x22 } else { 0 }, how, 0, 0x1f, 0x40, 0, 0, 0, 0]),
         rec(0x12, [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0]),
         rec(0x13, [0; 10]),
     ]
@@ -206,8 +209,11 @@ mod tests {
     /// Byte for byte what LightBurn sent.
     #[test]
     fn records_as_recorded() {
-        assert_eq!(before(false), hex("02 11 11 00 09 00 1f 40 00 00 00 00 02 12 00 00 00 00 ff ff ff ff 00 00 02 13 00 00 00 00 00 00 00 00 00 00"));
-        assert_eq!(before(true)[..12], hex("02 11 11 22 09 00 1f 40 00 00 00 00"));
+        assert_eq!(before(false, true), hex("02 11 11 00 09 00 1f 40 00 00 00 00 02 12 00 00 00 00 ff ff ff ff 00 00 02 13 00 00 00 00 00 00 00 00 00 00"));
+        assert_eq!(before(true, true)[..12], hex("02 11 11 22 09 00 1f 40 00 00 00 00"));
+        // the M4's
+        assert_eq!(before(false, false), hex("02 11 00 00 01 00 1f 40 00 00 00 00 02 12 00 00 00 00 ff ff ff ff 00 00 02 13 00 00 00 00 00 00 00 00 00 00"));
+        assert_eq!(before(true, false)[..12], hex("02 11 00 22 01 00 1f 40 00 00 00 00"));
         assert_eq!(laser_rec(20.0, 0.1).to_vec(), hex("02 10 00 00 00 09 60 00 f0 19 00 14"));
         assert_eq!(laser_rec(20.0, 0.2).to_vec(), hex("02 10 00 00 00 09 60 01 e0 33 00 14"));
         assert_eq!(width_rec(200).to_vec(), hex("02 06 a5 01 00 c8 00 00 00 00 00 00"));
@@ -228,6 +234,9 @@ mod tests {
         assert_eq!(st("01 01 2e 00 42 0f bd 00 0c 00 00 00"), Some(Status { idle: true, free: ROOM }));
         assert_eq!(st("01 01 26 00 00 0f bd 00 0c 00 00 00"), Some(Status { idle: true, free: ROOM }));
         assert_eq!(st("01 01 0e 00 41 0f 3c 00 0c 00 00 00"), Some(Status { idle: false, free: 3900 }));
+        // an M4's, with more memory
+        assert_eq!(st("01 01 6e 00 00 ff bd 00 00 00 00 00"), Some(Status { idle: true, free: 0xffbd }));
+        assert_eq!(st("01 01 4e 00 00 ff 03 00 00 00 00 00"), Some(Status { idle: false, free: 0xff03 }));
         // the COX's answer, and this card's to the COX's question
         assert_eq!(st("fe ff 00 14 80 01 aa 05 00 00 01 00"), None);
         assert_eq!(st("00 00 ff ff 80 00 aa 05 00 00 00 00"), None);
@@ -248,6 +257,32 @@ mod tests {
         let marks: u32 = all.iter().filter(|r| r[1] == 0x43).map(|r| u16::from_be_bytes([r[2], r[3]]) as u32).sum();
         assert_eq!(marks, 60_000);
         assert!(all.iter().all(|r| [0x81, 0x08, 0x10, 0x06, 0x41, 0x43, 0x80].contains(&r[1])), "{ops:x?}");
+    }
+
+    /// The Atomstack M4's owner's square: 20 mm was 14,433 units wide for the beam, and the pointer's frame 3 % more.
+    #[test]
+    fn a_fiber_source_has_no_pulse_width_and_the_m4_its_own_size() {
+        let mut m = laser();
+        m.kind = LaserKind::Fiber;
+        m.galvo.galvo2_is_x = false;
+        (m.bed_w, m.bed_h, m.galvo.field_size) = (70.0, 70.0, 70.0);
+        (m.galvo.galvo1.scale, m.galvo.galvo2.scale, m.galvo.red_dot_scale_x, m.galvo.red_dot_scale_y) = (85.2, 85.2, 1.03, 1.03);
+        let moves = vec![Mv { x: 25.0, y: 35.0, power: 0.0, feed: 60000.0, rapid: true }, Mv { x: 45.0, y: 35.0, power: 0.2, feed: 60000.0, rapid: false }];
+        let job = Job { sections: vec![Section { layer: Layer { frequency_khz: 20.0, ..Default::default() }, moves: moves.into(), depth: 0.0, repeat: 1 }], start: Pt::new(35.0, 35.0) };
+        let mut all = vec![];
+        job_bodies(&job, &m, &mut |b, _| {
+            all.extend(b.chunks(REC).map(|r| r.to_vec()));
+            true
+        });
+        assert!(all.iter().all(|r| r[1] != 0x06));
+        assert_eq!(all.iter().find(|r| r[1] == 0x10).unwrap(), &hex("02 10 00 00 00 09 60 01 e0 33 00 14"));
+        let x = |r: &[u8]| u16::from_be_bytes([r[4], r[5]]) as i32;
+        let (from, to) = (all.iter().find(|r| r[1] == 0x41).unwrap(), all.iter().rfind(|r| r[1] == 0x43).unwrap());
+        assert!((x(to) - x(from) - 14433).abs() < 15, "{}", x(to) - x(from));
+        let f = frame_bodies(&[vec![(25.0, 35.0), (45.0, 35.0), (25.0, 35.0)]], &m, 1, true);
+        let xs: Vec<_> = f.iter().flat_map(|(b, _)| b.chunks(REC).map(x).collect::<Vec<_>>()).collect();
+        let w = xs.iter().max().unwrap() - xs.iter().min().unwrap();
+        assert!((w - 14870).abs() < 15, "{w}");
     }
 
     #[test]

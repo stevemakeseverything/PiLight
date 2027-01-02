@@ -1,4 +1,4 @@
-//! A session with the card of `pilight_core::bsl_short` (Monport GA MOPA, PiLight#291): what LightBurn told it in its
+//! A session with the card of `pilight_core::bsl_short` (Monport GA MOPA, PiLight#291; Atomstack M4, PiLight#328): what LightBurn told it in its
 //! owner's recordings, in the same order. Framing works on the laser (PiLight#331); a job hasn't run on it yet. Unlike the BSL card of the COX it has a stop
 //! command, which empties its memory at once, and can pause.
 
@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pilight_core::bsl_short as card;
-use pilight_core::machine::Machine;
+use pilight_core::machine::{LaserKind, Machine};
 use pilight_core::plan::Job;
 use pilight_core::silhouette::Trace;
 use tauri::{AppHandle, Runtime};
@@ -84,7 +84,7 @@ impl Short {
     }
 
     /// Ready for a job or a frame. What LightBurn sends when it connects goes out first, once.
-    fn begin(&mut self, frame: bool) -> Result<(), String> {
+    fn begin(&mut self, frame: bool, mopa: bool) -> Result<(), String> {
         if !self.greeted {
             self.tell(&[card::VERSION, card::STOP, card::FIRST, card::OPEN])?;
             self.link.list(&card::to_middle(1, 100))?;
@@ -92,7 +92,7 @@ impl Short {
             self.greeted = true;
         }
         self.tell(&[card::OPEN])?;
-        self.link.list(&card::before(frame))?;
+        self.link.list(&card::before(frame, mopa))?;
         if frame {
             self.tell(&[card::pointer(true)])?;
         } else {
@@ -147,8 +147,8 @@ impl Short {
         h.console("info", if pause { "Paused." } else { "Carrying on." }.into());
     }
 
-    fn start<R: Runtime>(&mut self, h: &Host<R>, frame: Option<(Vec<Trace>, Box<Machine>)>, queue: Feed, total_us: u64) {
-        if let Err(e) = self.begin(frame.is_some()) {
+    fn start<R: Runtime>(&mut self, h: &Host<R>, frame: Option<(Vec<Trace>, Box<Machine>)>, queue: Feed, total_us: u64, mopa: bool) {
+        if let Err(e) = self.begin(frame.is_some(), mopa) {
             return self.fail(h, e);
         }
         status_ev(h.app, "Run");
@@ -216,7 +216,7 @@ impl<R: Runtime> Session<R> for Short {
         let queue = Feed::made_by(&job, &m, card::job_bodies);
         let secs = total_us as f64 / 1e6;
         h.console("info", if secs < 10.0 { format!("Burning… (about {secs:.1} s).") } else { format!("Burning… (about {secs:.0} s).") });
-        self.start(h, None, queue, total_us);
+        self.start(h, None, queue, total_us, m.kind == LaserKind::Mopa);
         Next::Go
     }
 
@@ -232,7 +232,8 @@ impl<R: Runtime> Session<R> for Short {
             return;
         }
         h.console("info", "Framing (laser off) — press Stop when you're done.".into());
-        self.start(h, Some((shapes, m)), Feed::default(), 0);
+        let mopa = m.kind == LaserKind::Mopa;
+        self.start(h, Some((shapes, m)), Feed::default(), 0, mopa);
     }
 
     fn stop(&mut self, h: &Host<R>) {
