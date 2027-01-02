@@ -1452,6 +1452,7 @@
  "First job done on the {maker} {model}. This model isn't verified with PiLight yet: if it went well, say so in Device Settings.": "העבודה הראשונה על {maker} {model} הושלמה. הדגם הזה עדיין לא מאומת עם PiLight: אם הכול עבר כשורה, ציין זאת בהגדרות מכשיר.",
  "First pulse killer": "מבטל פולס ראשון",
  "first: only one app can use the USB port.": "תחילה: רק אפליקציה אחת יכולה להשתמש ביציאת USB.",
+ "Fish-eye lens found and corrected.": "זוהתה עדשת עין דג והעיוות תוקן.",
  "Fit": "התאם",
  "Fit Curves": "התאם עקומות",
  "Fit to Material": "התאם לחומר",

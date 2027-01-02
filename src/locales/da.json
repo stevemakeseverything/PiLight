@@ -1452,6 +1452,7 @@
  "First job done on the {maker} {model}. This model isn't verified with PiLight yet: if it went well, say so in Device Settings.": "Det første job er færdigt på {maker} {model}. Denne model er ikke bekræftet med PiLight endnu: Hvis det gik godt, så sig det i Enhedsindstillinger.",
  "First pulse killer": "Dæmpning af første puls",
  "first: only one app can use the USB port.": "først: Kun én app kan bruge USB-porten.",
+ "Fish-eye lens found and corrected.": "Fiskeøjeobjektiv fundet og korrigeret.",
  "Fit": "Tilpas",
  "Fit Curves": "Tilpas kurver",
  "Fit to Material": "Tilpas til materialet",

@@ -331,8 +331,8 @@ export function CameraAlign() {
   const result = (() => {
     if (clicks.length !== N || !frame) return null;
     try {
-      const { k1: k, k2 } = autoLens ? findLens(clicks, bedMarks, frame.width, frame.height) : { k1, k2: 0 };
-      return { k, k2, ...calibrate(clicks, bedMarks, k, frame.width, frame.height, k2) };
+      const { k1: k, k2, ...wide } = autoLens ? findLens(clicks, bedMarks, frame.width, frame.height) : { k1, k2: 0 };
+      return { k, k2, wide, ...calibrate(clicks, bedMarks, k, frame.width, frame.height, k2, wide) };
     } catch (e) {
       return { error: String(e).replace(/^Error: /, "") };
     }
@@ -407,6 +407,7 @@ export function CameraAlign() {
       imageH: frame.height,
       k1: result.k,
       k2: result.k2,
+      ...result.wide,
       h: result.h,
       hInv: result.hInv,
       rmsMm: result.rmsMm,
@@ -593,7 +594,8 @@ export function CameraAlign() {
                     <input type="range" min={-0.4} max={0.3} step={0.005} value={k1} onChange={(e) => setK1(parseFloat(e.target.value))} />
                   </label>
                 )}
-                {autoLens && <div className="muted-text">{t("Lens correction found:")}{" "}{result.k.toFixed(3)}{result.k2 ? `, ${result.k2.toFixed(3)}` : ""}</div>}
+                {autoLens && "fish" in result.wide && <div className="muted-text">{t("Fish-eye lens found and corrected.")}</div>}
+                {autoLens && !("fish" in result.wide) && <div className="muted-text">{t("Lens correction found:")}{" "}{result.k.toFixed(3)}{result.k2 ? `, ${result.k2.toFixed(3)}` : ""}</div>}
                 {big && short && <div className="warning">{t("This is the accuracy at the squares. Further out it can be much worse: go back and engrave them over the whole work area to correct the lens there too.")}</div>}
               </div>
             )

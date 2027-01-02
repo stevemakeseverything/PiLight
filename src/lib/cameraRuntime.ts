@@ -496,8 +496,8 @@ export function photoMapping(): { frame: ImageData; toBed: (px: Pt) => Pt; toPx:
   const [k1, k2, k3] = [c.k1 ?? 0, c.k2 ?? 0, c.k3 ?? 0];
   return {
     frame,
-    toBed: (px) => applyH(c.h, undistort(px, k1, c.imageW, c.imageH, k2, k3)),
-    toPx: (bed) => distort(applyH(c.hInv, bed), k1, c.imageW, c.imageH, k2, k3),
+    toBed: (px) => applyH(c.h, undistort(px, k1, c.imageW, c.imageH, k2, k3, c)),
+    toPx: (bed) => distort(applyH(c.hInv, bed), k1, c.imageW, c.imageH, k2, k3, c),
   };
 }
 

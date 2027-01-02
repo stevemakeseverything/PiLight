@@ -281,6 +281,10 @@ only knows how much as far out as the squares go. Set **Squares over** to **The 
 height matters too: something thicker or thinner than what you aligned with looks shifted, more so toward the edges, so
 lay the squares at the height of the material you'll use.
 
+**A camera with a fish-eye lens?** Some lasers have a camera that sees the whole inside at once, and bends straight lines
+a lot. With the squares over **The whole work area**, or as far out as the camera can see them, PiLight recognizes such a
+lens and straightens the image to its edges. The window then says **Fish-eye lens found and corrected.**
+
 **A square cut off by the image's edge?** Don't guess where its center is: that throws the whole alignment off. Go back,
 make the width or height between the outer squares smaller and engrave them again.
 

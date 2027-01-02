@@ -1452,6 +1452,7 @@
  "First job done on the {maker} {model}. This model isn't verified with PiLight yet: if it went well, say so in Device Settings.": "已在 {maker} {model} 上完成首个作业。该型号尚未经 PiLight 验证：如果顺利，请在设备设置中告知。",
  "First pulse killer": "首脉冲抑制",
  "first: only one app can use the USB port.": "：同一时间只有一个应用能使用 USB 端口。",
+ "Fish-eye lens found and corrected.": "已识别并校正鱼眼镜头。",
  "Fit": "配合",
  "Fit Curves": "拟合曲线",
  "Fit to Material": "适合材料",

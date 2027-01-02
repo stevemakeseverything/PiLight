@@ -1452,6 +1452,7 @@
  "First job done on the {maker} {model}. This model isn't verified with PiLight yet: if it went well, say so in Device Settings.": "Primo lavoro finito su {maker} {model}. Questo modello non è ancora verificato con PiLight: se è andato bene, dillo nelle Impostazioni dispositivo.",
  "First pulse killer": "Riduzione del primo impulso",
  "first: only one app can use the USB port.": "prima: solo un'app alla volta può usare la porta USB.",
+ "Fish-eye lens found and corrected.": "Obiettivo fisheye rilevato e corretto.",
  "Fit": "Adatta",
  "Fit Curves": "Adatta curve",
  "Fit to Material": "Adatta al materiale",

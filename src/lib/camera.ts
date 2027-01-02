@@ -10,7 +10,16 @@ import type { Pt } from "./types";
 
 export type Mat3 = [number, number, number, number, number, number, number, number, number];
 
-export interface CameraCalib {
+/** What a wide lens needs beside k1-k3 (PiLight#304, a lid camera that sees the whole inside of the laser) */
+export interface WideLens {
+  /** a fish-eye lens: how far out (half-diagonals) it puts what's one radian off its axis, r = fish · angle. k1-k3 aren't used */
+  fish?: number;
+  /** where the lens's own middle is, from the image's (half-diagonals) */
+  ox?: number;
+  oy?: number;
+}
+
+export interface CameraCalib extends WideLens {
   machineId: string;
   /** "photo", a browser camera deviceId, or "net:" and a network camera's address */
   source: string;
@@ -116,10 +125,16 @@ export function fitHomography(src: Pt[], dst: Pt[]): Mat3 {
 const halfDiag = (w: number, h: number) => Math.hypot(w, h) / 2;
 
 /** Undistorted → distorted image px. */
-export function distort(p: Pt, k1: number, w: number, h: number, k2 = 0, k3 = 0): Pt {
-  if (!k1 && !k2 && !k3) return p;
-  const R = halfDiag(w, h), cx = w / 2, cy = h / 2;
+export function distort(p: Pt, k1: number, w: number, h: number, k2 = 0, k3 = 0, wide?: WideLens): Pt {
+  if (!k1 && !k2 && !k3 && !wide?.fish) return p;
+  const R = halfDiag(w, h), cx = w / 2 + (wide?.ox ?? 0) * R, cy = h / 2 + (wide?.oy ?? 0) * R;
   const x = (p.x - cx) / R, y = (p.y - cy) / R;
+  if (wide?.fish) {
+    const r = Math.hypot(x, y);
+    if (r < 1e-12) return p;
+    const s = (wide.fish * Math.atan(r / wide.fish)) / r;
+    return { x: cx + x * s * R, y: cy + y * s * R };
+  }
   const r2 = x * x + y * y;
   const f = 1 + r2 * (k1 + r2 * (k2 + r2 * k3));
   return { x: cx + x * f * R, y: cy + y * f * R };
@@ -127,12 +142,17 @@ export function distort(p: Pt, k1: number, w: number, h: number, k2 = 0, k3 = 0)
 
 /** Distorted (as seen) → undistorted image px: solves r_d = r·(1 + k1·r² + k2·r⁴ + k3·r⁶) for r
  * (Newton's method; a plain fixed-point loop doesn't settle near the corners with k2/k3). */
-export function undistort(p: Pt, k1: number, w: number, h: number, k2 = 0, k3 = 0): Pt {
-  if (!k1 && !k2 && !k3) return p;
-  const R = halfDiag(w, h), cx = w / 2, cy = h / 2;
+export function undistort(p: Pt, k1: number, w: number, h: number, k2 = 0, k3 = 0, wide?: WideLens): Pt {
+  if (!k1 && !k2 && !k3 && !wide?.fish) return p;
+  const R = halfDiag(w, h), cx = w / 2 + (wide?.ox ?? 0) * R, cy = h / 2 + (wide?.oy ?? 0) * R;
   const xd = (p.x - cx) / R, yd = (p.y - cy) / R;
   const rd = Math.hypot(xd, yd);
   if (rd < 1e-12) return p;
+  if (wide?.fish) {
+    // (what's 86° off the axis or more is as good as behind the camera)
+    const s = (wide.fish * Math.tan(Math.min(1.5, rd / wide.fish))) / rd;
+    return { x: cx + xd * s * R, y: cy + yd * s * R };
+  }
   let r = rd;
   for (let i = 0; i < 30; i++) {
     const r2 = r * r;
@@ -150,8 +170,8 @@ export function undistort(p: Pt, k1: number, w: number, h: number, k2 = 0, k3 = 
 // ---------------------------------------------------------------- calibration
 
 /** Fit a calibration from clicked image points (as seen) and their bed positions. */
-export function calibrate(seen: Pt[], bed: Pt[], k1: number, imageW: number, imageH: number, k2 = 0): { h: Mat3; hInv: Mat3; rmsMm: number; maxMm: number } {
-  const und = seen.map((p) => undistort(p, k1, imageW, imageH, k2));
+export function calibrate(seen: Pt[], bed: Pt[], k1: number, imageW: number, imageH: number, k2 = 0, wide?: WideLens): { h: Mat3; hInv: Mat3; rmsMm: number; maxMm: number } {
+  const und = seen.map((p) => undistort(p, k1, imageW, imageH, k2, 0, wide));
   const h = fitHomography(und, bed);
   const hInv = invert3(h);
   const errs = und.map((p, i) => {
@@ -162,9 +182,9 @@ export function calibrate(seen: Pt[], bed: Pt[], k1: number, imageW: number, ima
 }
 
 /** Image px (as seen) → bed mm. */
-export const imageToBed = (c: CameraCalib, p: Pt) => applyH(c.h, undistort(p, c.k1, c.imageW, c.imageH, c.k2, c.k3));
+export const imageToBed = (c: CameraCalib, p: Pt) => applyH(c.h, undistort(p, c.k1, c.imageW, c.imageH, c.k2, c.k3, c));
 /** Bed mm → image px (as seen). */
-export const bedToImage = (c: CameraCalib, p: Pt) => distort(applyH(c.hInv, p), c.k1, c.imageW, c.imageH, c.k2, c.k3);
+export const bedToImage = (c: CameraCalib, p: Pt) => distort(applyH(c.hInv, p), c.k1, c.imageW, c.imageH, c.k2, c.k3, c);
 
 /** Standard alignment mark positions (5 marks), in bed mm. */
 export function markPositions(bedW: number, bedH: number): Pt[] {
@@ -244,9 +264,47 @@ const unfolded = (k1: number, k2: number) => {
 
 /**
  * The lens from the squares: k1, and k2 as well when they reach far enough out in the picture to tell the two apart
- * (squares near its middle can't: k2 would be a guess that throws the edges off).
+ * (squares near its middle can't: k2 would be a guess that throws the edges off). A fish-eye lens, with its own middle,
+ * if that fits them far better.
  */
-export function autoLens(seen: Pt[], bed: Pt[], imageW: number, imageH: number): { k1: number; k2: number } {
+export function autoLens(seen: Pt[], bed: Pt[], imageW: number, imageH: number): { k1: number; k2: number } & WideLens {
+  const lens = radialLens(seen, bed, imageW, imageH);
+  const reach = Math.max(...seen.map((p) => Math.hypot(p.x - imageW / 2, p.y - imageH / 2))) / halfDiag(imageW, imageH);
+  // (a fish-eye pulls the squares in: less far out than k2 asks for says as much. And it has to fit far better)
+  if (reach < 0.4 || seen.length < 9) return lens;
+  let plain = Infinity;
+  try { plain = calibrate(seen, bed, lens.k1, imageW, imageH, lens.k2).rmsMm; } catch { /* the fish-eye may still fit */ }
+  // as good as it gets already: about a pixel
+  const a = seen[0], b = seen[seen.length - 1], A = bed[0], B = bed[bed.length - 1];
+  const mmPerPx = Math.hypot(B.x - A.x, B.y - A.y) / Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+  if (plain < 0.5 * mmPerPx) return lens;
+  const fish = fishLens(seen, bed, imageW, imageH);
+  return fish && fish.rmsMm < 0.6 * plain ? { k1: 0, k2: 0, fish: fish.fish, ox: fish.ox, oy: fish.oy } : lens;
+}
+
+/** The fish-eye lens that fits best, its middle within a tenth of the half-diagonal of the image's. */
+export function fishLens(seen: Pt[], bed: Pt[], imageW: number, imageH: number, centred = false): (Required<WideLens> & { rmsMm: number }) | null {
+  const err = (fish: number, ox: number, oy: number) => {
+    if (fish < 0.35 || fish > 2 || Math.hypot(ox, oy) > 0.1) return Infinity;
+    try { return calibrate(seen, bed, 0, imageW, imageH, 0, { fish, ox, oy }).rmsMm; } catch { return Infinity; }
+  };
+  let best = { v: Infinity, at: [0.6, 0, 0] };
+  for (const f of [0.45, 0.55, 0.65, 0.8, 1, 1.3]) { const v = err(f, 0, 0); if (v < best.v) best = { v, at: [f, 0, 0] }; }
+  if (best.v === Infinity) return null;
+  for (let step = 0.04; step > 5e-5; step /= 2) {
+    for (let moved = true, n = 0; moved && n < 60; n++) {
+      moved = false;
+      for (let k = 0; k < (centred ? 1 : 3); k++) for (const s of [step, -step]) {
+        const at = best.at.map((v, i) => (i === k ? v + s : v)), v = err(at[0], at[1], at[2]);
+        if (v < best.v) { best = { v, at }; moved = true; }
+      }
+    }
+  }
+  const [fish, ox, oy] = best.at.map((v) => Math.round(v * 1e5) / 1e5);
+  return { fish, ox, oy, rmsMm: best.v };
+}
+
+function radialLens(seen: Pt[], bed: Pt[], imageW: number, imageH: number): { k1: number; k2: number } {
   const first = { k1: autoK1(seen, bed, imageW, imageH), k2: 0 };
   const reach = Math.max(...seen.map((p) => Math.hypot(p.x - imageW / 2, p.y - imageH / 2))) / halfDiag(imageW, imageH);
   if (reach < 0.55 || seen.length < 9) return first;

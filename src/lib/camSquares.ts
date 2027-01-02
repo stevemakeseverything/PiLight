@@ -6,7 +6,7 @@
 // A small square beside the top-left one tells which way round the sheet is in the picture.
 import { t as tr } from "./i18n";
 import type { Layer, Machine, Pt } from "./types";
-import { applyH, autoLens, calibrate, type Mat3 } from "./camera";
+import { applyH, autoLens, calibrate, distort, fishLens, type Mat3 } from "./camera";
 
 /** US letter, landscape (mm). */
 export const SHEET = { w: 279.4, h: 215.9 };
@@ -321,6 +321,69 @@ function faintGrid(cs: Comp[], L: SquareLayout, clearer: Comp[], fits: (pts: Pt[
   return best?.pts ?? null;
 }
 
+/** The nine squares and the marker under a fish-eye lens (PiLight#304, a lid camera that sees the whole inside of the
+ *  laser): the outer ones are seen from the side, half as wide and bent well off the grid. Around each patch near the
+ *  image's middle, lenses from strong to mild say where the others would be; the ones found there then fit the lens. */
+function fishGrid(cs: Comp[], L: SquareLayout, w: number, h: number, fits: (pts: Pt[]) => boolean): Pt[] | null {
+  const R = Math.hypot(w, h) / 2, mid = L.centres[4], gap = Math.min(L.spacingX, L.spacingY);
+  const shaped = (c: Comp) => c.fill > 0.4 && c.aspect < 2.8 && c.size >= 5;
+  const sq = cs.filter(shaped);
+  if (sq.length > 4000) return null;
+  // by place, so a look around a point needn't go through them all
+  const cell = Math.max(8, R / 40), across = Math.ceil(w / cell) + 1, cells = new Map<number, Comp[]>();
+  for (const c of sq) { const i = Math.floor(c.cy / cell) * across + Math.floor(c.cx / cell); const l = cells.get(i); if (l) l.push(c); else cells.set(i, [c]); }
+  const by = (p: Pt, tol: number, ok: (c: Comp) => boolean): Comp | undefined => {
+    let found: Comp | undefined, bd = tol;
+    for (let y = Math.floor((p.y - tol) / cell); y <= (p.y + tol) / cell; y++) for (let x = Math.max(0, Math.floor((p.x - tol) / cell)); x <= Math.min(across - 1, (p.x + tol) / cell); x++)
+      for (const c of cells.get(y * across + x) ?? []) { const d = Math.hypot(c.cx - p.x, c.cy - p.y); if (d < bd && ok(c)) { bd = d; found = c; } }
+    return found;
+  };
+  let best: { pts: Pt[]; err: number } | null = null;
+  for (const c of sq) {
+    if (c.size < 8 || c.aspect > 1.4 || c.fill < 0.6 || Math.hypot(c.cx - w / 2, c.cy - h / 2) > 0.3 * R) continue;
+    for (const s of [0.95, 0.85, 1.05, 0.75]) for (const fish of [0.55, 0.47, 0.65, 0.8]) {
+      const k = (c.size / L.size) * s;
+      if (k * Math.max(L.spacingX, L.spacingY) > 4 * R) continue;
+      for (const [co, si] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        const flat = (p: Pt): Pt => {
+          const dx = (p.x - mid.x) * k, dy = (p.y - mid.y) * k;
+          return { x: w / 2 + co * dx - si * dy, y: h / 2 + si * dx + co * dy };
+        };
+        const at = (p: Pt): Pt => { const q = distort(flat(p), 0, w, h, 0, 0, { fish }); return { x: q.x + c.cx - w / 2, y: q.y + c.cy - h / 2 }; };
+        const ok = (o: Comp) => o.size > 0.35 * c.size && o.size < 1.3 * c.size;
+        let missing = 0;
+        let got = L.centres.map((p, i) => {
+          if (i === 4 || missing > 3) return i === 4 ? c : undefined;
+          const g = by(at(p), 0.15 * gap * k, ok);
+          if (!g) missing++;
+          return g;
+        });
+        if (missing > 3) continue;
+        let see = at;
+        // the ones found give the lens, and that the others' places
+        for (let again = 0; again < 3; again++) {
+          const have = got.map((g, i) => (g ? i : -1)).filter((i) => i >= 0);
+          if (have.length < 6) { got = []; break; }
+          const pts = have.map((i) => ({ x: got[i]!.cx, y: got[i]!.cy })), bed = have.map((i) => L.centres[i]);
+          const lens = fishLens(pts, bed, w, h, true);
+          if (!lens || lens.rmsMm > 0.15 * gap) { got = []; break; }
+          const { hInv } = calibrate(pts, bed, 0, w, h, 0, lens);
+          see = (p) => distort(applyH(hInv, p), 0, w, h, 0, 0, lens);
+          got = L.centres.map((p) => by(see(p), 0.1 * gap * k, ok));
+        }
+        if (got.length < 9 || !got.every(Boolean) || new Set(got).size < 9) continue;
+        const pts = got.map((g) => ({ x: g!.cx, y: g!.cy }));
+        const m0 = see(L.centres[0]), m1 = see(L.marker), m = { x: pts[0].x + m1.x - m0.x, y: pts[0].y + m1.y - m0.y };
+        const mk = nearest(cs, m, 0.3 * L.size * k, (o) => !got.includes(o) && o.size < 0.8 * got[0]!.size);
+        if (!mk || !fits(pts)) continue;
+        const err = Math.hypot(mk.cx - m.x, mk.cy - m.y);
+        if (!best || err < best.err) best = { pts, err };
+      }
+    }
+  }
+  return best?.pts ?? null;
+}
+
 /** A faint square's middle, from the picture around where it was found: a patch can miss a side that's in the grain. A
  *  square is slid over it to where it differs most from a frame around it (light that falls off to one side is the same on
  *  both). `size`: about how large it is (px); `light`: lighter than what's around it; `half`: half its side (px), once the
@@ -373,7 +436,7 @@ export function findSquares(img: Img, L: SquareLayout, prior?: (bed: Pt) => Pt):
     if (ok === undefined) {
       try {
         const lens = autoLens(pts, L.centres, w, h);
-        ok = calibrate(pts, L.centres, lens.k1, w, h, lens.k2).maxMm < 0.3 * L.size;
+        ok = calibrate(pts, L.centres, lens.k1, w, h, lens.k2, lens).maxMm < 0.3 * L.size;
       } catch {
         ok = false;
       }
@@ -421,6 +484,12 @@ export function findSquares(img: Img, L: SquareLayout, prior?: (bed: Pt) => Pt):
     const found = look(cs, light, seen);
     if (found) return found;
     seen.push(...cs);
+  }
+  // a fish-eye camera over the whole bed, each square on a sheet of its own
+  if (L.piece && !small) for (const n of [near[1], near[0]]) for (const t of [22, 12, 7]) for (const light of [false, true]) {
+    // (not held back by the honeycomb around the sheets, as above: nine in their places under one lens aren't chance)
+    const pts = fishGrid(patchesAbove(light ? n.light : n.dark, w, h, t), L, w, h, together);
+    if (pts) return { light, centres: pts.map((p) => ({ x: (p.x + 0.5) * f - 0.5, y: (p.y + 0.5) * f - 0.5 })) };
   }
   return {
     error: counted

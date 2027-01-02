@@ -1452,6 +1452,7 @@
  "First job done on the {maker} {model}. This model isn't verified with PiLight yet: if it went well, say so in Device Settings.": "První úloha na {maker} {model} je hotová. Tento model ještě není s PiLight ověřen: pokud to dopadlo dobře, potvrďte to v Nastavení zařízení.",
  "First pulse killer": "Potlačení prvního pulzu",
  "first: only one app can use the USB port.": "nejprve: USB port může používat jen jedna aplikace.",
+ "Fish-eye lens found and corrected.": "Nalezen a opraven objektiv typu rybí oko.",
  "Fit": "Přizpůsobit",
  "Fit Curves": "Proložit křivky",
  "Fit to Material": "Přizpůsobit materiálu",

@@ -1452,6 +1452,7 @@
  "First job done on the {maker} {model}. This model isn't verified with PiLight yet: if it went well, say so in Device Settings.": "Перше завдання на {maker} {model} виконано. Цю модель ще не перевірено з PiLight: якщо все пройшло добре, повідомте про це в налаштуваннях пристрою.",
  "First pulse killer": "Придушення першого імпульсу",
  "first: only one app can use the USB port.": "спершу: порт USB може використовувати лише одна програма.",
+ "Fish-eye lens found and corrected.": "Виявлено й виправлено об’єктив «риб’яче око».",
  "Fit": "Умістити",
  "Fit Curves": "Згладити криві",
  "Fit to Material": "Вписати в матеріал",

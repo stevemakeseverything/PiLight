@@ -53,6 +53,32 @@ const rot = (deg: number, about: Pt, sx = 1, sy = 1, dx = 0, dy = 0): Mat3 => {
   return [a, b, about.x - a * about.x - b * about.y + dx, d, e, about.y - d * about.x - e * about.y + dy, 0, 0, 1];
 };
 
+// ---- a fish-eye lid camera whose lens isn't in the middle of its image (PiLight#304): found, and true over the whole bed
+{
+  const bedW = 600, bedH = 300, w = 1280, h = 960, fish = { fish: 0.58, ox: -0.006, oy: -0.025 };
+  const L = squareLayout(bedW, bedH, { w: 467, h: 277 });
+  // mm to the image laid flat: the bed's middle a little off the image's, the camera tilted a little
+  const k = (1.66 * w) / 946, pxOfBed: Mat3 = [k, 0.01, w / 2 - 300 * k + 8, -0.01, k, h / 2 - 150 * k + 5, 0.00004, -0.00006, 1];
+  const bedOfPx = invert3(pxOfBed);
+  const see = (p: Pt) => distort(applyH(pxOfBed, p), 0, w, h, 0, 0, fish);
+  const back = (p: Pt) => applyH(bedOfPx, undistort(p, 0, w, h, 0, 0, fish));
+  const there = [{ x: 30, y: 20 }, { x: 300, y: 150 }, { x: 590, y: 290 }].map((p) => { const q = back(see(p)); return Math.hypot(q.x - p.x, q.y - p.y); });
+  check(Math.max(...there) < 1e-6, "a fish-eye's curve goes both ways");
+  const worst = (c: CameraCalib) => { let m = 0; for (let x = 10; x < bedW; x += 20) for (let y = 5; y < bedH; y += 10) { const q = imageToBed(c, see({ x, y })); m = Math.max(m, Math.hypot(q.x - x, q.y - y)); } return m; };
+  const at = L.centres.map(see), lens = autoLens(at, L.centres, w, h);
+  check(lens.fish && Math.abs(lens.fish - fish.fish) < 0.02 && Math.abs(lens.oy! - fish.oy) < 0.006, `the lens and its middle are found (${JSON.stringify(lens)})`);
+  const calib = (pts: Pt[], l: ReturnType<typeof autoLens>) => ({ ...l, imageW: w, imageH: h, ...calibrate(pts, L.centres, l.k1, w, h, l.k2, l) }) as CameraCalib;
+  check(worst(calib(at, lens)) < 0.3, `and the whole bed is true (${worst(calib(at, lens)).toFixed(2)} mm)`);
+  const f = findSquares(photo(w, h, back, L, [1, 0, 0, 0, 1, 0, 0, 0, 1], false), L);
+  check("centres" in f && f.centres.every((p, i) => Math.hypot(p.x - at[i].x, p.y - at[i].y) < 1.5), `its squares are found in the photo ${"error" in f ? f.error : ""}`);
+  if ("centres" in f) { const m = worst(calib(f.centres, autoLens(f.centres, L.centres, w, h))); console.log(`  fish-eye: worst ${m.toFixed(2)} mm over the whole bed`); check(m < 3, `a fish-eye photo's bed is true to ${m.toFixed(2)} mm`); }
+  // an ordinary lens keeps the ordinary correction, a pixel's grain or not
+  for (const noise of [0, 0.6]) {
+    const pts = L.centres.map((p, i) => { const q = distort(applyH(pxOfBed, p), -0.12, w, h, 0.02); return { x: q.x + noise * Math.cos(i * 2.4), y: q.y + noise * Math.sin(i * 1.7) }; });
+    check(!autoLens(pts, L.centres, w, h).fish, `an ordinary lens isn't taken for a fish-eye (${noise} px off)`);
+  }
+}
+
 // ---- a laser's own straightened photo (Aliencell X1 bed, 2 px/mm to keep the check quick): the burn is off by
 // 1.5 / −0.8 mm, 0.6 % / −0.4 % and 0.15°, and the fit finds it
 {

@@ -1452,6 +1452,7 @@
  "First job done on the {maker} {model}. This model isn't verified with PiLight yet: if it went well, say so in Device Settings.": "Ensimmäinen työ valmistui: {maker} {model}. Tätä mallia ei ole vielä vahvistettu PiLightissa: jos kaikki meni hyvin, kerro se Laiteasetuksissa.",
  "First pulse killer": "Ensimmäisen pulssin vaimennus",
  "first: only one app can use the USB port.": "ensin: vain yksi sovellus kerrallaan voi käyttää USB-porttia.",
+ "Fish-eye lens found and corrected.": "Kalansilmäobjektiivi tunnistettu ja korjattu.",
  "Fit": "Sovita",
  "Fit Curves": "Sovita käyriksi",
  "Fit to Material": "Sovita materiaaliin",
