@@ -10,10 +10,15 @@ let improvedFrom: any[] = [];
 let endSearch: () => void = () => {};
 const artFiles: Record<string, string> = {};
 let artLib = "";
+let artSaves = 0;
+const libFiles: Record<string, string> = {}; // the imported libraries' files
 const invoke = async (cmd: string, a: any) => {
   if (cmd === "read_file_b64") return artFiles[a.path] ?? "";
   if (cmd === "appdata_load" && a.name === "artlib.json") return artLib;
-  if (cmd === "appdata_save" && a.name === "artlib.json") { artLib = a.json; return null; }
+  if (cmd === "appdata_save" && a.name === "artlib.json") { artLib = a.json; artSaves++; return null; }
+  if (cmd === "appdata_load") return libFiles[a.name] ?? "";
+  if (cmd === "appdata_save" && a.name.startsWith("artlib-")) { libFiles[a.name] = a.json; return null; }
+  if (cmd === "appdata_remove") { delete libFiles[a.name]; return null; }
   if (cmd === "nest_improve") {
     improvedFrom = a.from;
     improved = a.better.onmessage;
@@ -758,20 +763,54 @@ function check(ok: unknown, what: string) {
     const { importLbart, artEntries, insertArt } = await import("../src/lib/actions/art");
     const S2 = await import("../src/lib/store");
     const { readFileSync } = await import("node:fs");
+    // first, while nothing has been read yet: a damaged artlib.json is never saved over
+    artLib = '{"version":1,"entries":[';
+    artFiles["example-art.lbart"] = readFileSync("scripts/fixtures/example-art.lbart").toString("base64");
+    await (await import("../src/lib/actions/art")).importLbart("example-art.lbart");
+    check(artLib === '{"version":1,"entries":[', "a damaged art library file is left as it is");
     artLib = "";
     artFiles["example-art.lbart"] = readFileSync("scripts/fixtures/example-art.lbart").toString("base64");
+    for (const k of Object.keys(libFiles)) delete libFiles[k];
+    (await import("../src/lib/artStore")).forgetLibraries();
     await importLbart("example-art.lbart");
-    const once = await artEntries();
-    check(once.length === 2 && once.every((e) => e.category === "example-art") && once.map((e) => e.name).sort().join() === "Badge,Ring", "an art library files each design under the file name");
-    const ring = once.find((e) => e.name === "Ring")!, before = S2.getState().doc.items.length;
+    const A3 = await import("../src/lib/actions/art");
+    const once = await A3.libraryArt("example-art");
+    check((await A3.artLibs()).map((l) => `${l.name} ${l.count}`).join() === "example-art 2" && artLib === "" && once.map((x) => x.entry.name).sort().join() === "Badge,Ring", "an art library becomes a library of the file's name, in a file of its own");
+    const ring = once.find((x) => x.entry.name === "Ring")!.entry, before = S2.getState().doc.items.length;
     check(!ring.items.length && ring.lightburn!.png.startsWith("iVBOR") && Math.abs(ring.width - 16) < 0.01, "it's kept packed, with LightBurn's preview and its size");
     await insertArt(ring);
     const put = S2.getState().doc.items.slice(before);
     check(put.length === 1 && put[0].kind === "vector" && Math.abs(Math.max(...put[0].paths[0].pts.map((q: any) => q.x)) - Math.min(...put[0].paths[0].pts.map((q: any) => q.x)) - 16) < 0.01, "and unpacked when it's added to a design");
-    const ids = once.map((e) => e.id).sort().join();
+    const ids = once.map((x) => x.entry.id).sort().join();
+    const badge = once.find((x) => x.entry.name === "Badge")!;
+    await A3.renameLibraryArt(badge.lib, badge.entry.id, "Shop badge");
     await importLbart("example-art.lbart");
-    const twice = await artEntries();
-    check(twice.length === 2 && twice.map((e) => e.id).sort().join() === ids, "importing the same art library again creates no duplicates");
+    const twice = await A3.libraryArt("example-art");
+    check(twice.length === 2 && twice.map((x) => x.entry.id).sort().join() === ids && twice.some((x) => x.entry.name === "Shop badge"), "importing it again creates no duplicates, and a new name stays");
+    await A3.renameShelf("example-art", "Badges");
+    check((await A3.artLibs())[0].name === "Badges" && (await A3.libraryArt("Badges")).length === 2, "a library is renamed");
+    await A3.removeShelf("Badges");
+    check((await A3.artLibs()).length === 0 && Object.keys(libFiles).filter((k) => k.startsWith("artlib-lb")).length === 0, "and removed, with its file");
+
+    // several at once, as Import folder does, over 100 designs saved before: some in a category an earlier PiLight
+    // imported the same file into
+    const saved = Array.from({ length: 100 }, (_, i) => ({ id: `old${i}`, name: `Saved ${i}`, items: [], layers: [], images: {}, width: 10, height: 10, savedAt: i, ...(i % 3 ? { category: i % 3 === 1 ? "Shop" : "example-art" } : {}) }));
+    const earlier = { id: "lbold", name: "Ring", items: [], layers: [], images: {}, width: 16, height: 16, savedAt: 1, category: "example-art", lightburn: { xml: "x", png: "y" } };
+    (await artEntries()).splice(0, Infinity, ...saved, earlier);
+    artFiles["one/example-art.lbart"] = artFiles["two/Second.lbart"] = artFiles["example-art.lbart"];
+    artFiles["two/broken.lbart"] = Buffer.from("not a library").toString("base64");
+    artFiles["two/empty.lbart"] = Buffer.from([0, 0, 0, 8, 0, 0, 0, 0]).toString("base64");
+    const paths = ["one/example-art.lbart", "two/broken.lbart", "two/empty.lbart", "two/Second.lbart"];
+    await A3.importLbartFiles(paths);
+    const now = JSON.parse(artLib).entries as any[];
+    const counts = async () => (await A3.artLibs()).map((l) => `${l.name} ${l.count}`).join();
+    check((await counts()) === "example-art 2,Second 2", `a folder comes in past a broken and an empty file (${await counts()})`);
+    check(now.length === 100 && saved.every((e) => JSON.stringify(now.find((x) => x.id === e.id)) === JSON.stringify(e)), "all 100 designs saved before are there, unchanged");
+    check((await A3.libraryArt("example-art")).some((x) => x.entry.id === "lbold" && x.entry.name === "Ring"), "one an earlier PiLight imported moves to its library, once");
+    await A3.importLbartFiles(paths);
+    check((await counts()) === "example-art 2,Second 2", "importing the folder again creates no duplicates");
+    await Promise.all([A3.importLbartFiles(paths), A3.importLbartFiles(paths)]);
+    check((await counts()) === "example-art 2,Second 2" && A3.artImport === null, "a second import waits for the first to end");
   }
 
   // node editing: Add, Delete, Scissors and what can be done to selected nodes

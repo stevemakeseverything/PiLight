@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod art_backup;
 mod aliencell;
 mod awake;
 mod wecreat;
@@ -784,7 +785,14 @@ fn appdata_file(app: &AppHandle, name: &str) -> R<std::path::PathBuf> {
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') || name.contains("..") {
         return Err(format!("bad settings file name {name}"));
     }
-    Ok(library_path(app)?.with_file_name(name))
+    let mut p = library_path(app)?.with_file_name(name);
+    // imported art libraries have a folder of their own
+    if name.starts_with("artlib-") {
+        p.set_file_name("art-libraries");
+        std::fs::create_dir_all(&p).map_err(|e| format!("Could not create {}: {e}", p.display()))?;
+        p.push(name);
+    }
+    Ok(p)
 }
 
 /// Small JSON settings files in the app data folder ("" if missing).
@@ -823,8 +831,9 @@ fn os_version() -> String {
 /// Remove a plugin's file from the app data folder (nothing else there can be removed this way).
 #[tauri::command]
 fn appdata_remove(app: AppHandle, name: String) -> R<()> {
-    if !name.starts_with("plugin-") || !name.ends_with(".json") {
-        return Err(format!("{name} isn't a plugin's file"));
+    // a plugin's settings, or an imported art library that was removed (the list of them stays)
+    if !(name.starts_with("plugin-") || name.starts_with("artlib-lb")) || !name.ends_with(".json") {
+        return Err(format!("{name} can't be removed"));
     }
     std::fs::remove_file(appdata_file(&app, &name)?).map_err(|e| e.to_string())
 }
@@ -1015,6 +1024,28 @@ fn reveal_file(path: String) -> R<()> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let r = std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(p)).spawn();
     r.map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The LightBurn art libraries (.lbart) in a folder and the folders inside it.
+#[tauri::command]
+async fn lbart_files(dir: String) -> R<Vec<String>> {
+    fn walk(dir: &std::path::Path, depth: u8, out: &mut Vec<String>) -> std::io::Result<()> {
+        for e in std::fs::read_dir(dir)?.flatten() {
+            let Ok(kind) = e.file_type() else { continue };
+            let p = e.path();
+            if kind.is_dir() && depth > 0 {
+                // one folder that can't be read doesn't stop the rest
+                let _ = walk(&p, depth - 1, out);
+            } else if kind.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lbart")) {
+                out.push(p.to_string_lossy().into_owned());
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    walk(std::path::Path::new(&dir), 5, &mut out).map_err(|e| format!("Could not open {dir}: {e}"))?;
+    out.sort_by_key(|p| p.to_lowercase());
+    Ok(out)
 }
 
 #[tauri::command]
@@ -2278,6 +2309,10 @@ fn main() {
             material_photos::material_photo_save,
             material_photos::material_photo_load,
             material_photos::material_photo_delete,
+            lbart_files,
+            art_backup::backup_write,
+            art_backup::backup_settings,
+            art_backup::backup_libraries,
             appdata_load,
             appdata_save,
             open_url,

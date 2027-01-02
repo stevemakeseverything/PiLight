@@ -91,7 +91,7 @@ export async function importFile(path: string) {
     // a laser backup: shows what's in it and asks before changing anything
     if (ext === "pilaser") return await openLaserBackup(path);
     // every setting, from another computer: the same
-    if (ext === "piconfig") return await openSettingsFile(path);
+    if (ext === "piconfig" || ext === "zip") return await openSettingsFile(path);
     if (ext === "svg") {
       const text = await api.readText(path);
       const r = parseSvg(text);

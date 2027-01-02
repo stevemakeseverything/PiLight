@@ -912,13 +912,19 @@ right-clicking.
   new one.
 - **To add a saved design:** click it. It goes in the middle of the work area, and its layers are added if the design
   doesn't have them.
-- **Categories:** choose one under any design, or **New category…** to start one. Once you have a category, a row of
-  buttons above the designs shows everything, one category, or what's in none. With a category showing, click
-  **rename** or **remove** beside its button; removing one keeps its designs in the library.
+- **Categories:** choose one under any design, or **New category…** to start one. Categories and imported libraries
+  are listed down the left of the window; click one to show its designs. **rename** and **remove** are above them.
+  Removing a category keeps its designs in the Art Library.
 - Double-click a name to rename it; click **delete** to remove it from the library. A search box appears once there
   are more than six designs; it looks in names and categories.
-- **Import…** reads a LightBurn art library (.lbart). Each design is filed under the library's name. Importing the
-  same file again updates a design of that name in that category. You can also drop a .lbart on the window.
+- **Import…** reads a LightBurn art library (.lbart). It becomes a library of the same name. Importing the
+  same file again updates a design of that name in it. You can also drop a .lbart on the window.
+- **Import folder…** reads every .lbart in the folder you pick and in the folders inside it. A file that can't be read
+  is named, and the others are still imported. Files with the same name go into one library.
+- **Imported libraries** are each kept in a file of their own and listed with your categories; only the one you're
+  looking at is read. **My art** is what you saved yourself, and search looks in what's showing.
+- **Settings export:** once you have imported libraries, it saves one ZIP file with your settings and the libraries
+  in it. Import it, or drop it on the window, the same way as a settings file.
 
 ## Apps
 

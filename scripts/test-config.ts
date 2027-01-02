@@ -2,9 +2,13 @@
 // another and back, and nothing that belongs to one computer does. Tauri's calls are stood in for. Run with `npm run test-config`.
 let disk: Record<string, string> = {}, pics: Record<string, string> = {}, themes: Record<string, string> = {}, icons: Record<string, Record<string, string>> = {};
 let store: Record<string, string> = {}, restarts = 0, failOn = "", out = "";
+let zipped: { settings: string; libraries: Record<string, string> } = { settings: "", libraries: {} };
 const invoke = async (cmd: string, a: any) => {
   if (failOn && (a?.name === failOn || cmd === failOn)) throw "disk full";
-  if (cmd === "plugin:dialog|save") return "/x.piconfig";
+  if (cmd === "plugin:dialog|save") return /\.zip$/.test(a.options.defaultPath) ? "/x.zip" : "/x.piconfig";
+  if (cmd === "backup_write") zipped = { settings: a.settings, libraries: Object.fromEntries(a.libraries.map((id: string) => [id, disk[`artlib-${id}.json`]])) };
+  if (cmd === "backup_settings") return zipped.settings;
+  if (cmd === "backup_libraries") for (const [old, id] of a.ids) disk[`artlib-${id}.json`] = zipped.libraries[old];
   if (cmd === "plugin:dialog|message") return a.buttons?.OkCancelCustom?.[0] ?? "Yes";
   if (cmd === "plugin:app|version") return "1.4.1";
   if (cmd === "write_text_file") out = a.contents;
@@ -131,6 +135,28 @@ const wrong = (f: () => unknown) => { try { f(); return ""; } catch (e) { return
   check(!Object.keys(odd.kept).length && Object.keys(odd.files).join() === "machines.json" && !odd.themes.length && odd.icons[0][1].length === 1, "names it doesn't know are left out");
   check((odd.files["machines.json"] as any).custom.length === 1 && odd.materials.length === 1 && JSON.stringify(odd.plugins) === "[{\"id\":\"p\",\"name\":\"P\"}]", "lasers, materials and plugins that can't be right are left out");
   check(C.PARTS.every((p) => !C.countIn(C.readConfig("{\"pilightConfig\":1}"), p)), "an empty one holds nothing");
+
+  // imported art libraries: the backup is a ZIP holding the settings and them
+  const S = await import("../src/lib/artStore");
+  const index = () => JSON.parse(disk["artlib-index.json"]).libraries as { id: string; name: string }[];
+  S.forgetLibraries();
+  disk["artlib-index.json"] = JSON.stringify({ version: 1, libraries: [{ id: "lbaaa", name: "Signs", count: 2 }] });
+  disk["artlib-lbaaa.json"] = JSON.stringify({ version: 1, entries: [{ id: "s1" }, { id: "s2" }] });
+  await A.exportSettings({ prefs: {} as any, units: "mm", plugins: [] });
+  const zc = C.readConfig(zipped.settings);
+  check(Object.keys(zipped.libraries).join() === "lbaaa" && zc.libraries?.[0].name === "Signs" && C.countIn(zc, "art") >= 2, "the libraries go into the backup");
+  S.forgetLibraries();
+  disk["artlib-index.json"] = JSON.stringify({ version: 1, libraries: [{ id: "lbmine", name: "Mine", count: 1 }] });
+  disk["artlib-lbmine.json"] = JSON.stringify({ version: 1, entries: [{ id: "m" }] });
+  await A.openSettingsFile("/x.zip");
+  await A.importSettings(getState().importSettings!, ["art"]);
+  await tick();
+  check(index().length === 1 && index()[0].name === "Signs" && index()[0].id !== "lbaaa" && disk[`artlib-${index()[0].id}.json`] === zipped.libraries.lbaaa, "they come back under new names");
+  await A.undoImport();
+  await tick();
+  check(index()[0].id === "lbmine" && !!disk["artlib-lbmine.json"], "undo: the libraries that were here");
+  await A.importSettings(C.readConfig("{\"pilightConfig\":1}"), ["art"]);
+  check(index()[0].id === "lbmine", "a settings file from before libraries leaves them");
 
   console.log(failed ? `${failed} of ${checks} checks failed` : `${checks} checks passed`);
   process.exit(failed ? 1 : 0);
