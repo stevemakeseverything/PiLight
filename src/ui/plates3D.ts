@@ -5,8 +5,8 @@ import { toBox, type Vec } from "../lib/plugins/boxes";
 import type { Plate } from "../lib/plugins/form";
 import { bendStops, foldedFaces, foldedLines } from "./bend3D";
 
-/** two kinds of wood in turn, so each sheet can be told from the next, and one for those that stand */
-const WOOD = [0xd9ac78, 0xc8935f, 0xa87243], EDGE = 0x5a3d22, MARK = 0x3b2412;
+/** two kinds of wood in turn, so each sheet can be told from the next, one for those that stand, and red for those to look at */
+const WOOD = [0xd9ac78, 0xc8935f, 0xa87243, 0xd64532], EDGE = 0x5a3d22, MARK = 0x3b2412;
 type Ring = { pts: THREE.Vector2[]; box: THREE.Box2; size: number };
 
 /** What a plate's path draws, y to the back; lines that aren't closed have no area */
@@ -46,23 +46,25 @@ export function plateBox(plates: readonly Plate[], rings: ReturnType<typeof ring
   const b = new THREE.Box3();
   plates.forEach((p, i) => {
     if (p.bends.length) { b.union(bent(p, rings[i]).box); return; }
-    for (const r of rings[i]) for (const q of r.pts) for (const up of [0, p.thick]) b.expandByPoint(p.x == null ? new THREE.Vector3(q.x, q.y, p.z + up) : new THREE.Vector3(p.x + up, -q.x, q.y));
+    for (const r of rings[i]) for (const q of r.pts) for (const up of [0, p.thick]) b.expandByPoint(p.x != null ? new THREE.Vector3(p.x + up, -q.x, q.y) : p.y != null ? new THREE.Vector3(q.x, p.y + up, q.y) : new THREE.Vector3(q.x, q.y, p.z + up));
   });
   return b;
 }
 
 /** All of them, in a few pieces for the graphics card however many there are */
 export function platesOf(plates: readonly Plate[], rings: ReturnType<typeof ringsOf>[]): THREE.Group {
-  const g = new THREE.Group(), faces: number[][] = [[], [], []], edges: number[] = [], marks: number[] = [];
+  const g = new THREE.Group(), faces: number[][] = [[], [], [], []], edges: number[] = [], marks: number[] = [];
   // a standing one is drawn lying down and put upright
-  let upright: number | null = null;
-  const put = (to: number[], x: number, y: number, z: number) => { if (upright == null) to.push(x, y, z); else to.push(upright + z, -x, y); };
+  let upright: number | null = null, facing: number | null = null;
+  const put = (to: number[], x: number, y: number, z: number) => { if (upright != null) to.push(upright + z, -x, y); else if (facing != null) to.push(x, facing + z, y); else to.push(x, y, z); };
   const line = (to: number[], pts: THREE.Vector2[], z: number, closed: boolean) => { for (let i = closed ? 0 : 1; i < pts.length; i++) { const a = pts[(i + pts.length - 1) % pts.length], b = pts[i]; put(to, a.x, a.y, z); put(to, b.x, b.y, z); } };
   plates.forEach((p, k) => {
     upright = p.x;
+    facing = p.y;
+    const stands = p.x != null || p.y != null;
     // a bent one is drawn flat first
-    const flat = p.bends.length > 0, own = { faces: [] as number[], edges: [] as number[], marks: [] as number[] }, kind = faces[p.x == null ? k % 2 : 2];
-    const to = flat ? own.faces : kind, rim = flat ? own.edges : edges, low = p.x == null && !flat ? p.z : 0, high = low + p.thick;
+    const flat = p.bends.length > 0, own = { faces: [] as number[], edges: [] as number[], marks: [] as number[] }, kind = faces[p.warn ? 3 : stands ? 2 : k % 2];
+    const to = flat ? own.faces : kind, rim = flat ? own.edges : edges, low = !stands && !flat ? p.z : 0, high = low + p.thick;
     for (const { edge, holes } of areas(rings[k].filter((r) => r.closed).map((r) => r.pts))) {
       // three.js wants the edge one way round and the holes the other
       if (THREE.ShapeUtils.area(edge) < 0) edge.reverse();

@@ -59,7 +59,7 @@ export interface Solid { kind: (typeof SOLIDS)[number]; size: [number, number, n
 export const SOLIDS = ["box", "sphere", "cylinder"] as const;
 /** A piece of sheet in a 3D view. Lying flat: its outline as seen from above, y to the front; `lines`: what's engraved on top of it.
  *  With an `x` it stands upright with its left side there: its outline as seen from the left, the front on the right and up above 0 (y below 0) */
-export interface Plate { d: string; x: number | null; z: number; thick: number; lines: string; /** from left to right */ bends: Bend[] }
+export interface Plate { d: string; x: number | null; y: number | null; /** drawn in red: something is wrong with it */ warn: boolean; z: number; thick: number; lines: string; /** from left to right */ bends: Bend[] }
 /** A 3D view, in mm with z up: solids, plates, and points (x, y, z for each). `middle`: where the 0, 0, 0 of its places is */
 export interface Scene { solids: Solid[]; /** they belong to the window's first place */ plates: Plate[]; middle: [number, number, number]; points: Float32Array<ArrayBuffer>; parts: Part[] }
 /** The points from `from` on, `count` of them, made with the "place" field `field` as `placed` ("": the window's first).
@@ -299,8 +299,10 @@ function readScene(v: unknown, bytes: Uint8Array | null): Scene {
   let detail = 0;
   const path = (d: unknown) => { if (typeof d !== "string" || !PATH.test(d)) throw new No("A plate's d must be SVG path data, in mm."); if ((detail += d.length) > 2 * MOST_PATH) throw new No("The plates have too much detail."); return d; };
   const plates = list(o.plates ?? [], "plates", 500).map((x): Plate => {
-    const s = object(x, "A plate", ["d", "x", "z", "thick", "lines", "bends"]);
-    if (s.x != null && (s.z != null || s.lines != null || s.bends != null)) throw new No("A plate with an x stands upright: it has no z, no lines and no bends.");
+    const s = object(x, "A plate", ["d", "x", "y", "z", "thick", "lines", "bends", "warn"]);
+    if ((s.x != null || s.y != null) && (s.z != null || s.lines != null || s.bends != null)) throw new No("A plate with an x or a y stands upright: it has no z, no lines and no bends.");
+    if (s.x != null && s.y != null) throw new No("A plate that stands upright has an x or a y, not both.");
+    if (s.warn !== undefined && typeof s.warn !== "boolean") throw new No("A plate's warn is true or false.");
     let end = -Infinity;
     const bends = list(s.bends ?? [], "bends", 20).map((x): Bend => {
       const b = object(x, "A bend", ["from", "to", "angle"]), from = num(b.from, "A bend's from", 0, 10_000), to = num(b.to, "A bend's to", 0, 10_000);
@@ -308,7 +310,7 @@ function readScene(v: unknown, bytes: Uint8Array | null): Scene {
       end = to;
       return { from, to, angle: num(b.angle, "A bend's angle", -360, 360) };
     });
-    return { d: path(s.d), x: s.x == null ? null : num(s.x, "A plate's x", -10_000, 10_000), z: num(s.z ?? 0, "A plate's z", -10_000, 10_000), thick: num(s.thick, "A plate's thick", 0.01, 1000), lines: path(s.lines ?? ""), bends };
+    return { d: path(s.d), x: s.x == null ? null : num(s.x, "A plate's x", -10_000, 10_000), y: s.y == null ? null : num(s.y, "A plate's y", -10_000, 10_000), warn: s.warn === true, z: num(s.z ?? 0, "A plate's z", -10_000, 10_000), thick: num(s.thick, "A plate's thick", 0.01, 1000), lines: path(s.lines ?? ""), bends };
   });
   if (bytes && bytes.length % 12) throw new No("points are x, y and z for each, in a Float32Array.");
   const points = bytes ? new Float32Array(bytes.slice().buffer) : new Float32Array();
