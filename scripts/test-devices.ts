@@ -22,7 +22,7 @@ import { entriesOf, firstOf } from "../src/ui/LaserTree";
 import { heldToRanges, laserSources, layerFieldsFor } from "../src/lib/pidev/layerFields";
 import { blankDevice, deviceFromMachine, nextVersion, suggestId, zipPidev } from "../src/lib/pidev/write";
 import { DRIVERS, driverById, driverFields, driverOf, driverOptions, ownDriver } from "../src/lib/pidev/drivers";
-import { fillDriverOptions, makerMacros, rebaseOnDevice, reportedModelPatch, stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
+import { fillDriverOptions, makerMacros, ontoDevice, rebaseOnDevice, reportedModelPatch, stamp, updateFromDevice, userChanges, withMakerValue } from "../src/lib/pidev/deviceUpdates";
 import { makeLayer } from "../src/lib/store";
 import { checkDevice, deviceModels, readPidev, templateProblems, templateValueProblem, type Device } from "../src/lib/pidev/load";
 import type { Machine } from "../src/lib/types";
@@ -398,6 +398,23 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   ok(same(g.cor, fresh.galvo?.cor), "untouched values stay as they were");
   ok(u.machine.device?.version === "1.1.0" && updateFromDevice(profiles, u.machine) === undefined, "and remembers the new version");
   ok(userChanges(profiles, u.machine).find((c) => c.path === "galvo.frameSpeed")?.maker === 3500, "the manufacturer's value shown is the new one");
+  // a device made from PiLight's own, with a version's values changed: the laser goes over to it (PiLight#327)
+  {
+    const shipped = folderDevice(join(devDir, "com.sculpfun.v5"));
+    const model = LASER_CATALOG.find((c) => c.maker === "Sculpfun")!.models.find((x) => x.device?.id === "com.sculpfun.v5" && x.device.variant === "150")!;
+    const v5 = updateFromDevice(profiles, { ...fromCatalog(profiles, "Sculpfun", model, 5)!, id: "laser-v5" })!.machine;
+    const mineDev = { ...shipped, json: structuredClone(shipped.json), source: "mine.pidev" } as Device;
+    Object.assign(mineDev.json, { id: "sculpfun.v5-mine", model: "V5 (mine)", version: "1.0.0" });
+    mineDev.json.variants[0].set["driver.settings"].galvo1 = { reverse: false, scale: 91, bulge: 1.02, skew: 1, trapezoid: 0.99 };
+    mineDev.json.variants[0].set["driver.settings"].polygonDelay = 140;
+    ok(addDevice(mineDev), "the user's own V5 joins the catalog");
+    const own = { ...v5, galvo: { ...v5.galvo!, laserOffDelay: 170 } };
+    const w = ontoDevice(profiles, own, "sculpfun.v5-mine");
+    ok(w?.machine.device?.id === "sculpfun.v5-mine" && w.machine.device.version === "1.0.0" && w.machine.device.variant === "150" && w.machine.id === "laser-v5", "the laser is on it, same version");
+    ok(w?.machine.galvo?.galvo1.bulge === 1.02 && w.machine.galvo.polygonDelay === 140 && w.machine.galvo.laserOffDelay === 170, "with its values, and the user's own kept");
+    ok(!!w && ontoDevice(profiles, w.machine, "sculpfun.v5-mine") === undefined && updateFromDevice(profiles, w.machine) === undefined, "and that's it");
+    removeDevice("sculpfun.v5-mine");
+  }
   // macros: the manufacturer's changed one is taken, one the user deleted stays deleted, a new one is added
   const nanoDir = join(devDir, "com.longer.nano-nano-pro");
   const nanoModel = () => LASER_CATALOG.find((c) => c.maker === "Longer")!.models.find((x) => x.model === "Nano / Nano Pro")!;

@@ -337,6 +337,13 @@ export function distribute(horizontal: boolean) {
 
 const OP_NAMES = { union: "Weld", subtract: "Subtract", intersect: "Intersect", exclude: "Exclude" } as const;
 
+/** Which objects count as one for these tools: a group does (a pattern made of many parts), unless it's all that's selected. */
+function boolGroups(items: VectorItem[]): number[] {
+  const units = items.map((i) => unitOf(i) ?? i.id);
+  const names = [...new Set(units)];
+  return names.length > 1 ? units.map((u) => names.indexOf(u)) : items.map((_, i) => i);
+}
+
 let boolSeq = 0;
 /** Work out a Weld / Subtract / Intersect / Exclude result for the selection and show it, without changing anything. */
 export async function previewBoolean(op: keyof typeof OP_NAMES) {
@@ -345,7 +352,7 @@ export async function previewBoolean(op: keyof typeof OP_NAMES) {
   const items = s.selection.map((id) => s.doc.items.find((i) => i.id === id)).filter((i): i is VectorItem => i?.kind === "vector");
   if (items.length < 2) return setState({ boolPreview: null });
   try {
-    const paths = await api.booleanOp(items.map((i) => i.paths), op);
+    const paths = await api.booleanOp(items.map((i) => i.paths), op, boolGroups(items));
     if (seq === boolSeq) setState({ boolPreview: { ids: items.map((i) => i.id), paths } });
   } catch {
     if (seq === boolSeq) setState({ boolPreview: null });
@@ -362,10 +369,16 @@ export async function booleanSelection(op: keyof typeof OP_NAMES) {
   // keep click order so "subtract" removes later picks from the first one
   const items = s.selection.map((id) => s.doc.items.find((i) => i.id === id)).filter((i): i is VectorItem => i?.kind === "vector");
   if (items.length < 2) return toast(tr("{v} needs two or more closed vector shapes selected.", { v: String(OP_NAMES[op]) }));
+  const groups = boolGroups(items), count = new Set(groups).size;
+  const area = (i: VectorItem) => i.paths.some((p) => p.closed);
+  // open lines take nothing away: they'd only be gone
+  if (op === "subtract" && !items.some((i, n) => groups[n] !== groups[0] && area(i))) return toast(tr("Only closed shapes can be subtracted. To keep the parts of open lines inside a shape, use Intersect."), "error");
   try {
-    const paths = await api.booleanOp(items.map((i) => i.paths), op);
-    if (!paths.length) return toast(tr("The result is empty — the shapes don't overlap that way."), "error");
-    const it: VectorItem = cameFrom({ kind: "vector", id: newId(), layerId: items[0].layerId, name: `${OP_NAMES[op]} result`, paths }, items.map((i) => i.id));
+    const paths = await api.booleanOp(items.map((i) => i.paths), op, groups);
+    if (!paths.length) return toast(op === "intersect" && count > 2 ? tr("Nothing is inside all {n} of these. If some of them make up one pattern, group those first, then use Intersect again.", { n: String(count) }) : tr("The result is empty — the shapes don't overlap that way."), "error");
+    // only lines left: they stay on the lines' layer
+    const from = paths.every((p) => !p.closed) ? items.find((i) => i.paths.some((p) => !p.closed)) ?? items[0] : items[0];
+    const it: VectorItem = cameFrom({ kind: "vector", id: newId(), layerId: from.layerId, name: `${OP_NAMES[op]} result`, paths }, items.map((i) => i.id));
     const remove = new Set(items.map((i) => i.id));
     finishEdit(s, items, () => {
       const doc = getState().doc;

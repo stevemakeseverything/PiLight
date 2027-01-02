@@ -204,7 +204,8 @@ export interface AppState {
   /** the machine being edited in Machine Settings (null = closed) */
   machineDraft: Machine | null;
   /** the Laser Device Editor on its own (Device Settings ▸ Edit Device…): what it starts from */
-  deviceEditor: { start: { json: any; files: Record<string, unknown> } | null } | null; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** `laser`: the laser it was opened for, which goes over to the saved device */
+  deviceEditor: { start: { json: any; files: Record<string, unknown> } | null; laser?: string } | null; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** the Laser Devices window is open (nothing opens it since File ▸ Laser Devices… was removed, 2026-12-07) */
   deviceList: boolean;
   /** Look Online… (PiLight's online list of laser devices) is open */

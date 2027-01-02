@@ -428,7 +428,8 @@ The rotary attachment has a pane of its own (**View ▸ Rotary**): see [Engravin
 - **Reset to defaults**: undoes your changes and goes back to the built-in settings for this model.
 - **Duplicate**: starts a new laser from these settings.
 - **Edit Device…**: opens the device file the laser was set up from in the Laser Device Editor (or makes one from
-  these settings).
+  these settings). One of PiLight's own isn't changed: saving makes a device of your own based on it, and this laser
+  uses that from then on.
 - **Back Up This Laser…**: see [Backing up a laser](#backing-up-a-laser).
 - **Share This Laser…**: see [Sharing a laser](#sharing-a-laser).
 

@@ -300,8 +300,9 @@ export async function cutShapesInDoc(
     let outsidePaths: Path[] = [];
 
     if (fill) {
-      insidePaths = await boolOp([target.paths, cutterPaths], "intersect");
-      outsidePaths = await boolOp([target.paths, cutterPaths], "subtract");
+      const closed = target.paths.filter((p) => p.closed);
+      insidePaths = await boolOp([closed, cutterPaths], "intersect");
+      outsidePaths = await boolOp([closed, cutterPaths], "subtract");
       // Ensure Fill cut results remain closed paths
       insidePaths = insidePaths.map((p) => ({ ...p, closed: true }));
       outsidePaths = outsidePaths.map((p) => ({ ...p, closed: true }));

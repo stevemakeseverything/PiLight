@@ -9,7 +9,7 @@ const waiting: ((l: string) => void)[] = [];
 createInterface({ input: engine.stdout }).on("line", (l) => waiting.shift()?.(l));
 const invoke = async (cmd: string, a: any) => {
   if (cmd !== "sketch" && cmd !== "boolean_op") return null;
-  const l = await new Promise<string>((r) => { waiting.push(r); engine.stdin.write(`${JSON.stringify(cmd === "sketch" ? a.ask : { op: a.op, items: a.items })}\n`); });
+  const l = await new Promise<string>((r) => { waiting.push(r); engine.stdin.write(`${JSON.stringify(cmd === "sketch" ? a.ask : { op: a.op, items: a.items, groups: a.groups ?? [] })}\n`); });
   const v = JSON.parse(l);
   if (v.error) throw v.error;
   return v;
@@ -339,6 +339,27 @@ function check(ok: unknown, what: string, got?: unknown) {
   reset([]); setState({ doc: kept });
   await Z.setParams([{ name: "W", value: "2" }]);
   is("a", [0, 0, 50.8, 40], "a saved design still follows");
+
+  // Intersect with a pattern: open lines, and a group that counts as one shape (PiLight#332)
+  {
+    const lines = (id: string, layerId: string, more = {}): any => ({ kind: "vector", id, layerId, name: id, paths: [[-5, 2, 15, 2], [3, -5, 3, 5]].map(([a, b, c, d]) => ({ closed: false, pts: [{ x: a, y: b }, { x: c, y: d }] })), ...more });
+    const both = async (op: string, ids: string[]) => { setState({ selection: ids, toast: null } as any); await B.booleanSelection(op as any); await new Promise((r) => setTimeout(r, 50)); return doc().items; };
+    reset([rect("s", 0, 0, 10, 10), lines("p", "L2")]);
+    let left = await both("intersect", ["s", "p"]) as any[];
+    check(left.length === 1 && left[0].layerId === "L2" && left[0].paths.length === 2 && left[0].paths.every((p: any) => !p.closed), "a pattern of lines is cut to the shape, on its own layer", left);
+    reset([rect("s", 0, 0, 10, 10), lines("p", "L2")]);
+    now = doc();
+    await both("subtract", ["s", "p"]);
+    check(doc() === now && /Only closed/.test(getState().toast?.text ?? ""), "lines can't be subtracted, and it says so", getState().toast);
+    const dots = (g?: string) => [1, 5, 9].map((x, i) => rect(`d${i}`, x, 1, 2, 2)).map((d) => (g ? { ...d, groupId: g } : d));
+    reset([rect("s", 0, 0, 10, 10), ...dots()]);
+    now = doc();
+    await both("intersect", ["s", "d0", "d1", "d2"]);
+    check(doc() === now && /group those/.test(getState().toast?.text ?? ""), "loose parts: it says to group them", getState().toast);
+    reset([rect("s", 0, 0, 10, 10), ...dots("g1")]);
+    left = await both("intersect", ["s", "d0", "d1", "d2"]) as any[];
+    check(left.length === 1 && left[0].paths.length === 3, "a grouped pattern is cut to the shape", left);
+  }
 
   console.log(failed ? `${failed} of ${checks} checks failed` : `All ${checks} size checks passed`);
   engine.kill();

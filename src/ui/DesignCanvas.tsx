@@ -836,15 +836,19 @@ export function DesignCanvas() {
     // Weld / Subtract / Intersect / Exclude result, while the pointer is on its button; Offset's while its form is open
     if (bp) {
       ctx.save();
-      ctx.beginPath();
-      for (const p of bp.paths) {
-        p.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
-        if (p.closed) ctx.closePath();
-      }
+      const draw = (paths: typeof bp.paths) => {
+        ctx.beginPath();
+        for (const p of paths) {
+          p.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+          if (p.closed) ctx.closePath();
+        }
+      };
       ctx.fillStyle = col("--accent");
       ctx.globalAlpha = 0.25;
-      if (!bp.lines) ctx.fill("evenodd");
+      // (open lines have no inside to shade)
+      if (!bp.lines) { draw(bp.paths.filter((p) => p.closed)); ctx.fill("evenodd"); }
       ctx.globalAlpha = 1;
+      draw(bp.paths);
       ctx.strokeStyle = col("--accent");
       ctx.lineWidth = 1.5;
       ctx.stroke();

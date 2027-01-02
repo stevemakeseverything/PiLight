@@ -337,8 +337,8 @@ async fn sketch(ask: pilight_core::sketch::Ask) -> Result<pilight_core::sketch::
 }
 
 #[tauri::command]
-fn boolean_op(items: Vec<Vec<Path>>, op: pilight_core::shapes::BoolOp) -> Vec<Path> {
-    pilight_core::shapes::boolean(&items, op)
+async fn boolean_op(items: Vec<Vec<Path>>, op: pilight_core::shapes::BoolOp, groups: Option<Vec<usize>>) -> Result<Vec<Path>, String> {
+    tauri::async_runtime::spawn_blocking(move || pilight_core::shapes::combine(&items, &groups.unwrap_or_default(), op)).await.map_err(|e| e.to_string())
 }
 
 /// Font families installed on this computer, sorted, for the text tool.

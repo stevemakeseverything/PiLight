@@ -474,10 +474,16 @@ Select two or more shapes, then:
 
 - {{tools.union}} **Weld** (**Tools ▸ Weld / Union**): merges them into one outline, with the lines where they overlap removed.
 - {{tools.subtract}} **Subtract**: cuts the shapes you selected later out of the first one you selected.
-- {{tools.intersect}} **Intersect**: keeps only the area where they overlap.
+- {{tools.intersect}} **Intersect**: keeps only the area where they overlap. Open lines are kept where they run inside
+  the other shapes.
 - {{tools.exclude}} **Exclude**: keeps everything except where they overlap.
 
-The result is one new object on the layer of the first shape you selected, and the originals are removed.
+The result is one new object on the layer of the first shape you selected (the lines' layer if only open lines are
+left), and the originals are removed.
+
+A group counts as one shape. So to fill a shape with a pattern, group the parts of the pattern (**⌘G**, Ctrl+G), select it and the
+shape, and choose **Intersect**: you get the pattern, cut to the shape. Intersect also removes the shape itself, so
+duplicate it first if you want to cut it out too.
 
 On the Shape Tools toolbar, rest the pointer on one of these buttons to see the result on the canvas before you
 click: it's shaded in, and the shapes it replaces fade back. Move to another button to compare. On a Mac, highlighting

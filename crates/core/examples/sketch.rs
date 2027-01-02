@@ -4,11 +4,11 @@ use std::io::{stdin, stdout, BufRead, Write};
 
 fn main() {
     #[derive(serde::Deserialize)]
-    struct Join { op: pilight_core::shapes::BoolOp, items: Vec<Vec<pilight_core::model::Path>> }
+    struct Join { op: pilight_core::shapes::BoolOp, items: Vec<Vec<pilight_core::model::Path>>, #[serde(default)] groups: Vec<usize> }
     for line in stdin().lock().lines() {
         let Ok(line) = line else { return };
         if let Ok(j) = serde_json::from_str::<Join>(&line) {
-            println!("{}", serde_json::to_string(&pilight_core::shapes::boolean(&j.items, j.op)).unwrap());
+            println!("{}", serde_json::to_string(&pilight_core::shapes::combine(&j.items, &j.groups, j.op)).unwrap());
             stdout().flush().ok();
             continue;
         }

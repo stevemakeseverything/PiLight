@@ -7,7 +7,7 @@ import { t as tr } from "../lib/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
-import { setState, toast, useStore } from "../lib/store";
+import { getState, log, setState, toast, useStore } from "../lib/store";
 import { catalog, rememberMachine } from "../lib/machineSettings";
 import { LASER_CATALOG, fromCatalog, xtoolProfileFor } from "../lib/laserCatalog";
 import { LIGHTBURN_EXTENSIONS, readLightBurnFile } from "../lib/lbvendor";
@@ -91,9 +91,11 @@ export function sharePackage(m: Machine, maker: string, model: string, opts: { u
   return { json, files };
 }
 
-export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
+export function LaserDeviceEditor({ start, laser, preset, onAdd, onClose, stepBack }: {
   /** a device to edit (no Start step) */
   start?: DevicePackage | null;
+  /** the laser it was opened for (Device Settings ▸ Edit Device…): it goes over to the saved device */
+  laser?: string;
   /** what Find my Laser read (controller, family, connection), for a laser it didn't know */
   preset?: Partial<Machine> | null;
   /** in Add Laser: the laser the saved device sets up, on to its connection and name */
@@ -131,7 +133,12 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
     setIdEdited(keepId);
     setStep("name");
   };
-  const check = useMemo(() => (pkg ? checkDevice({ json: pkg.json, read: (p) => pkg.files[p], raw: (p) => (pkg.files[p] instanceof Uint8Array ? (pkg.files[p] as Uint8Array) : undefined) }) : null), [pkg]);
+  const check = useMemo(() => {
+    if (!pkg) return null;
+    const c = checkDevice({ json: pkg.json, read: (p) => pkg.files[p], raw: (p) => (pkg.files[p] instanceof Uint8Array ? (pkg.files[p] as Uint8Array) : undefined) });
+    const unread = ((pkg.json.variants ?? []) as Json[]).filter((v) => v.unread !== undefined).map((v) => tr("More ▸ {name} ▸ Other changes: PiLight can't read what's typed there.", { name: String(v.label ?? v.id) }));
+    return unread.length ? { ...c, errors: [...unread, ...c.errors] } : c;
+  }, [pkg]);
   const picture = useMemo(() => {
     const b = j?.image ? pkg?.files[j.image] : undefined;
     const type = j?.image ? PICTURE_TYPES[String(j.image).split(".").pop()!.toLowerCase()] : undefined;
@@ -202,7 +209,10 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
         const m = fromCatalog(catalog(), maker, model, model.powers[0]);
         if (m) onAdd(preset ? { ...m, ...pick(preset, ["connKind", "address", "link", "baud", "family"]) } : m);
       } else {
-        toast(tr("Saved the {maker} {model} device: it's in Add Device's list.", { maker: String(maker), model: String(dev.json.model) }));
+        const name = laser ? await moveLaser(laser, dev.json.id) : undefined;
+        toast(name
+          ? tr("Saved the {maker} {model} device, and {name} uses it now.", { maker: String(maker), model: String(dev.json.model), name })
+          : tr("Saved the {maker} {model} device: it's in Add Device's list.", { maker: String(maker), model: String(dev.json.model) }));
         onClose?.();
       }
     } catch (e) {
@@ -737,7 +747,7 @@ function PagesEdit({ j, set }: { j: Json; set: (path: string, v: unknown) => voi
 function forSaving(j: Json): Json {
   const out = structuredClone(j);
   for (const f of out.layerFields?.custom ?? []) delete f.keyEdited;
-  for (const v of out.variants ?? []) delete v.idEdited;
+  for (const v of out.variants ?? []) { delete v.idEdited; delete v.unread; }
   for (const pg of out.settingsPages ?? []) {
     delete pg.idEdited;
     for (const sec of pg.sections ?? []) for (const f of sec.fields ?? []) delete f.keyEdited;
@@ -847,7 +857,8 @@ function VariantsEdit({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; f
                   {galvo && <NumIn label={tr("Field lens")} value={lens.fieldSize} placeholder={String(j.corrections?.lens?.fieldSize ?? "")} onChange={(fieldSize) => setIn(i, "corrections.lens", { ...lens, fieldSize })} />}
                 </div>
                 <Text label={tr("About this version (optional)")} value={v.about ?? ""} onChange={(about) => putOne(i, { ...v, about: about || undefined })} />
-                <OtherChanges set={v.set ?? {}} onChange={(rest) => putOne(i, { ...v, set: { ...pickKeys(v.set ?? {}, HANDLED), ...rest } })} />
+                <OtherChanges set={v.set ?? {}} unread={v.unread} onChange={(rest) => putOne(i, { ...v, unread: undefined, set: { ...pickKeys(v.set ?? {}, HANDLED), ...rest } })} onUnread={(unread) => putOne(i, { ...v, unread })} />
+                {galvo && distorted(v.set ?? {}) && <div className="muted-text">{tr("PiLight keeps bulge, skew and trapezoid but doesn't use them. Tools ▸ Calibrate Laser… ▸ Galvo lens measures this lens and corrects all three.")}</div>}
                 <div className="row">
                   <label className="toggle"><input type="radio" checked={!!v.default} onChange={() => put(vs.map((x, n) => ({ ...x, default: n === i ? true : undefined })))} /><span>{tr("Picked first")}</span></label>
                   {galvo && <button className="btn small" onClick={() => lensFile(i)}>{lens.cor ? tr("Lens corrections read · Change…") : tr("Lens corrections (.cor)…")}</button>}
@@ -866,16 +877,23 @@ function VariantsEdit({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; f
 
 /** What the version form edits itself; anything else a version changes is in "Other changes". */
 const HANDLED = ["laser.workArea", "laser.watts", "corrections.lens"];
+/** A version gives a mirror a bulge, skew or trapezoid of its own (1 = none). */
+const distorted = (set: Json) => /"(bulge|skew|trapezoid)":(?!1[,}])/.test(JSON.stringify(set));
 const pickKeys = (o: Json, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)));
 
 /** A version's other changes, as JSON: dotted paths under laser, driver, connect, layerFields, corrections,
  *  settingsPages or macros, e.g. {"driver.settings": {"maxRate": 6000}} (docs/PIDEV.md §8). */
-function OtherChanges({ set, onChange }: { set: Json; onChange: (rest: Json) => void }) {
+function OtherChanges({ set, unread, onChange, onUnread }: { set: Json; /** typed here, and not JSON */ unread?: string; onChange: (rest: Json) => void; onUnread: (text: string) => void }) {
   const rest = Object.fromEntries(Object.entries(set).filter(([k]) => !HANDLED.includes(k)));
   const shown = Object.keys(rest).length ? JSON.stringify(rest, null, 1) : "";
-  const [text, setText] = useState(shown);
+  const [text, setText] = useState(unread ?? shown);
   const [bad, setBad] = useState("");
-  useEffect(() => setText(shown), [shown]);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (unread === undefined) setText(shown); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  // as tall as its text; a longer one scrolled down and then replaced would stay scrolled, its start out of sight (PiLight#327)
+  const rows = Math.min(14, Math.max(2, text.split("\n").length));
+  useLayoutEffect(() => { const b = box.current; if (b && b.scrollHeight <= b.clientHeight + 1) b.scrollTop = 0; }, [text]);
+  useLayoutEffect(() => { if (box.current) box.current.scrollTop = 0; }, [shown]);
   const commit = () => {
     if (!text.trim()) { setBad(""); onChange({}); return; }
     try {
@@ -884,13 +902,16 @@ function OtherChanges({ set, onChange }: { set: Json; onChange: (rest: Json) => 
       setBad("");
       onChange(v);
     } catch (e) {
+      // kept as typed: the page can be left and come back to, and it isn't saved without a word
       setBad(e instanceof Error ? e.message : String(e));
+      onUnread(text);
     }
   };
+  useEffect(() => { if (unread !== undefined) commit(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <label className="field">
       <span className="field-label">{tr("Other changes (optional, JSON)")}</span>
-      <textarea className="mono" rows={2} spellCheck={false} value={text} placeholder={tr("{\"driver.settings\": {\"maxRate\": 6000}, \"laser.spot\": 0.05}")} onChange={(e) => setText(e.target.value)} onBlur={commit} />
+      <textarea ref={box} className="mono" rows={rows} spellCheck={false} value={text} placeholder={tr("{\"driver.settings\": {\"maxRate\": 6000}, \"laser.spot\": 0.05}")} onChange={(e) => setText(e.target.value)} onBlur={commit} />
       {bad && <div className="warning">{bad}</div>}
     </label>
   );
@@ -980,7 +1001,7 @@ export function LaserDeviceEditorWindow() {
           <button className="icon-btn" onClick={close}>✕</button>
         </header>
         <div className="wiz-body">
-          <LaserDeviceEditor start={open.start} onClose={close} />
+          <LaserDeviceEditor start={open.start} laser={open.laser} onClose={close} />
         </div>
       </div>
     </div>
@@ -991,19 +1012,36 @@ export function LaserDeviceEditorWindow() {
  *  based on it), or one made from the laser's settings if it has none. */
 export async function editDeviceOf(m: Machine): Promise<void> {
   const { devicePackage } = await import("../lib/pidev/installed");
-  const dev = m.device ? await devicePackage(m.device.id) : undefined;
+  let dev = m.device ? await devicePackage(m.device.id) : undefined;
   if (!dev) {
-    setState({ deviceEditor: { start: packageFromMachine(m) } });
+    setState({ deviceEditor: { start: packageFromMachine(m), laser: m.id } });
     return;
   }
+  // a device of the user's own made from this one earlier: on with that, not with a new one from PiLight's again (PiLight#327)
+  const mine = dev.source === "shipped" ? await devicePackage(mineId(dev.json)) : undefined;
+  if (mine) dev = mine;
   const files: Files = {};
   collectFiles(dev.json, dev.read, files, dev.raw);
   const own = dev.source !== "shipped";
   const json = own
     ? { ...dev.json, version: nextVersion(dev.json.version) }
-    : { ...dev.json, id: suggestId(dev.json.manufacturer, `${dev.json.model} mine`), version: "1.0.0", model: `${dev.json.model} (mine)`, verified: undefined };
-  setState({ deviceEditor: { start: { json, files } } });
+    : { ...dev.json, id: mineId(dev.json), version: "1.0.0", model: `${dev.json.model} (mine)`, verified: undefined };
+  setState({ deviceEditor: { start: { json, files }, laser: m.id } });
   if (!own) toast(tr("PiLight's own device can't be changed here: this is a new device based on it."));
+}
+/** The id of the user's own device made from one PiLight ships. */
+const mineId = (j: Json) => suggestId(j.manufacturer, `${j.model} mine`);
+
+/** The laser the editor was opened for goes over to the device just saved. Returns its name, or undefined if it's on it already or can't. */
+async function moveLaser(laser: string, device: string): Promise<string | undefined> {
+  const { ontoDevice, labelOf } = await import("../lib/pidev/deviceUpdates");
+  const m = getState().machines.find((x) => x.id === laser);
+  const u = m && ontoDevice(catalog(), m, device);
+  if (!u) return undefined;
+  rememberMachine(u.machine);
+  setState((s) => ({ machines: s.machines.map((x) => (x.id === laser ? u.machine : x)), machine: s.machine?.id === laser ? u.machine : s.machine }));
+  if (u.kept.length) log({ dir: "info", text: tr("{name}: kept your own {v}.", { name: m.name, v: u.kept.map((p) => labelOf(p)).join(", ") }) });
+  return m.name;
 }
 
 

@@ -58,7 +58,8 @@ export const api = {
   /** The eraser: null for an object it doesn't touch, else what's left: `rest` is still that object, and each of
    *  `pieces` came apart from it. `width` in mm. */
   eraseShapes: (items: { paths: Path[]; filled: boolean; layer: string }[], line: Pt[], width: number) => invoke<({ rest: Path[]; pieces: Path[][] } | null)[]>("erase_shapes", { items, line, width }),
-  booleanOp: (items: Path[][], op: "union" | "subtract" | "intersect" | "exclude") => invoke<Path[]>("boolean_op", { items, op }),
+  /** `groups`: items with the same number count as one object */
+  booleanOp: (items: Path[][], op: "union" | "subtract" | "intersect" | "exclude", groups?: number[]) => invoke<Path[]>("boolean_op", { items, op, groups }),
   cleanPaths: (paths: Path[], op: "join" | "dedupe", tolerance: number) =>
     invoke<[Path[], CleanReport]>("clean_paths", { paths, op, tolerance }),
   traceCenterline: (imageId: string, x: number, y: number, w: number, h: number, threshold: number, spurMm: number) =>

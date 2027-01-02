@@ -3,11 +3,13 @@
 
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::float::clip::FloatClip;
 use i_overlay::float::simplify::SimplifyShape;
 use i_overlay::float::single::SingleFloatOverlay;
 use i_overlay::mesh::float::outline::offset::OutlineOffset;
 use i_overlay::mesh::float::stroke::offset::StrokeOffset;
 use i_overlay::mesh::float::style::{LineCap, LineJoin, OutlineStyle, StrokeStyle};
+use i_overlay::string::clip::ClipRule;
 use serde::{Deserialize, Serialize};
 
 use crate::geom::{polygon_area, rdp_closed};
@@ -78,6 +80,91 @@ pub fn boolean(items: &[Vec<Path>], op: BoolOp) -> Vec<Path> {
         acc = flat(acc.overlay(&next, rule, FillRule::EvenOdd));
     }
     to_paths(vec![acc])
+}
+
+/// The parts of open lines inside (or outside) closed shapes, each line on its own, so lines that cross stay whole.
+fn clip_lines(lines: &[Contour], area: &[Contour], inside: bool) -> Vec<Contour> {
+    if area.is_empty() {
+        return if inside { Vec::new() } else { lines.to_vec() };
+    }
+    let area = area.to_vec();
+    let reach = bounds(&area);
+    let rule = ClipRule { invert: !inside, boundary_included: inside };
+    lines
+        .iter()
+        .flat_map(|l| {
+            let b = bounds(std::slice::from_ref(l));
+            if b[2] < reach[0] || b[0] > reach[2] || b[3] < reach[1] || b[1] > reach[3] {
+                return if inside { Vec::new() } else { vec![l.clone()] };
+            }
+            l.clip_by(&area, FillRule::EvenOdd, rule)
+        })
+        .filter(|l| l.len() >= 2)
+        .collect()
+}
+
+/// Weld, Subtract, Intersect and Exclude as the user asks for them (PiLight#332). Items with the same number in `groups`
+/// count as one object (a pattern made of many parts), and open lines are kept where the result has room for them:
+/// Intersect keeps what's inside the other shapes, Subtract and Exclude what's outside, Weld all of it. Objects of only
+/// open lines count as one, as they have no area to share with each other.
+pub fn combine(items: &[Vec<Path>], groups: &[usize], op: BoolOp) -> Vec<Path> {
+    struct Object {
+        area: Vec<Contour>,
+        lines: Vec<Contour>,
+    }
+    let mut keys: Vec<usize> = Vec::new();
+    let mut members: Vec<Vec<&Vec<Path>>> = Vec::new();
+    for (i, it) in items.iter().enumerate() {
+        let key = groups.get(i).copied().unwrap_or(items.len() + i);
+        match keys.iter().position(|k| *k == key) {
+            Some(at) => members[at].push(it),
+            None => {
+                keys.push(key);
+                members.push(vec![it]);
+            }
+        }
+    }
+    let mut objects: Vec<Object> = Vec::new();
+    for m in members {
+        let lines: Vec<Contour> = m.iter().flat_map(|p| open_lines(p)).collect();
+        let areas: Vec<Vec<Path>> = m.iter().filter(|p| p.iter().any(|q| q.closed)).map(|p| (*p).clone()).collect();
+        let area = contours(&boolean(&areas, BoolOp::Union));
+        if area.is_empty() && lines.is_empty() {
+            continue;
+        }
+        let only_lines = |o: &Object| o.area.is_empty();
+        match objects.iter_mut().find(|o| area.is_empty() && only_lines(o)) {
+            // (Subtract: the first object stays itself)
+            Some(o) if op != BoolOp::Subtract => o.lines.extend(lines),
+            _ => objects.push(Object { area, lines }),
+        }
+    }
+    if objects.iter().all(|o| o.area.is_empty()) {
+        return Vec::new();
+    }
+    let mut acc = objects[0].area.clone();
+    for o in &objects[1..] {
+        acc = match op {
+            BoolOp::Union => flat(acc.overlay(&o.area, OverlayRule::Union, FillRule::EvenOdd)),
+            BoolOp::Subtract => flat(acc.overlay(&o.area, OverlayRule::Difference, FillRule::EvenOdd)),
+            BoolOp::Intersect => flat(acc.overlay(&o.area, OverlayRule::Intersect, FillRule::EvenOdd)),
+            BoolOp::Exclude => flat(acc.overlay(&o.area, OverlayRule::Xor, FillRule::EvenOdd)),
+        };
+    }
+    let mut out = to_paths(vec![acc]);
+    for (i, o) in objects.iter().enumerate() {
+        if op == BoolOp::Subtract && i > 0 {
+            break;
+        }
+        let mut lines = o.lines.clone();
+        for (k, other) in objects.iter().enumerate() {
+            if k != i && op != BoolOp::Union && !lines.is_empty() {
+                lines = clip_lines(&lines, &other.area, op == BoolOp::Intersect);
+            }
+        }
+        out.extend(lines.into_iter().map(|l| Path::new(l.into_iter().map(|[x, y]| Pt::new(x, y)).collect(), false)));
+    }
+    out
 }
 
 /// The outer edges of everything these closed shapes cover: shapes that touch become one, and holes and whatever lies
@@ -395,6 +482,54 @@ mod tests {
         assert!((area(&boolean(&[a.clone(), b.clone()], BoolOp::Union)) - 175.0).abs() < 1e-6);
         assert!((area(&boolean(&[a.clone(), b.clone()], BoolOp::Subtract)) - 75.0).abs() < 1e-6);
         assert!((area(&boolean(&[a, b], BoolOp::Intersect)) - 25.0).abs() < 1e-6);
+    }
+
+    fn line(pts: &[(f64, f64)]) -> Path {
+        Path::new(pts.iter().map(|&(x, y)| Pt::new(x, y)).collect(), false)
+    }
+    fn lengths(p: &[Path]) -> Vec<f64> {
+        let mut l: Vec<f64> = p.iter().filter(|q| !q.closed).map(|q| q.pts.windows(2).map(|w| (w[0].x - w[1].x).hypot(w[0].y - w[1].y)).sum()).collect();
+        l.sort_by(f64::total_cmp);
+        l
+    }
+
+    #[test]
+    fn open_lines_are_kept_inside_or_outside() {
+        let shape = vec![sq(0.0, 0.0, 10.0)];
+        // a pattern of crossing lines, in two objects: one piece each, not cut where they cross
+        let a = vec![line(&[(-5.0, 2.0), (15.0, 2.0)]), line(&[(3.0, -5.0), (3.0, 5.0)])];
+        let b = vec![line(&[(-5.0, 4.0), (15.0, 4.0)]), line(&[(20.0, 0.0), (30.0, 0.0)])];
+        let all = [shape.clone(), a.clone(), b.clone()];
+        let near = |l: Vec<f64>, want: &[f64]| assert!(l.len() == want.len() && l.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-4), "{l:?} {want:?}");
+        let inside = combine(&all, &[], BoolOp::Intersect);
+        assert!(inside.iter().all(|p| !p.closed), "only the lines");
+        near(lengths(&inside), &[5.0, 10.0, 10.0]);
+        // the pattern picked first
+        near(lengths(&combine(&[a.clone(), shape.clone()], &[], BoolOp::Intersect)), &[5.0, 10.0]);
+        near(lengths(&combine(&[a.clone(), shape.clone()], &[], BoolOp::Subtract)), &[5.0, 5.0, 5.0]);
+        // the square stays a square; the lines taken from it have no area
+        let cut = combine(&all, &[], BoolOp::Subtract);
+        assert!((area(&cut) - 100.0).abs() < 1e-6 && lengths(&cut).is_empty());
+        let welded = combine(&[shape.clone(), a.clone()], &[], BoolOp::Union);
+        assert_eq!(welded.len(), 3);
+        near(lengths(&welded), &[10.0, 20.0]);
+        assert!(combine(&[a, b], &[], BoolOp::Intersect).is_empty());
+        // a line that zigzags out and back in
+        near(lengths(&combine(&[shape, vec![line(&[(5.0, 5.0), (15.0, 5.0), (15.0, 8.0), (5.0, 8.0)])]], &[], BoolOp::Intersect)), &[5.0, 5.0]);
+    }
+
+    #[test]
+    fn a_group_counts_as_one_object() {
+        let shape = vec![sq(0.0, 0.0, 10.0)];
+        let dots = [vec![sq(1.0, 1.0, 2.0)], vec![sq(5.0, 1.0, 2.0)], vec![sq(9.0, 5.0, 2.0)]];
+        let items = [shape, dots[0].clone(), dots[1].clone(), dots[2].clone()];
+        assert!(combine(&items, &[], BoolOp::Intersect).is_empty(), "nothing is in all four");
+        let out = combine(&items, &[0, 1, 1, 1], BoolOp::Intersect);
+        assert_eq!(out.len(), 3);
+        assert!((area(&out) - 10.0).abs() < 1e-6);
+        // a dot in a shape's hole, and overlapping parts of one group, count once
+        let over = combine(&[vec![sq(0.0, 0.0, 10.0)], vec![sq(1.0, 1.0, 4.0)], vec![sq(3.0, 1.0, 4.0)]], &[0, 1, 1], BoolOp::Intersect);
+        assert!((area(&over) - 24.0).abs() < 1e-6);
     }
 
     #[test]

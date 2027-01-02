@@ -165,6 +165,16 @@ export function updateFromDevice(profiles: Machine[], given: Machine): Updated |
   return { machine: { ...out, device: ref, deviceBase: stamps(now) }, from: m.device.version, to: ref.version, taken, kept };
 }
 
+/** The laser over on another device, one made from its own (Edit Device… on a device PiLight ships, PiLight#327): the same
+ *  version of it if there is one, with that device's values wherever the user hadn't changed the laser's. */
+export function ontoDevice(profiles: Machine[], m: Machine, id: string, list = LASER_CATALOG): Updated | undefined {
+  if (!m.device || !m.deviceBase || m.device.id === id) return undefined;
+  const all = list.flatMap((c) => c.models.filter((x) => x.device?.id === id).map((x) => ({ maker: c.maker, model: x })));
+  const to = all.find((x) => (x.model.device!.variant ?? "") === (m.device!.variant ?? "")) ?? all[0];
+  if (!to) return undefined;
+  return updateFromDevice(profiles, { ...m, maker: to.maker, model: to.model.model, device: { ...refOf(to.model), version: "0.0.0" } });
+}
+
 /** The laser with its device's current values as the base (after "Save to the device" made its values the
  *  device's): what still differs is what the device can't say. */
 export function rebaseOnDevice(profiles: Machine[], m: Machine): Machine {
