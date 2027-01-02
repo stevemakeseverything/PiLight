@@ -269,7 +269,7 @@ ok(heldToRanges([makeLayer(0, { frequencyKhz: 99999 })], diode).held.length === 
   for (const c of LASER_CATALOG)
     for (const model of c.models) {
       const m = fromCatalog(profiles, c.maker, model, model.powers[0])!;
-      const w = deviceFromMachine(profiles, m, { manufacturer: c.maker, model: model.model, watts: model.powers, about: model.note }, { xtool: model.xtool });
+      const w = deviceFromMachine(profiles, m, { manufacturer: c.maker, model: model.model, watts: model.powers, about: model.note }, { xtool: model.xtool, frequencyByWatts: model.frequencyByWatts });
       const dev = { json: w.json, read: (p: string) => w.files[p], source: "editor" };
       const chk = checkDevice(dev);
       ok(chk.errors.length === 0 && w.problems.length === 0, `${c.maker} ${model.model} as a device: ${[...chk.errors, ...w.problems].join("; ")}`);
@@ -1584,6 +1584,29 @@ for (const name of ["F1", "F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   }
   const lb = parseLbdev(JSON.stringify({ DeviceList: [{ Name: "Smoothieware", DisplayName: "My K40 40W", Width: 300, Height: 200, Settings: { S_Scale: 255 } }] }))[0].patch;
   ok(lb.family === "smoothie" && lb.sMax === 1000, "a LightBurn file for a Smoothieware laser sets it up as one");
+}
+
+// Fiber galvos: the range their makers give, which follows the power. All were held at 30 kHz, below what a 50 W one starts at.
+{
+  const range = (maker: string, name: string, w: number) => {
+    const model = LASER_CATALOG.find((c) => c.maker === maker)!.models.find((x) => x.model.startsWith(name) && !/mopa/i.test(x.model))!;
+    const m = fromCatalog(profiles, maker, model, w)!;
+    return { m, khz: `${m.galvo!.minFreqKhz}-${m.galvo!.maxFreqKhz}` };
+  };
+  const want: [string, string, number, string][] = [
+    ["ComMarker", "B4", 20, "20-60"], ["ComMarker", "B4", 30, "30-60"], ["ComMarker", "B4", 50, "50-100"], ["ComMarker", "B4", 60, "55-100"], ["ComMarker", "B4", 100, "20-200"],
+    ["ComMarker", "B6", 20, "27-60"], ["ComMarker", "B6", 30, "30-60"], ["Gweike", "G2 / G2 Pro", 30, "20-200"], ["Cloudray", "QS-30", 30, "30-100"],
+    ["OMTech", "Galvo 20 W", 20, "30-60"], ["OMTech", "Galvo 30 W / 50 W", 50, "30-60"], ["Thunder Laser", "Aurora 8 Fiber", 20, "20-60"], ["Thunder Laser", "Aurora 8 Fiber", 50, "50-100"], ["Thunder Laser", "Aurora Lite", 50, "50-100"],
+  ];
+  const wrong = want.filter(([a, b, w, k]) => range(a, b, w).khz !== k).map(([a, b, w, k]) => `${a} ${b} ${w} W: ${range(a, b, w).khz}, not ${k}`);
+  ok(!wrong.length, `fiber galvos have their makers' frequencies (${wrong.join("; ")})`);
+  const now = range("ComMarker", "B4", 50).m;
+  ok(layerFieldsFor(now).range("frequency").min === 50 && layerFieldsFor(now).range("frequency").max === 100, "and so does the layer's Frequency field");
+  const old = { ...now, galvo: { ...now.galvo!, minFreqKhz: 5, maxFreqKhz: 30 }, device: { ...now.device!, version: "1.1.2" }, deviceBase: { ...now.deviceBase, "galvo.minFreqKhz": stamp(5), "galvo.maxFreqKhz": stamp(30) } };
+  const up = updateFromDevice(profiles, old)?.machine;
+  ok(up?.galvo?.minFreqKhz === 50 && up.galvo.maxFreqKhz === 100, "a 50 W B4 added before gets its own range");
+  const own = updateFromDevice(profiles, { ...old, galvo: { ...old.galvo, maxFreqKhz: 80 } })?.machine;
+  ok(own?.galvo?.maxFreqKhz === 80, "but not over a limit its owner set");
 }
 
 // Plasma: a Langmuir table gets FireControl's settings, and its file plays right in the preview

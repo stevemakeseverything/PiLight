@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.thunderlaser.aurora-lite",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "manufacturer": "Thunder Laser",
   "model": "Aurora Lite",
   "author": "PiLight",
@@ -12,6 +12,7 @@
     "watts": [50]
   },
   "driver": { "id": "jcz" },
+  "layerFields": {"ranges": {"frequency": {"min": 50, "max": 100}}},
   "connect": {
     "start": "usb",
     "usb": {

@@ -298,6 +298,14 @@ function checkFields(lf: Json, d: DriverDescriptor, c: Check, at: string, laser:
     if (r.min !== undefined && r.max !== undefined && r.min > r.max) c.errors.push(`layerFields.ranges.${k}: min is above max${at}`);
     if (lim.min !== undefined && r.min !== undefined && r.min < lim.min) c.errors.push(`layerFields.ranges.${k}.min ${r.min} is below the driver's ${lim.min}${at}`);
     if (lim.max !== undefined && r.max !== undefined && r.max > lim.max) c.errors.push(`layerFields.ranges.${k}.max ${r.max} is above the driver's ${lim.max}${at}`);
+    if (r.byWatts === undefined) continue;
+    if (k !== "frequency" || !d.galvoCard) { c.errors.push(`layerFields.ranges.${k}.byWatts: only a galvo card's frequency can depend on the power${at}`); continue; }
+    for (const [w, x] of Object.entries((r.byWatts ?? {}) as Record<string, Json>)) {
+      const name = `layerFields.ranges.${k}.byWatts.${w}`;
+      if (Array.isArray(laser?.watts) && !laser.watts.includes(Number(w))) c.errors.push(`${name}: ${w} W isn't one of the laser's powers${at}`);
+      if (num(x?.min) === undefined || num(x?.max) === undefined || x.min > x.max) c.errors.push(`${name} needs a min and a max, the min not above the max${at}`);
+      else if ((lim.min !== undefined && x.min < lim.min) || (lim.max !== undefined && x.max > lim.max)) c.errors.push(`${name} is outside the driver's range${at}`);
+    }
   }
   if (custom.length && d.id !== "grbl") c.errors.push(`layerFields.custom: the ${d.name} driver has no way to send new fields`);
   if (new Set(custom).size !== custom.length) c.errors.push("layerFields.custom: two fields have the same key");
@@ -498,6 +506,7 @@ function toModel(dev: Device, variant: Json | null, j: Json): CatalogModel {
     base,
     powers: Array.isArray(L.watts) ? L.watts : [],
     patch,
+    ...(d.galvoCard && lf.ranges?.frequency?.byWatts ? { frequencyByWatts: lf.ranges.frequency.byWatts } : {}),
     ...(j.about ? { note: j.about } : {}),
     ...(j.verified ? { verified: true } : {}),
     ...(makerMaterials ? { makerMaterials } : {}),

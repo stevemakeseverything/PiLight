@@ -18,6 +18,8 @@ export interface CatalogModel {
   powers: number[];
   /** anything that differs from the base profile */
   patch?: Partial<Machine>;
+  /** a fiber galvo's frequency range where it depends on the power (layerFields.ranges.frequency.byWatts) */
+  frequencyByWatts?: Record<string, { min: number; max: number }>;
   /** a short note shown when it's picked */
   note?: string;
   /** run on a real laser of this model with PiLight (jobs burned). Others show as "unverified" until someone says it works. */
@@ -152,7 +154,9 @@ export function fromCatalog(profiles: Machine[], maker: string, model: CatalogMo
   // and not twice: "Delta 40 W" says it already
   const power = model.powers.length && !new RegExp(`(^|[^\\d.])${w} ?W\\b`, "i").test(own) ? ` ${w} W` : "";
   // a model may change a few galvo settings (the lens field…) without wiping the rest
-  const galvo = model.patch?.galvo && base.galvo ? { ...base.galvo, ...model.patch.galvo } : (model.patch?.galvo ?? base.galvo);
+  let galvo = model.patch?.galvo && base.galvo ? { ...base.galvo, ...model.patch.galvo } : (model.patch?.galvo ?? base.galvo);
+  const khz = model.frequencyByWatts?.[String(w)];
+  if (galvo && khz) galvo = { ...galvo, minFreqKhz: khz.min, maxFreqKhz: khz.max };
   const device = model.device ? { id: model.device.id, version: model.device.version, ...(model.device.variant ? { variant: model.device.variant } : {}) } : undefined;
   return { ...base, ...model.patch, ...(galvo ? { galvo } : {}), watts: w, maker, model: model.model, name: `${maker} ${own}${power}`, ...(device ? { device } : {}) };
 }

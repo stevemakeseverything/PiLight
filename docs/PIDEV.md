@@ -171,7 +171,9 @@ Rules:
   `src/lib/pidev/layerFields.ts`) instead of checking controllers. A test checks it shows every catalog laser the
   same fields as before.
 - For galvos, `ranges.frequency` is the card's frequency range and `ranges.speed.max` its top speed, so they're
-  given once, here, and not again in the driver settings.
+  given once, here, and not again in the driver settings. A fiber source's range often depends on its power:
+  `"frequency": { "min": 20, "max": 100, "byWatts": { "20": { "min": 20, "max": 60 }, "50": { "min": 50, "max": 100 } } }`.
+  A power that isn't listed gets `min` and `max`. Only a galvo card's frequency can have `byWatts`.
 - Before a job is sent, every value is held to its range. Out-of-range values are sent at the limit, and Start says
   which ones (a message and a console line). PiLight doesn't change values for any other reason.
 - `ranges` can narrow a driver's limits, never widen them (the driver's are what the controller accepts).

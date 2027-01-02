@@ -71,7 +71,7 @@ export function packageFromMachine(m: Machine): DevicePackage {
   const entry = LASER_CATALOG.find((c) => c.maker === m.maker)?.models.find((x) => x.model === m.model);
   const w = deviceFromMachine(catalog(), m, {
     manufacturer: m.maker ?? "", model: m.model ?? m.name, watts: entry?.powers.length ? entry.powers : [m.watts], about: entry?.note,
-  }, { xtool: xtoolProfileFor(m) ?? undefined });
+  }, { xtool: xtoolProfileFor(m) ?? undefined, frequencyByWatts: entry?.frequencyByWatts });
   return { json: { ...w.json, id: "", author: "" }, files: w.files };
 }
 
@@ -600,10 +600,12 @@ function MoreStep({ j, d, set, files, setPkg }: { j: Json; d: DriverDescriptor; 
         <span className="field-label">{tr("Ranges (empty: the driver's)")}</span>
         {ranged.map((k) => {
           const lim = d.layerFields.limits[k] ?? {};
+          // a range typed here is for every power (a device file can give a frequency for each: byWatts)
+          const setRange = (v: Json) => set(`layerFields.ranges.${k}`, { ...lf.ranges?.[k], byWatts: undefined, ...v });
           return (
             <div key={k} className="grid2 device-range">
-              <NumIn label={tr("{v} from", { v: String(FIELD_LABEL[k] ?? k) })} value={lf.ranges?.[k]?.min} placeholder={lim.min !== undefined ? String(lim.min) : ""} onChange={(v) => set(`layerFields.ranges.${k}.min`, v)} />
-              <NumIn label={tr("to")} value={lf.ranges?.[k]?.max} placeholder={lim.max !== undefined ? String(lim.max) : ""} onChange={(v) => set(`layerFields.ranges.${k}.max`, v)} />
+              <NumIn label={tr("{v} from", { v: String(FIELD_LABEL[k] ?? k) })} value={lf.ranges?.[k]?.min} placeholder={lim.min !== undefined ? String(lim.min) : ""} onChange={(min) => setRange({ min })} />
+              <NumIn label={tr("to")} value={lf.ranges?.[k]?.max} placeholder={lim.max !== undefined ? String(lim.max) : ""} onChange={(max) => setRange({ max })} />
             </div>
           );
         })}
@@ -1058,7 +1060,7 @@ export async function saveToDevice(m: Machine): Promise<Machine | undefined> {
   const files: Files = {};
   collectFiles(o, dev.read, files, dev.raw);
   const camera = typeof o.driver?.settings?.camera === "string" ? dev.read(o.driver.settings.camera) : undefined;
-  const w = deviceFromMachine(catalog(), m, { manufacturer: o.manufacturer, model: o.model, id: o.id, version: nextVersion(o.version), author: o.author, watts: o.laser?.watts }, { xtool: camera, profile: o.driver?.settings?.profile });
+  const w = deviceFromMachine(catalog(), m, { manufacturer: o.manufacturer, model: o.model, id: o.id, version: nextVersion(o.version), author: o.author, watts: o.laser?.watts }, { xtool: camera, profile: o.driver?.settings?.profile, frequencyByWatts: o.layerFields?.ranges?.frequency?.byWatts });
   // lens files and calibrations are written afresh from the laser
   for (const k of Object.keys(files)) if (k.startsWith("lens/")) delete files[k];
   const json = {

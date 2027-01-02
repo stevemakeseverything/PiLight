@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.gweike.g2-g2-pro",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "manufacturer": "Gweike",
   "model": "G2 / G2 Pro",
   "author": "PiLight",
@@ -9,6 +9,7 @@
   "verified": true,
   "laser": { "kind": "fiber", "motion": "galvo", "watts": [20, 30, 50] },
   "driver": { "id": "bsl" },
+  "layerFields": {"ranges": {"frequency": {"min": 20, "max": 200}}},
   "connect": { "start": "usb", "usb": {} },
   "variants": [
     {

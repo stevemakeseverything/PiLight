@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.thunderlaser.aurora-8-fiber",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "manufacturer": "Thunder Laser",
   "model": "Aurora 8 Fiber",
   "author": "PiLight",
@@ -12,6 +12,7 @@
     "watts": [20, 50]
   },
   "driver": { "id": "jcz" },
+  "layerFields": {"ranges": {"frequency": {"min": 20, "max": 100, "byWatts": {"20": {"min": 20, "max": 60}, "50": {"min": 50, "max": 100}}}}},
   "connect": {
     "start": "usb",
     "usb": {

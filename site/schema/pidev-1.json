@@ -145,7 +145,11 @@
         "max": { "type": "number" },
         "step": { "type": "number", "minimum": 0 },
         "default": { "type": "number" },
-        "hint": { "type": "string" }
+        "hint": { "type": "string" },
+        "byWatts": {
+          "type": "object",
+          "additionalProperties": { "type": "object", "required": ["min", "max"], "properties": { "min": { "type": "number" }, "max": { "type": "number" } } }
+        }
       }
     },
     "corrections": {

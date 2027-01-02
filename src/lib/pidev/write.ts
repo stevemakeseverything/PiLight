@@ -63,7 +63,7 @@ export interface Meta {
 
 /** A laser as a device: everything that differs from its driver's starting profile, and the files it needs (lens
  *  corrections, a calibration, xTool camera data). Problems are what a device can't say (the editor shows them). */
-export function deviceFromMachine(profiles: Machine[], m: Machine, meta: Meta, extra: { xtool?: unknown; profile?: string } = {}): { json: Json; files: Files; problems: string[] } {
+export function deviceFromMachine(profiles: Machine[], m: Machine, meta: Meta, extra: { xtool?: unknown; profile?: string; frequencyByWatts?: Record<string, { min: number; max: number }> } = {}): { json: Json; files: Files; problems: string[] } {
   const problems: string[] = [];
   const files: Files = {};
   const d = driverOf(m) ?? DRIVERS[0];
@@ -91,6 +91,11 @@ export function deviceFromMachine(profiles: Machine[], m: Machine, meta: Meta, e
     Object.assign(settings, g.settings);
     if (g.lens) corrections = { lens: g.lens };
     if (g.ranges) layerFields.ranges = g.ranges;
+    // the model's range for each power, unless this laser's owner set another one: then theirs is for every power
+    const by = Object.entries(extra.frequencyByWatts ?? {}).filter(([w]) => laser.watts.includes(Number(w)));
+    const own = extra.frequencyByWatts?.[String(m.watts)];
+    if (by.length > 1 && own && own.min === m.galvo?.minFreqKhz && own.max === m.galvo?.maxFreqKhz)
+      layerFields.ranges = { ...layerFields.ranges, frequency: { ...own, byWatts: Object.fromEntries(by) } };
   } else if ("camera" in d.settings) {
     // drivers whose camera data is a file in the package (xTool)
     if (!!m.homeFirst !== !!B.homeFirst) settings.homeFirst = !!m.homeFirst;
