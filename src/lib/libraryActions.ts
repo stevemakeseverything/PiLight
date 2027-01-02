@@ -4,6 +4,7 @@ import { entryPatch, materialOnAll, withThickness, type JobMaterial } from "./jo
 import { commit, getState, setState, toast } from "./store";
 import { entryId, entryLabel, entryLabelText, isFavorite, loadLibrary, mergeLightBurn, normalizeEntry, saveLibrary, settingsOf, thicknessLabel, type MaterialEntry } from "./library";
 import { forgetPhotos, type MaterialPhoto } from "./materialPhotos";
+import type { Layer } from "./types";
 
 let loaded = false;
 
@@ -87,15 +88,53 @@ export function toggleFavorite(id: string) {
   );
 }
 
-export function deleteEntry(id: string) {
-  const gone = libraryEntries().find((e) => e.id === id);
-  setEntries(libraryEntries().filter((e) => e.id !== id));
+/** What each delete took, the last one at the end, until the library is closed: the list before it, and the layers' links to it. */
+let deleted: { before: MaterialEntry[]; gone: MaterialEntry[]; links: Map<string, NonNullable<Layer["material"]>> }[] = [];
+
+/** Every layer and sub-layer of the open design, its material link changed. */
+const relinked = (layers: Layer[], f: (l: { id: string; material?: Layer["material"] }) => Layer["material"]) =>
+  layers.map((l) => ({ ...l, material: f(l), ...(l.subs ? { subs: l.subs.map((s) => ({ ...s, material: f(s) })) } : {}) }));
+
+/** Delete these settings. `undoDelete` brings them back until `forgetDeleted`, which deletes their photos too. */
+export function deleteEntries(ids: string[]) {
+  const set = new Set(ids), before = libraryEntries(), gone = before.filter((e) => set.has(e.id));
+  if (!gone.length) return;
+  setEntries(before.filter((e) => !set.has(e.id)));
+  // unlink layers that pointed at them
+  const { doc } = getState(), links = new Map<string, NonNullable<Layer["material"]>>();
+  const layers = relinked(doc.layers, (l) => {
+    if (!l.material || !set.has(l.material.entryId)) return l.material;
+    links.set(l.id, l.material);
+    return undefined;
+  });
+  if (links.size) commit({ ...doc, layers });
+  deleted.push({ before, gone, links });
+}
+
+/** Bring back what the last delete took. True if there's one before it to undo too. */
+export function undoDelete(): boolean {
+  const last = deleted.pop();
+  if (!last) return false;
+  const { before, gone, links } = last;
+  const back = new Set(gone.map((e) => e.id)), now = new Map(libraryEntries().map((e) => [e.id, e])), had = new Set(before.map((e) => e.id));
+  // where they were, among what's there now
+  setEntries([...before.filter((e) => back.has(e.id) || now.has(e.id)).map((e) => now.get(e.id) ?? e), ...[...now.values()].filter((e) => !had.has(e.id))]);
+  const { doc } = getState();
+  let any = false;
+  const layers = relinked(doc.layers, (l) => {
+    const link = l.material ?? links.get(l.id);
+    any ||= link !== l.material;
+    return link;
+  });
+  if (any) commit({ ...doc, layers });
+  return deleted.length > 0;
+}
+
+/** The deletes can't be undone any more: their photos go too. */
+export function forgetDeleted() {
   // (a library that couldn't be read isn't saved either: its photos stay)
-  if (loaded) forgetPhotos(gone?.photos, libraryEntries());
-  // unlink layers that pointed at it
-  const doc = getState().doc;
-  if (doc.layers.some((l) => l.material?.entryId === id))
-    commit({ ...doc, layers: doc.layers.map((l) => (l.material?.entryId === id ? { ...l, material: undefined } : l)) });
+  if (loaded) forgetPhotos(deleted.flatMap((d) => d.gone).flatMap((e) => e.photos ?? []), libraryEntries());
+  deleted = [];
 }
 
 export function duplicateEntry(id: string) {

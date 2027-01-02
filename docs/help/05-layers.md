@@ -612,6 +612,18 @@ The other buttons:
 - **Use for this machine** files a setting from another laser under the selected one.
 - **Delete** removes the setting from the library after asking.
 
+### Deleting many settings at once
+
+- To delete everything for a laser, such as a LightBurn library you imported for a model, or a whole material or type,
+  point at its row in the list and click the {{edit.delete}} bin at the end of it. While you search, only the settings the
+  search shows are deleted.
+- To delete several settings, click the first, then **⌘-click** (Ctrl-click) others to add them, or **Shift-click** to take all
+  the ones in between. Then click **Delete** on the right.
+
+PiLight asks first and tells you how many settings will go. Deleted too much? Click the {{edit.undo}} undo button at the
+top of the library: each click brings back one delete. It's there until you close the library; after that, the settings and their photos are gone for good.
+To keep a copy, use **Export…** first.
+
 A saved setting keeps all the layer's settings, including the ones the editor doesn't show (tabs, lead-in,
 overscan and so on), and applying it puts them all back.
 

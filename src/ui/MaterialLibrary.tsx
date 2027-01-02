@@ -8,9 +8,10 @@ import { getState, setState, toast, useStore } from "../lib/store";
 import { isPlasma, plasmaOf } from "../lib/plasma";
 import { PlasmaLayerFields } from "./PlasmaFields";
 import { DEFAULT_SETTINGS, entryId, entryLabelText, exportJson, forModel, importJson, importLightBurn, isFavorite, LIBRARY_TYPES, libraryType, libraryTypePatch, suitsLaser, summary, thicknessLabel, typeAndName, typeAndNameText, type LibraryType, type MaterialEntry } from "../lib/library";
+import { isMac } from "../lib/shortcuts";
 import { catalogWith, type CatalogMaker } from "../lib/laserCatalog";
 import { loadVendors } from "../lib/lbvendor";
-import { addEntries, applyEntry, deleteEntry, duplicateEntry, mergeLightBurnEntries, setJobMaterial, toggleFavorite, updateEntry } from "../lib/libraryActions";
+import { addEntries, applyEntry, deleteEntries, duplicateEntry, forgetDeleted, mergeLightBurnEntries, setJobMaterial, toggleFavorite, undoDelete, updateEntry } from "../lib/libraryActions";
 import { materialOf } from "../lib/jobMaterial";
 import { packPhotos, unpackPhotos } from "../lib/materialPhotos";
 import { MaterialPhotos, PhotoImg } from "./MaterialPhotos";
@@ -19,6 +20,7 @@ import { Num, Segmented, Select, Toggle, useSpeedUnit, PopSelect } from "./field
 import { laserSources, layerFieldsFor } from "../lib/pidev/layerFields";
 import { addMakerMaterials, makerMaterialsFor } from "../lib/makerMaterials";
 import { modeHint, modeText } from "../lib/layerMode";
+import { MenuIcon } from "./MenuIcon";
 
 const ORDER = LIBRARY_TYPES.map(([c]) => c);
 
@@ -34,7 +36,10 @@ export function MaterialLibrary() {
   const activeLayer = useStore((s) => findLayer(s.doc.layers, s.activeLayerId));
   const [scope, setScope] = useState<Scope>("machine");
   const [q, setQ] = useState("");
-  const [sel, setSel] = useState<string | null>(null);
+  /** the selected settings; the last one clicked is where a Shift-click starts from */
+  const [picked, setPicked] = useState<string[]>([]);
+  const setSel = (id: string | null) => setPicked(id ? [id] : []);
+  const [canUndo, setCanUndo] = useState(false);
   const [justAdded, setJustAdded] = useState<string | null>(null);
   /** settings read from a file, waiting for the laser model they're for */
   const [pending, setPending] = useState<{ entries: MaterialEntry[]; skipped: number; lightburn: boolean; file: string } | null>(null);
@@ -75,13 +80,43 @@ export function MaterialLibrary() {
   // `flipped` holds the branches opened or closed by hand since then.
   const [flipped, setFlipped] = useState<Set<string>>(new Set());
   useEffect(() => setFlipped(new Set()), [openState, scope]);
+  // once it's closed, a delete is final
+  useEffect(() => { if (!openState) { forgetDeleted(); setCanUndo(false); } }, [openState]);
   const openByDefault = (key: string) => scope === "machine" && !key.includes("\t");
   const isOpen = (key: string) => !!q.trim() || flipped.has(key) !== openByDefault(key);
   const flip = (key: string) => setFlipped((c) => { const n = new Set(c); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   /** open these branches (a new setting shows where it went) */
   const reveal = (keys: string[]) => setFlipped((c) => { const n = new Set(c); keys.forEach((k) => (openByDefault(k) ? n.delete(k) : n.add(k))); return n; });
   if (!openState) return null;
-  const current = list.find((e) => e.id === sel) ?? null;
+  const chosen = list.filter((e) => picked.includes(e.id));
+  const current = chosen.length === 1 ? chosen[0] : null;
+  /** the settings on show, from top to bottom */
+  const rows = groups.flatMap(([l, mats]) => !isOpen(l) ? [] : mats.flatMap(([mat, types]) => !isOpen(`${l}\t${mat}`) ? [] : types.flatMap(([ty, es]) => isOpen(`${l}\t${mat}\t${ty}`) ? es.map((e) => e.id) : [])));
+  /** ⌘ (Ctrl) adds or takes off one, Shift takes the ones between, as in the Finder and Explorer */
+  const pick = (id: string, ev: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) => {
+    const shown = picked.filter((x) => list.some((e) => e.id === x)), from = rows.indexOf(shown[shown.length - 1] ?? ""), to = rows.indexOf(id);
+    if (ev.shiftKey && from >= 0) {
+      const between = rows.slice(Math.min(from, to), Math.max(from, to) + 1), start = rows[from];
+      return setPicked([...(ev.metaKey || ev.ctrlKey ? shown.filter((x) => !between.includes(x)) : []), ...between.filter((x) => x !== start), start]);
+    }
+    if (ev.metaKey || ev.ctrlKey) return setPicked(shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id]);
+    setSel(id);
+  };
+  /** Ask, then delete these. `what`: the branch they are, or nothing for the selected ones. */
+  const remove = async (es: MaterialEntry[], what?: string) => {
+    if (!es.length) return;
+    const text = es.length === 1 ? tr("Delete “{v}” from the library?", { v: String(entryLabelText(es[0])) })
+      : what ? tr("Delete the {n} settings under “{what}” from the library?", { n: String(es.length), what }) + (q.trim() ? " " + tr("Only those your search shows are deleted.") : "")
+      : tr("Delete the {n} selected settings from the library?", { n: String(es.length) });
+    if (!(await ask(text, { title: es.length === 1 ? tr("Delete setting") : tr("Delete settings"), kind: "warning" }))) return;
+    deleteEntries(es.map((e) => e.id));
+    setPicked([]);
+    setCanUndo(true);
+  };
+  /** the delete button at the end of a branch's row */
+  const bin = (es: MaterialEntry[], what: string) => (
+    <button className="icon-btn lib-bin" title={es.length === 1 ? tr("Delete this setting") : tr("Delete these {n} settings", { n: String(es.length) })} onClick={() => void remove(es, what)}><MenuIcon id="edit.delete" size={14} /></button>
+  );
   const close = () => setState({ libraryOpen: false });
 
   const doImport = async () => {
@@ -169,6 +204,7 @@ export function MaterialLibrary() {
           {maker && (
             <button className="btn small" onClick={addMaker} title={tr("{source}, {watts} W: {length} settings for “{name}”. Any it already has are skipped.", { source: String(maker.source), watts: String(machine!.watts), length: String(maker.list.length), name: String(machine!.name) })}>{tr("Manufacturer's Settings")}</button>
           )}
+          {canUndo && <button className="icon-btn" title={tr("Undo the last delete")} onClick={() => setCanUndo(undoDelete())}><MenuIcon id="edit.undo" size={16} /></button>}
           <button className="btn small" onClick={doImport} title={tr("PiLight JSON or LightBurn .clb")}>{tr("Import…")}</button>
           <button className="btn small" onClick={doExport}>{tr("Export…")}</button>
           <button className="icon-btn" onClick={close}>✕</button>
@@ -184,28 +220,28 @@ export function MaterialLibrary() {
             )}
             {groups.map(([laser, mats]) => (
               <div key={laser} className="lib-laser-group">
-                <button className="lib-laser" onClick={() => flip(laser)} aria-expanded={isOpen(laser)}>
+                <div className="lib-head"><button className="lib-laser" onClick={() => flip(laser)} aria-expanded={isOpen(laser)}>
                   <span className="lib-chev">{isOpen(laser) ? "▾" : "▸"}</span>{laser}
                   {!isOpen(laser) && <span className="lib-count">{mats.reduce((n, [, ts]) => n + ts.reduce((k, [, es]) => k + es.length, 0), 0)}</span>}
-                </button>
+                </button>{bin(mats.flatMap(([, ts]) => ts.flatMap(([, es]) => es)), laser)}</div>
                 {isOpen(laser) && (
                   <div className="lib-laser-body">
                 {mats.map(([mat, types]) => (
                   <div key={mat} className="lib-group">
-                    <button className="lib-mat" onClick={() => flip(`${laser}\t${mat}`)} aria-expanded={isOpen(`${laser}\t${mat}`)}>
+                    <div className="lib-head"><button className="lib-mat" onClick={() => flip(`${laser}\t${mat}`)} aria-expanded={isOpen(`${laser}\t${mat}`)}>
                       <span className="lib-chev">{isOpen(`${laser}\t${mat}`) ? "▾" : "▸"}</span>{mat}
                       {!isOpen(`${laser}\t${mat}`) && <span className="lib-count">{types.reduce((n, [, es]) => n + es.length, 0)}</span>}
-                    </button>
+                    </button>{bin(types.flatMap(([, es]) => es), `${laser} ▸ ${mat}`)}</div>
                     {isOpen(`${laser}\t${mat}`) && types.map(([t, es]) => {
                       const key = `${laser}\t${mat}\t${t}`;
                       return (
                         <div key={t} className="lib-branch">
-                          <button className="lib-type" onClick={() => flip(key)} aria-expanded={isOpen(key)}>
+                          <div className="lib-head"><button className="lib-type" onClick={() => flip(key)} aria-expanded={isOpen(key)}>
                             <span className="lib-chev">{isOpen(key) ? "▾" : "▸"}</span>{modeText(t)}
                             <span className="lib-count">{es.length}</span>
-                          </button>
+                          </button>{bin(es, `${laser} ▸ ${mat} ▸ ${modeText(t)}`)}</div>
                           {isOpen(key) && es.map((e) => (
-                            <div key={e.id} role="button" className={`lib-row ${e.id === sel ? "on" : ""} ${isFavorite(e, machine?.id) ? "fav" : ""} ${e.photos?.length ? "has-photo" : ""}`} onClick={() => setSel(e.id)} onDoubleClick={() => activeLayer && applyEntry(activeLayer.id, e)}>
+                            <div key={e.id} role="button" className={`lib-row ${picked.includes(e.id) ? "on" : ""} ${isFavorite(e, machine?.id) ? "fav" : ""} ${e.photos?.length ? "has-photo" : ""}`} onClick={(ev) => pick(e.id, ev)} onDoubleClick={() => activeLayer && applyEntry(activeLayer.id, e)}>
                               <button
                                 className="lib-star"
                                 title={isFavorite(e, machine?.id) ? tr("Favorite on {name}: click to remove it from the layer pulldown", { name: String(machine?.name) }) : tr("Add to {v}'s Favorite Materials", { v: String(machine?.name ?? tr("this laser")) })}
@@ -232,8 +268,13 @@ export function MaterialLibrary() {
             ))}
           </div>
           <div className="lib-detail">
-            {!current ? (
-              <div className="muted-text">{tr("Select a setting to see or edit it. Double-click applies it to the active layer")}{activeLayer ? ` (“${activeLayer.name}”)` : ""}.</div>
+            {chosen.length > 1 ? (
+              <>
+                <div className="lib-title">{tr("{n} settings selected", { n: String(chosen.length) })}</div>
+                <div className="row"><button className="btn danger" onClick={() => void remove(chosen)}>{tr("Delete")}</button></div>
+              </>
+            ) : !current ? (
+              <div className="muted-text">{tr("Select a setting to see or edit it. Double-click applies it to the active layer")}{activeLayer ? ` (“${activeLayer.name}”)` : ""}.<br />{isMac ? tr("⌘-click or Shift-click selects several.") : tr("Ctrl-click or Shift-click selects several.")}</div>
             ) : (
               <>
                 <div className="lib-title">
@@ -317,9 +358,7 @@ export function MaterialLibrary() {
                       {machine && current.machineId !== machine.id && !suitsLaser(current, machine) && (
                         <button className="btn" onClick={() => up({ machineId: machine.id, machineName: machine.name })} title={tr("Re-tag this setting for the selected machine")}>{tr("Use for this machine")}</button>
                       )}
-                      <button className="btn danger" onClick={async () => {
-                        if (await ask(tr("Delete “{v}” from the library?", { v: String(entryLabelText(current)) }), { title: tr("Delete setting"), kind: "warning" })) { deleteEntry(current.id); setSel(null); }
-                      }}>{tr("Delete")}</button>
+                      <button className="btn danger" onClick={() => void remove([current])}>{tr("Delete")}</button>
                     </>
                   )}
                   <span className="spacer" />

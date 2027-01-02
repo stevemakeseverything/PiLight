@@ -571,11 +571,15 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .lib-mat { font-weight: 700; font-size: 12px; padding: 4px 6px; color: var(--accent-2); }
 .lib-type { font-weight: 600; font-size: 11.5px; padding: 3px 6px 3px 18px; color: var(--muted); }
 .lib-mat:hover, .lib-type:hover { color: var(--text); }
+.lib-head { display: flex; align-items: center; }
+.lib-bin { flex: none; padding: 2px; min-height: 22px; opacity: 0; }
+.lib-head:hover .lib-bin, .lib-bin:focus-visible { opacity: 1; }
+.icon-btn.lib-bin:hover:not(:disabled) { color: var(--danger); }
 .lib-chev { width: 10px; font-size: 10px; flex: none; }
 .lib-count { margin-inline-start: auto; padding-left: 8px; flex: none; font-weight: 400; font-size: 11px; color: var(--muted); }
 .lib-branch { margin-bottom: 4px; }
 .lib-branch .lib-row { margin-left: 18px; width: calc(100% - 18px); }
-.lib-row { position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 7px; padding: 6px 8px 6px 30px; cursor: pointer; gap: 2px; }
+.lib-row { position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 7px; padding: 6px 8px 6px 30px; cursor: pointer; gap: 2px; user-select: none; -webkit-user-select: none; }
 .lib-row:hover { background: var(--panel-2); }
 .lib-row.on { background: var(--panel-2); border-color: var(--accent); }
 .lib-op { font-size: 12px; }
