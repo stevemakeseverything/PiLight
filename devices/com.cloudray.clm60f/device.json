@@ -1,13 +1,14 @@
 {
   "pidev": 1,
   "id": "com.cloudray.clm60f",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manufacturer": "Cloudray",
   "model": "CLM60F MOPA",
   "author": "PiLight",
   "about": "MOPA galvo on a JCZ (EZCAD) card. Pick the lens yours came with. Not tried with PiLight yet: start low, on scrap.",
   "laser": {"kind": "mopa", "motion": "galvo", "watts": [60]},
   "driver": {"id": "jcz"},
+  "layerFields": {"ranges": {"frequency": {"min": 1, "max": 4000}}},
   "connect": {"start": "usb", "usb": {"ids": [{"vid": "0x9588", "pid": "0x9899"}]}},
   "variants": [
     {"id": "110", "label": "110 mm lens", "default": true, "set": {"laser.workArea": {"x": 110, "y": 110}, "corrections.lens": {"fieldSize": 110}}},

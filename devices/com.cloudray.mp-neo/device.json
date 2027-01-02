@@ -1,13 +1,14 @@
 {
   "pidev": 1,
   "id": "com.cloudray.mp-neo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manufacturer": "Cloudray",
   "model": "MP Neo (MP-60 / MP-100)",
   "author": "PiLight",
   "about": "MOPA galvo on a BSL card: the MP-60 and MP-100 that come with the BslApp program. If yours came with EZCAD, choose MP-60 MOPA instead. Not tried with PiLight yet: start low, on scrap.",
   "laser": {"kind": "mopa", "motion": "galvo", "watts": [60, 100]},
   "driver": {"id": "bsl"},
+  "layerFields": {"ranges": {"frequency": {"min": 1, "max": 4000}}},
   "connect": {"start": "usb", "usb": {}},
   "variants": [
     {"id": "200", "label": "200 mm lens", "default": true, "set": {"laser.workArea": {"x": 200, "y": 200}, "corrections.lens": {"fieldSize": 200}}},

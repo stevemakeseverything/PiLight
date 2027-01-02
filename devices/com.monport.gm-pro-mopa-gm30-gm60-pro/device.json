@@ -1,13 +1,14 @@
 {
   "pidev": 1,
   "id": "com.monport.gm-pro-mopa-gm30-gm60-pro",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "manufacturer": "Monport",
   "model": "GM Pro MOPA (GM30 / GM60 Pro)",
   "author": "PiLight",
   "about": "MOPA galvo on a BSL card. Connects, frames and engraves. PiLight now sends power and pulse width the way other software does on this card, which hasn't been tried on this laser yet: start low, on scrap.",
   "laser": { "kind": "mopa", "motion": "galvo", "watts": [30, 60], "workArea": { "x": 110, "y": 110 } },
   "driver": { "id": "bsl" },
+  "layerFields": {"ranges": {"frequency": {"min": 1, "max": 4000}}},
   "connect": { "start": "usb", "usb": {} },
   "corrections": { "lens": { "fieldSize": 110 } }
 }

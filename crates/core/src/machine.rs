@@ -901,7 +901,8 @@ pub fn presets() -> Vec<Machine> {
             z_axis: false,
             z_reverse: false,
             gcode: GcodeBlocks::default(),
-            galvo: GalvoSettings::default(),
+            // a MOPA source's usual range; at a fiber one's 5-30 kHz, anything faster was quietly cut to 30 (PiLight#334)
+            galvo: GalvoSettings { min_freq_khz: 1.0, max_freq_khz: 4000.0, ..GalvoSettings::default() },
             plasma: Default::default(),
             blade: Default::default(),
         },

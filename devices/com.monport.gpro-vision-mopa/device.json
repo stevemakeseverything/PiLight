@@ -1,13 +1,14 @@
 {
   "pidev": 1,
   "id": "com.monport.gpro-vision-mopa",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manufacturer": "Monport",
   "model": "GPro Vision MOPA",
   "author": "PiLight",
   "about": "MOPA galvo, most likely on a BSL card. Monport's manual doesn't name the card, but its USB driver is the one Monport's BSL lasers use. Not tried with PiLight yet: start low, on scrap.",
   "laser": {"kind": "mopa", "motion": "galvo", "watts": [30, 60, 100, 200], "workArea": {"x": 175, "y": 175}},
   "driver": {"id": "bsl"},
+  "layerFields": {"ranges": {"frequency": {"min": 1, "max": 3000}}},
   "connect": {"start": "usb", "usb": {}},
   "corrections": {"lens": {"fieldSize": 175}}
 }

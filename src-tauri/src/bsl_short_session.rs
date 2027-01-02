@@ -56,7 +56,7 @@ struct Short {
 pub fn run<R: Runtime>(app: AppHandle<R>, link: BslLink, rx: Receiver<Cmd>) {
     let h = Host { app: &app, rx: &rx };
     h.console("info", "Connected ✓ (galvo card, 12-byte kind)".into());
-    h.console("info", "Framing works on this card, but PiLight hasn't run a job on it yet. Start with a small one at low power on scrap, with a hand near the emergency stop.".into());
+    h.console("info", "PiLight is new to this kind of card: an owner has framed, engraved and stopped a job with it. Start with a small job at low power on scrap, with a hand near the emergency stop.".into());
     status_ev(&app, "Idle");
     let now = Instant::now();
     let mut s = Short { link, greeted: false, run: None, last_poll: now, last_prog: now, failures: 0 };

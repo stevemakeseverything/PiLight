@@ -970,6 +970,26 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(g.controller === "bsl" && g.galvo?.fieldSize === 200 && g.bedW === 200, "the GT50 has its 200 mm lens");
 }
 
+// A MOPA galvo runs at up to thousands of kHz. Without a range of its own it was held at a fiber laser's 30 (PiLight#334)
+{
+  const low: string[] = [];
+  for (const c of LASER_CATALOG)
+    for (const model of c.models) {
+      const m = fromCatalog(profiles, c.maker, model, model.powers[0]);
+      if (m?.kind === "mopa" && m.motion === "galvo" && driverOf(m)?.galvoCard && !(m.galvo!.minFreqKhz === 1 && m.galvo!.maxFreqKhz >= 3000)) low.push(`${c.maker} ${model.model}`);
+    }
+  ok(low.length === 0, `every MOPA galvo has a MOPA's frequencies (not: ${low.join(", ")})`);
+  const ga = LASER_CATALOG.find((c) => c.maker === "Monport")!.models.find((x) => x.model.startsWith("GA MOPA"))!;
+  const now = fromCatalog(profiles, "Monport", ga, 60)!;
+  const old = { ...now, galvo: { ...now.galvo!, minFreqKhz: 5, maxFreqKhz: 30 }, device: { ...now.device!, version: "1.0.4" } };
+  old.deviceBase = { ...now.deviceBase, "galvo.minFreqKhz": stamp(5), "galvo.maxFreqKhz": stamp(30) };
+  const up = updateFromDevice(profiles, old)?.machine;
+  ok(up?.galvo?.minFreqKhz === 1 && up.galvo.maxFreqKhz === 3000, "a Monport GA MOPA added before gets the wider range");
+  const own = updateFromDevice(profiles, { ...old, galvo: { ...old.galvo, maxFreqKhz: 500 } })?.machine;
+  ok(own?.galvo?.maxFreqKhz === 500, "but not over a limit its owner set");
+  ok(!!ga.verified, "and it's verified: an owner's GA60 ran a job");
+}
+
 // Cloudray's galvos (2026-12-20): most on JCZ cards, the MP Neo and TR on BSL
 {
   const all = LASER_CATALOG.find((c) => c.maker === "Cloudray")!.models.map((x) => ({ name: x.model, m: fromCatalog(profiles, "Cloudray", x, x.powers[0])! }));
