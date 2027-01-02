@@ -7,7 +7,7 @@ const invoke = async (cmd: string, a: any) => {
   if (failOn && (a?.name === failOn || cmd === failOn)) throw "disk full";
   if (cmd === "plugin:dialog|save") return /\.zip$/.test(a.options.defaultPath) ? "/x.zip" : "/x.piconfig";
   if (cmd === "backup_write") zipped = { settings: a.settings, libraries: Object.fromEntries(a.libraries.map((id: string) => [id, disk[`artlib-${id}.json`]])) };
-  if (cmd === "backup_settings") return zipped.settings;
+  if (cmd === "backup_settings") { if (a.path === "/photos.zip") throw "settings.piconfig: specified file not found in archive"; return zipped.settings; }
   if (cmd === "backup_libraries") for (const [old, id] of a.ids) disk[`artlib-${id}.json`] = zipped.libraries[old];
   if (cmd === "plugin:dialog|message") return a.buttons?.OkCancelCustom?.[0] ?? "Yes";
   if (cmd === "plugin:app|version") return "1.4.1";
@@ -148,6 +148,9 @@ const wrong = (f: () => unknown) => { try { f(); return ""; } catch (e) { return
   S.forgetLibraries();
   disk["artlib-index.json"] = JSON.stringify({ version: 1, libraries: [{ id: "lbmine", name: "Mine", count: 1 }] });
   disk["artlib-lbmine.json"] = JSON.stringify({ version: 1, entries: [{ id: "m" }] });
+  (await import("../src/lib/store")).setState({ importSettings: null, toast: null });
+  await A.openSettingsFile("/photos.zip");
+  check(!getState().importSettings && /PiLight backup/.test(getState().toast?.text ?? ""), "another ZIP dropped on the window: said so, nothing opened");
   await A.openSettingsFile("/x.zip");
   await A.importSettings(getState().importSettings!, ["art"]);
   await tick();

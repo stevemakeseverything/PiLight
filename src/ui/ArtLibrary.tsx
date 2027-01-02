@@ -220,7 +220,7 @@ export function ArtLibrary() {
                   </div>
                 </div>
               ))}
-              {!shown.length && <div className="muted-text">{q ? <>{t("Nothing matches “")}{q}”.</> : t("Pick a library above to see its designs.")}</div>}
+              {!shown.length && <div className="muted-text">{q ? <>{t("Nothing matches “")}{q}”.</> : t("Pick a library from the list to see its designs.")}</div>}
             </div>
           )}
           </div>

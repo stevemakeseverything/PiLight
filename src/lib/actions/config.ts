@@ -42,6 +42,10 @@ async function collect(shown?: Shown): Promise<ConfigFile> {
   });
 }
 
+/** The settings in a backup's ZIP. Any ZIP can be dropped on the window, and most aren't one. */
+const settingsIn = (path: string) => invoke<string>("backup_settings", { path }).catch((e) => {
+  throw String(e).startsWith("Could not open") ? e : new Error(t("That ZIP file isn't a PiLight backup."));
+});
 const isZip = (path: string) => /\.zip$/i.test(path);
 
 /** Puts a backup's art libraries in place of what's listed here. The files here are left, so that undoing the import
@@ -87,7 +91,7 @@ export async function openSettingsFile(given?: string) {
   try {
     const path = given ?? (await open({ multiple: false, title: t("Import Settings"), filters: [{ name: "PiLight settings", extensions: [CONFIG_EXT, "zip"] }] }));
     if (!path || Array.isArray(path)) return;
-    setState({ importSettings: { ...readConfig(isZip(path) ? await invoke<string>("backup_settings", { path }) : await api.readText(path)), from: path }, prefsOpen: false });
+    setState({ importSettings: { ...readConfig(isZip(path) ? await settingsIn(path) : await api.readText(path)), from: path }, prefsOpen: false });
   } catch (e) {
     toast(words(e), "error");
   }
