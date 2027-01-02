@@ -191,7 +191,7 @@ impl PictureScan {
         let img = images.get(&im.image_id).ok_or_else(|| format!("image '{}' is not loaded", im.name))?;
         let iv = interval(layer);
         let grid = Grid::new(&im, iv)?;
-        let (last, same_angle) = (slice.0 + 1 >= slice.1, layer.angle_step == 0.0);
+        let (last, same_angle) = (slice.0 + 1 >= slice.1, layer.turn() == 0.0);
         let src = match std::mem::replace(kept, Kept::Nothing) {
             Kept::Nothing => Kept::Picture(Arc::new(resample(img, grid.lc, grid.lr, &Adjust::of(&im)))),
             k => k,

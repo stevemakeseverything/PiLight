@@ -468,7 +468,9 @@ not at all. It's offered on galvo lasers only.
 - **Passes** becomes **Slices** (up to 256): one pass for each depth step. Each pass burns, at full **Power**, only
   where the image is darker than in the pass before, so black is burned every pass and white never. More slices
   give smoother slopes and take longer.
-- **Scan angle** starts at 15° (unless you had set one), ready for **Rotate scan every pass**.
+- **Scan angle** becomes **Rotate scan by**: the first slice scans at this angle, and each one after it turns by as much
+  again. 17° gives 17°, 34°, 51° and so on, so the lines of the slices don't add up to ridges. It starts at 15° (unless you
+  had set an angle). 0° scans every slice straight across.
 - **Focus offset** doesn't apply to 3D slices and is hidden.
 - On a galvo whose head PiLight can lower, two more fields appear: **Step Z down by** (mm) and **Every** … **passes**.
   They lower the focus as the relief deepens: see [Galvo and fiber lasers](09-galvo-lasers.md#focus-and-motorized-z).

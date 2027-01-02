@@ -532,7 +532,7 @@ fn plan_layers(
                 }
             }
             // pictures scan at the layer's angle, turned further on each pass with an angle step
-            let angle = b.scan_towards(layer.scan_angle + pass as f64 * layer.angle_step);
+            let angle = b.scan_towards(layer.scan_angle + pass as f64 * layer.turn());
             let mut held = 0;
             for (im, kept) in imgs.iter().zip(&mut kept) {
                 let scan = PictureScan::new(im, layer, images, (pass as usize, passes as usize), angle, (b.pos, b.placed, rapid_feed), kept)?;
@@ -1879,6 +1879,21 @@ mod picture_pass_tests {
         let (kept, again) = (burns(Dither::Slices, 0.0, 0.0, 8, 0.0, 60.0), burns(Dither::Slices, 0.0, 360.0, 8, 0.0, 60.0));
         assert!(kept.len() > 1000 && kept.len() == again.len());
         assert!(kept.iter().zip(&again).all(|(a, b)| (a.x, a.y) == (b.x, b.y)));
+    }
+
+    #[test]
+    fn relief_slices_turn_by_the_scan_angle() {
+        // 17°, 34°, 51°…, whether or not the layer's own "every pass" turn is on
+        let (slices, turned) = (burns(Dither::Slices, 17.0, 0.0, 4, 0.0, 60.0), burns(Dither::Slices, 17.0, 17.0, 4, 0.0, 60.0));
+        assert!(slices.len() > 1000 && slices.len() == turned.len());
+        assert!(slices.iter().zip(&turned).all(|(a, b)| (a.x, a.y) == (b.x, b.y)));
+        let mut angles: Vec<i64> = vec![];
+        for w in slices.chunks(2).filter(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y) > 2.0) {
+            let a = (w[1].y - w[0].y).atan2(w[1].x - w[0].x).to_degrees().rem_euclid(180.0).round() as i64;
+            if !angles.contains(&a) { angles.push(a); }
+        }
+        let up: Vec<i64> = [17, 34, 51, 68].into(); // or the same the other way up, as Y points down
+        assert!(angles == up || angles == up.iter().map(|a| 180 - a).collect::<Vec<_>>(), "{angles:?}");
     }
 }
 

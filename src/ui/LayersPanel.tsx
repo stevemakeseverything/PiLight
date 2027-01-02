@@ -892,12 +892,14 @@ export function LayersPanel() {
                 ]}
               />
               {/* Scan angle here, beside Image mode; Dot width / Min power went up beside Overscan (the user, 2026-12-10) */}
+              {/* 3D slices always turn by it (`Layer::turn` in model.rs; the user, 2027-01-02) */}
               <Num
-                label={t("Scan angle")}
+                label={layer.dither === "slices" ? t("Rotate scan by") : t("Scan angle")}
                 unit="°"
                 value={layer.scanAngle}
                 step={15}
                 onChange={(scanAngle) => up(layer.angleStep ? { scanAngle, angleStep: scanAngle } : { scanAngle })}
+                hint={layer.dither === "slices" ? t("The first slice scans at this angle, and each one after it turns by as much again: 17° gives 17°, 34°, 51°… 0 = every slice straight across") : undefined}
               />
             </div>
           )}
@@ -1015,7 +1017,7 @@ export function LayersPanel() {
           {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
             <div className="grid2 toggle-pair">
               <Toggle label={t("Bi-directional")} value={layer.bidir} onChange={(bidir) => up({ bidir })} />
-              {layer.mode === "image" && layer.passes > 1 && (
+              {layer.mode === "image" && layer.dither !== "slices" && layer.passes > 1 && (
                 <Toggle
                   label={t("Rotate scan every pass")}
                   value={layer.angleStep !== 0}

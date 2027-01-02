@@ -205,7 +205,7 @@ pub(crate) fn raster_kind(l: &crate::model::Layer) -> Option<u8> {
     use crate::model::LayerMode;
     match l.mode {
         // an angled picture is a vector block, like an angled fill
-        LayerMode::Image if l.scan_angle.rem_euclid(180.0).abs() < 1e-6 && l.angle_step == 0.0 => Some(3),
+        LayerMode::Image if l.scan_angle.rem_euclid(180.0).abs() < 1e-6 && l.turn() == 0.0 => Some(3),
         LayerMode::Image => None,
         LayerMode::Fill if l.scan_angle.rem_euclid(180.0).abs() < 1e-6 && !l.crosshatch && !l.offset_fill => Some(2),
         _ => None,

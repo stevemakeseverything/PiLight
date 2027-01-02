@@ -322,6 +322,12 @@ impl Layer {
     pub fn burns(&self) -> bool {
         self.enabled && self.mode != LayerMode::Tool
     }
+
+    /// How far the scan turns from one pass to the next. The slices of a relief always turn, by the scan angle itself
+    /// (17°, 34°, 51°…): all at one angle, their lines add up to ridges (the user, 2027-01-02).
+    pub fn turn(&self) -> f64 {
+        if self.angle_step == 0.0 && self.mode == LayerMode::Image && self.dither == Dither::Slices { self.scan_angle } else { self.angle_step }
+    }
 }
 
 impl Default for Layer {
