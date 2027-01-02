@@ -2,7 +2,7 @@
   {
     "name": "get_overview",
     "title": "Overview",
-    "description": "What's open in PiLight: the project, the work area (bed) size, the layers with their settings, how many objects each holds, the selection, the laser and whether it's connected, and the other laser tabs if there are several (tools work on the tab in front). Start here.",
+    "description": "What's open in PiLight: the project, the work area (bed) size, the pages in order (the other tools work on the page showing; show_page goes to another), that page's layers with their settings, how many objects each holds, the selection, the laser and whether it's connected, and the other laser tabs if there are several (tools work on the tab in front). Start here.",
     "inputSchema": {
       "type": "object",
       "properties": {}
@@ -12,9 +12,26 @@
     }
   },
   {
+    "name": "show_page",
+    "title": "Show page",
+    "description": "Go to another page of the project: the user sees it, and every tool then works on it (render_design, list_items, prepare_job, undo…). Each page is a design of its own, with its own layers, settings and undo history, and runs as its own job. Clears the selection. Returns the page's layers.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "description": "The page's id, as get_overview lists it (or its name)"
+        }
+      },
+      "required": [
+        "page"
+      ]
+    }
+  },
+  {
     "name": "list_items",
     "title": "List objects",
-    "description": "The objects in the design: id, name, kind (vector / text / shape / barcode / image), layer, group and bounding box (mm, design coordinates).",
+    "description": "The objects on the page showing: id, name, kind (vector / text / shape / barcode / image), layer, group and bounding box (mm, design coordinates).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -54,7 +71,7 @@
   {
     "name": "render_design",
     "title": "Image of the design",
-    "description": "A PNG of the design on the work area, as the layers' colors, with a 10 mm grid (darker every 50 mm). Use it to check your work.",
+    "description": "A PNG of the page showing, on the work area, as the layers' colors, with a 10 mm grid (darker every 50 mm). Use it to check your work.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1019,7 +1036,7 @@
   {
     "name": "undo",
     "title": "Undo",
-    "description": "Undo the last change to the design.",
+    "description": "Undo the last change to the page showing.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1055,7 +1072,7 @@
   {
     "name": "prepare_job",
     "title": "Prepare the job",
-    "description": "Work out the laser job for the design: running time, cut and travel length, size, warnings. It does not start the laser; only the user can, with PiLight's Start button.",
+    "description": "Work out the laser job for the page showing (each page is its own job): running time, cut and travel length, size, warnings. It does not start the laser; only the user can, with PiLight's Start button.",
     "inputSchema": {
       "type": "object",
       "properties": {}

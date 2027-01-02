@@ -38,7 +38,7 @@ switch it off, choose **Off** under **AI service**.
 - Select objects first to talk about "this" or "these".
 - It remembers the conversation, so "make it a bit bigger" works, also after you click away from the box. Closing the
   box with its **✕** ends the conversation, and your next request starts a new one. So does asking from another laser tab.
-- **Undo** in the box takes back everything the last request changed.
+- **Undo** in the box takes back everything the last request changed, on every page.
 - **Stop** ends a request. What it had already done stays, until you undo it.
 - The box shows how many *tokens* the request used, which is what services count and charge for. Each request sends the
   conversation so far again, so a new conversation costs less than a long one.
@@ -121,6 +121,8 @@ Assistant** shows the full path to the program.
 
 - **Look:** see the design, its objects, its layers and their settings, the fonts on your computer, your material
   library, the laser's status, and an image of the design so it can check its own work.
+- **Pages:** see which pages the project has, and go to any of them to check it, change it or prepare its job. You see
+  the page it goes to.
 - **Draw:** add artwork, shapes (rectangle, ellipse, polygon, star) and text, and change the words or font of a text.
 - **Add images:** put an image file from your computer on the design. If your assistant can edit images, ask it to
   remove a background or make a depth map, then add the result.

@@ -2019,8 +2019,9 @@ function check(ok: unknown, what: string) {
     St.commit({ ...start, name: "one" } as any);
     St.commit({ ...start, name: "two" } as any);
     const end = St.getState().doc;
-    const asked = { running: false, before: start, after: end, tab: St.getState().tabId } as any;
-    check(A.canUndoAsk(asked, St.getState()) && !A.canUndoAsk({ ...asked, tab: "other" }, St.getState()) && !A.canUndoAsk({ ...asked, after: start }, St.getState()), "Undo is there when the request changed something");
+    const one = (d: any) => ({ ...A.pagesNow(St.getState()), docs: new Map(A.pagesNow(St.getState()).docs).set(St.getState().pageId, d) });
+    const asked = { running: false, before: one(start), after: one(end), tab: St.getState().tabId } as any;
+    check(A.canUndoAsk(asked, St.getState()) && !A.canUndoAsk({ ...asked, tab: "other" }, St.getState()) && !A.canUndoAsk({ ...asked, after: one(start) }, St.getState()), "Undo is there when the request changed something");
     St.joinUndo(start);
     St.undo();
     check(St.getState().doc === start, "what one button of a plugin did is one Undo");

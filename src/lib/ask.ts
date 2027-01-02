@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { api } from "./api";
 import { t } from "./i18n";
 import { getPrefs, type Prefs } from "./prefs";
-import { getState, undoTo } from "./store";
+import { getState, switchPage, undoTo, type Page } from "./store";
 import type { Doc } from "./types";
 
 export interface AiService { id: string; name: string; url: string; /** picked when it's connected, if the service has it */ model?: string; /** where the user gets a key ("" = none needed) */ keys: string; /** on the user's own computer */ own?: boolean }
@@ -25,6 +25,12 @@ export const aiReady = (p: Pick<Prefs, "aiService" | "aiUrl" | "aiModel">) => !!
 /** The model to start with: the one in use if the service has it, else its usual one, else the only one there is */
 export const pickModel = (list: string[], now: string, usual?: string) => (list.includes(now) ? now : usual && list.includes(usual) ? usual : list.length === 1 ? list[0] : "");
 
+type Shown = { pages: Page[]; pageId: string; doc: Doc };
+/** Every page's design, and the page showing */
+export interface Pages { at: string; docs: Map<string, Doc> }
+export const pagesNow = (s: Shown): Pages => ({ at: s.pageId, docs: new Map(s.pages.map((p) => [p.id, p.id === s.pageId ? s.doc : p.doc])) });
+const same = (a: Pages, b: Pages) => a.docs.size === b.docs.size && [...a.docs].every(([id, d]) => b.docs.get(id) === d);
+
 export interface Asked {
   id: number;
   question: string;
@@ -37,9 +43,9 @@ export interface Asked {
   tokens: number;
   /** it was a long conversation: the next request starts a new one */
   long: boolean;
-  /** the design before and after, for Undo */
-  before: Doc;
-  after: Doc | null;
+  /** the pages before and after, for Undo (it can work on several) */
+  before: Pages;
+  after: Pages | null;
   tab: string;
 }
 
@@ -63,17 +69,17 @@ export async function askPiLight(text: string): Promise<boolean> {
   const id = (last = Math.max(last + 1, Date.now()));
   // another design: what was said before isn't about this one
   const start = fresh || now?.tab !== s.tabId;
-  now = { id, question, running: true, step: "", steps: 0, answer: "", error: "", tokens: 0, long: false, before: s.doc, after: null, tab: s.tabId };
+  now = { id, question, running: true, step: "", steps: 0, answer: "", error: "", tokens: 0, long: false, before: pagesNow(s), after: null, tab: s.tabId };
   open = true;
   fresh = false;
   tell();
   try {
     const r = await api.aiAsk(id, aiUrl(p), p.aiModel, question, start);
-    change(id, { running: false, answer: r.text || t("Done."), tokens: r.tokens, long: r.long, after: getState().doc });
+    change(id, { running: false, answer: r.text || t("Done."), tokens: r.tokens, long: r.long, after: pagesNow(getState()) });
   } catch (e) {
     const said = String(e);
     // stopped by the user: stopAsking has said so already
-    if (said !== "stopped") change(id, { running: false, error: said, after: getState().doc });
+    if (said !== "stopped") change(id, { running: false, error: said, after: pagesNow(getState()) });
   }
   return true;
 }
@@ -81,7 +87,7 @@ export async function askPiLight(text: string): Promise<boolean> {
 export function stopAsking() {
   if (!now?.running) return;
   api.aiStop(now.id).catch(() => {});
-  change(now.id, { running: false, answer: t("Stopped."), after: getState().doc });
+  change(now.id, { running: false, answer: t("Stopped."), after: pagesNow(getState()) });
 }
 export function closeAsk() { open = false; tell(); }
 export function showAsk() { if (now && !open) { open = true; tell(); } }
@@ -90,9 +96,27 @@ export function showAsk() { if (now && !open) { open = true; tell(); } }
 export function endTalk() { if (!now?.running) now = null; open = false; fresh = true; tell(); }
 
 /** The request changed the design, and nothing else has since */
-export const canUndoAsk = (a: Asked, s: { doc: Doc; tabId: string }) => !a.running && !!a.after && a.after !== a.before && s.doc === a.after && s.tabId === a.tab;
+export const canUndoAsk = (a: Asked, s: Shown & { tabId: string }) => !a.running && !!a.after && s.tabId === a.tab && !same(a.before, a.after) && same(pagesNow(s), a.after);
 export function undoAsk() {
-  if (now && canUndoAsk(now, getState()) && undoTo(now.before)) change(now.id, { after: null });
+  if (now && canUndoAsk(now, getState()) && undoPages(now.before)) change(now.id, { after: null });
+}
+
+/** Every page back to how it was, each through its own history, and the page that was showing in front again. The one
+ *  showing goes first, and the rest get a second try: undoing one page can take back what it did to others (nesting). */
+export function undoPages(was: Pages): boolean {
+  let any = false, more = true;
+  while (more) {
+    more = false;
+    const s = getState();
+    for (const id of [s.pageId, ...was.docs.keys()]) {
+      const doc = was.docs.get(id);
+      if (!doc || !getState().pages.some((p) => p.id === id) || pagesNow(getState()).docs.get(id) === doc) continue;
+      switchPage(id);
+      if (undoTo(doc)) any = more = true;
+    }
+  }
+  switchPage(was.at);
+  return any;
 }
 
 /** One of its tools is about to run (mcp.ts): only for the request the user is waiting for, on the design it was about. */

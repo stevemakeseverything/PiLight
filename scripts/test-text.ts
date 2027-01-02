@@ -246,6 +246,42 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
     check(read.length === 1 && S.getState().doc.items.length === before + 2, "what's refused isn't read or added");
   }
 
+  // pages: listed in order, shown by id or name, and Ask PiLight's Undo takes back what was done on each (PiLight#336)
+  {
+    const { pagesNow, undoPages } = await import("../src/lib/ask");
+    const over = async () => (await runTool("get_overview", {})) as { pages: { id: string; name: string; objects: number; showing?: boolean }[]; layers: unknown[]; objects: number };
+    const first = S.getState().pageId, mine = S.getState().doc.items[0].id;
+    S.addPage("Lid", { layers: structuredClone(S.getState().doc.layers), items: [] });
+    S.addPage("Base", { layers: structuredClone(S.getState().doc.layers), items: [] });
+    const lid = S.getState().pages[1].id;
+    await runTool("show_page", { page: first });
+    const o = await over();
+    check(o.pages.map((p) => p.name).join() === `${S.getState().pages[0].name},Lid,Base` && o.pages.map((p) => !!p.showing).join() === "true,false,false" && o.pages[0].objects === o.objects && o.objects > 0 && o.pages[1].objects === 0, "get_overview lists the pages, in order");
+    const was = pagesNow(S.getState());
+    const shape = { type: "rect", x: 1, y: 2, width: 3, height: 4 };
+    await runTool("add_shape", shape);
+    const r = (await runTool("show_page", { page: "Lid" })) as { id: string; objects: number; layers: unknown[] };
+    check(r.id === lid && r.objects === 0 && r.layers.length > 0 && S.getState().pageId === lid, "show_page takes a name");
+    await runTool("add_shape", shape); await runTool("add_shape", shape);
+    check(((await runTool("list_items", {})) as { count: number }).count === 2 && (await over()).pages.map((p) => p.objects).join() === `${o.objects + 1},2,0`, "the tools then work on that page");
+    const said = await runTool("delete_items", { ids: [mine] }).then(() => "", (e) => String(e.message));
+    check(said.includes(first) && said.includes("show_page"), `an object on another page: says where (${said})`);
+    const wrong = await runTool("show_page", { page: "Nope" }).then(() => "", (e) => String(e.message));
+    check(wrong.includes("Lid") && S.getState().pageId === lid, "a page that isn't there: says which are");
+    S.setState({ materialTestOpen: true });
+    check(await runTool("show_page", { page: first }).then(() => false, () => true) && S.getState().pageId === lid, "not while a test window has its own page");
+    S.setState({ materialTestOpen: false });
+    check(undoPages(was) && S.getState().pageId === first && [...pagesNow(S.getState()).docs].every(([id, d]) => was.docs.get(id) === d), "Undo takes back every page, and shows the first again");
+    check(!undoPages(was), "and there's nothing more to take back");
+    // a change on one page that added another: taken away with it
+    S.commitWithPages({ ...S.getState().doc, items: [] }, [{ name: "More", doc: { layers: [], items: [] } }]);
+    await runTool("show_page", { page: "More" });
+    await runTool("show_page", { page: lid });
+    await runTool("add_shape", shape);
+    check(S.getState().pages.length === 4 && undoPages(was) && S.getState().pages.length === 3 && S.getState().doc === was.docs.get(first), "and the pages it added go too");
+    for (const p of S.getState().pages.slice(1)) S.removePage(p.id);
+  }
+
   // the tool list offers it on both tools
   {
     const tools = (await import("../src/lib/mcpTools.json")).default as { name: string; inputSchema: { properties: Record<string, { enum?: string[] }> } }[];

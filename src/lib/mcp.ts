@@ -19,7 +19,7 @@ import { getPrefs } from "./prefs";
 import { tabLabels } from "./tabs";
 import { speedUnitFor } from "./units";
 import { runsSelected } from "./runOnly";
-import { addItems, addSubLayer, commit, getState, holdTab, layerFor, makeLayer, newId, removeSubLayer, setState, stepEdit, toast, updateItems, updateLayer } from "./store";
+import { addItems, addSubLayer, commit, getState, allPages, holdTab, layerFor, makeLayer, newId, removeSubLayer, setState, stepEdit, switchPage, toast, updateItems, updateLayer } from "./store";
 import { itemBox, rotateAbout, scaleAbout, shapePaths, translate, unionBox } from "./geom";
 import { parseSvg } from "./svg";
 import { freeLayerColor } from "./layerColors";
@@ -32,7 +32,7 @@ import {
   offsetSelection, pictureItem, pictureType, rotaryLine, rotaryTest, saveProject, textToPaths, withGroups,
 } from "./actions";
 import { popGroup, pushGroup } from "./groups";
-import type { BBox, Item, Layer, Path, ShapeSpec, SubLayer, TextSpec, VectorItem } from "./types";
+import type { BBox, Doc, Item, Layer, Path, ShapeSpec, SubLayer, TextSpec, VectorItem } from "./types";
 
 type Args = Record<string, any>;
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
@@ -108,19 +108,27 @@ const num = (v: unknown, what: string) => {
   return v;
 };
 
+/** The tools work on the page showing: where to go for something that is on another */
+function elsewhere(has: (d: Doc) => boolean): string {
+  const s = getState();
+  if (s.pages.length < 2) return "";
+  const p = allPages().find((x) => x.id !== s.pageId && has(x.doc));
+  return p ? ` on this page; it's on “${p.name}” (show_page ${p.id} goes there)` : " on this page";
+}
+
 function findItems(ids: unknown): Item[] {
   if (!Array.isArray(ids) || !ids.length) throw new Error("Give the ids of the objects (list_items has them).");
   const doc = getState().doc;
   return ids.map((id) => {
     const it = doc.items.find((i) => i.id === id);
-    if (!it) throw new Error(`There's no object ${id}.`);
+    if (!it) throw new Error(`There's no object ${id}${elsewhere((d) => d.items.some((i) => i.id === id))}.`);
     return it;
   });
 }
 
 function findLayer(id: unknown): Layer {
   const l = getState().doc.layers.find((x) => x.id === id);
-  if (!l) throw new Error(`There's no layer ${id} (get_overview lists them).`);
+  if (!l) throw new Error(`There's no layer ${id}${elsewhere((d) => d.layers.some((x) => x.id === id))} (get_overview lists them).`);
   return l;
 }
 
@@ -392,7 +400,8 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     return {
       project: s.projectPath?.split(/[\\/]/).pop() ?? `${s.projectName ?? "Untitled"} (not saved yet)`,
       unsaved_changes: s.dirty,
-      page: s.pages.find((p) => p.id === s.pageId)?.name, pages: s.pages.length,
+      // in the order of the pages; what follows, and the other tools, are about the one showing
+      pages: allPages().map((p) => ({ id: p.id, name: p.name, objects: p.doc.items.length, ...(p.id === s.pageId ? { showing: true } : {}) })),
       units_note: `All values are mm (the user sees ${s.units === "in" ? "inches" : "mm"}).`,
       work_area: m ? { width: r2(workArea(m).w), height: r2(workArea(m).h) } : null,
       laser: m ? {
@@ -413,6 +422,18 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
         },
       } : {}),
     };
+  },
+
+  show_page: (a) => {
+    const s = getState();
+    const named = s.pages.filter((p) => p.name === a.page);
+    const p = s.pages.find((x) => x.id === a.page) ?? (named.length === 1 ? named[0] : undefined);
+    if (!p) throw new Error(`There's no ${named.length ? "single " : ""}page ${a.page}. The pages: ${s.pages.map((x) => `${x.name} (${x.id})`).join(", ")}.`);
+    // these windows draw on a page of their own, which they take away when they close
+    if (s.materialTestOpen || s.calibrateOpen || s.laserTest) throw new Error("A test window is open in PiLight, and it's using its own page. Ask the user to close it first.");
+    switchPage(p.id);
+    const now = getState().doc;
+    return { showing: p.name, id: p.id, objects: now.items.length, layers: now.layers.map((l) => layerOut(l, now.items.filter((i) => i.layerId === l.id).length)) };
   },
 
   list_items: (a) => {
@@ -625,7 +646,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     const had = getState().pages.length;
     return onSelection(ids, () => nestSelection(ns)).then((r) => {
       const { pages, pageId } = getState(), n = pages.length - had, at = pages.findIndex((p) => p.id === pageId);
-      return n > 0 ? `${r} What didn't fit was nested on ${n} new page${n === 1 ? "" : "s"} after this one: ${pages.slice(at + 1, at + 1 + n).map((p) => p.name).join(", ")}.` : r;
+      return n > 0 ? `${r} What didn't fit was nested on ${n} new page${n === 1 ? "" : "s"} after this one: ${pages.slice(at + 1, at + 1 + n).map((p) => `${p.name} (${p.id})`).join(", ")}. show_page goes to them.` : r;
     });
   },
 
@@ -715,6 +736,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     const fits = !!box && (rot ? (fb ? inY : inX) : inX && inY);
     if (box) toast("The assistant prepared the job. Check it, then press Start when you're ready.");
     return {
+      ...(s.pages.length > 1 ? { page: s.pages.find((p) => p.id === s.pageId)?.name } : {}),
       empty: !box,
       estimated_time: `${Math.floor(st.timeS / 60)} min ${Math.round(st.timeS % 60)} s`,
       cut_mm: Math.round(st.cutMm), travel_mm: Math.round(st.travelMm), box,
