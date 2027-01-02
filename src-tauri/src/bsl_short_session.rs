@@ -24,6 +24,9 @@ const SEND_FOR: Duration = Duration::from_millis(50);
 const LATE: Duration = Duration::from_secs(10);
 /// Frame loops made at a time.
 const FRAME_LOOPS: usize = 4;
+/// How long a card that was just switched on may take to say it's ready, after the first commands.
+const WAKE: Duration = Duration::from_millis(500);
+const NOT_READY: &str = "its card says it isn't ready. Switch the laser off and on, wait until it's ready, and connect again";
 const BUSY: &str = "The laser is busy; stop it first.";
 
 struct Run {
@@ -83,10 +86,24 @@ impl Short {
         }
     }
 
+    /// The first commands make the card ready; nothing moves until it says so.
+    fn wake(&mut self) -> Result<(), String> {
+        let end = Instant::now() + WAKE;
+        while !self.link.short_poll()?.is_some_and(|s| s.ready) {
+            if Instant::now() > end {
+                return Err(NOT_READY.into());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    }
+
     /// Ready for a job or a frame. What LightBurn sends when it connects goes out first, once.
     fn begin(&mut self, frame: bool, mopa: bool) -> Result<(), String> {
         if !self.greeted {
-            self.tell(&[card::VERSION, card::STOP, card::FIRST, card::OPEN])?;
+            self.tell(&[card::VERSION, card::STOP, card::FIRST])?;
+            self.wake()?;
+            self.tell(&[card::OPEN])?;
             self.link.list(&card::to_middle(1, 100))?;
             self.settle(Duration::from_millis(200))?;
             self.greeted = true;
@@ -356,6 +373,9 @@ mod tests {
         held: Option<Instant>,
         pointer: bool,
         source: bool,
+        /// just switched on: it says so until the first commands, or for good
+        fresh: bool,
+        stays_fresh: bool,
         reply: Vec<u8>,
     }
 
@@ -389,9 +409,10 @@ mod tests {
                         c.busy_until = c.busy_until.map(|t| t + by);
                     }
                     0x11 => c.pointer = p[5] == 1,
+                    0x0d => c.fresh = c.stays_fresh,
                     _ => {}
                 }
-                c.reply = vec![1, p[1], if busy { 0x0e } else { 0x2e }, 0, 0, 0x0f, 0xbd, 0, 0x0c, 0, 0, 0];
+                c.reply = vec![1, p[1], if c.fresh { 0x44 } else if busy { 0x0e } else { 0x2e }, 0, 0, 0x0f, 0xbd, 0, 0x0c, 0, 0, 0];
                 return Ok(());
             }
             assert!(p.len() % 12 == 0 && p.len() <= card::MAX_BODY, "{} bytes", p.len());
@@ -431,6 +452,9 @@ mod tests {
 
     /// Connected the way the app does it: the card's kind is found out.
     fn rig() -> Rig {
+        rig_on(Card::default())
+    }
+    fn rig_on(card: Card) -> Rig {
         let app = tauri::test::mock_app();
         let h = app.handle().clone();
         let log: Arc<Mutex<Vec<String>>> = Default::default();
@@ -438,7 +462,7 @@ mod tests {
             let log = log.clone();
             h.listen_any(n, move |e| log.lock().unwrap().push(format!("{n} {}", e.payload())));
         }
-        let card: Arc<Mutex<Card>> = Default::default();
+        let card = Arc::new(Mutex::new(card));
         let link = BslLink::on(Box::new(Wire(card.clone())));
         let (tx, rx) = channel();
         let t = std::thread::spawn(move || crate::bsl_session::run_bsl(h, link, rx));
@@ -505,6 +529,29 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(r.told().iter().filter(|x| **x == (1, 0x0d)).count(), 1);
+        r.end();
+    }
+
+    /// Nothing has talked to it since it was switched on (PiLight#328): it's known all the same, and the first commands
+    /// make it ready.
+    #[test]
+    fn a_card_just_switched_on_is_known_and_runs_a_job() {
+        let r = rig_on(Card { fresh: true, ..Default::default() });
+        assert!(r.told().is_empty());
+        send(&r, job(2.0, 0.0), monport());
+        r.wait("Job finished");
+        assert_eq!(r.told()[..4], [(1, 2), (1, 5), (1, 0x0d), (1, 4)]);
+        r.end();
+    }
+
+    #[test]
+    fn a_card_that_never_gets_ready_gets_no_moves() {
+        let r = rig_on(Card { fresh: true, stays_fresh: true, ..Default::default() });
+        send(&r, job(2.0, 0.0), monport());
+        r.wait("says it isn't ready");
+        r.tx.send(Cmd::FrameShapes(vec![SQUARE.to_vec()], monport(), 0.0)).unwrap();
+        std::thread::sleep(Duration::from_millis(700));
+        assert!(!r.told().iter().any(|x| x.0 == 2 || *x == (1, 0x11)));
         r.end();
     }
 

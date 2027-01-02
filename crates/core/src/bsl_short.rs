@@ -47,6 +47,8 @@ pub fn pointer(on: bool) -> [u8; REC] {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Status {
+    /// it has had the first commands (`STOP`, `FIRST`) since it was switched on; before them it takes no moves
+    pub ready: bool,
     /// it has no moves left
     pub idle: bool,
     /// 8 KB blocks of memory it has free
@@ -55,8 +57,9 @@ pub struct Status {
 
 /// The answer to `STATUS`; None: not this kind of card.
 pub fn parse_status(r: &[u8]) -> Option<Status> {
-    // 26 and 2e: idle (with a list open), 0e: running (an M4: 6e and 4e)
-    (r.len() == REC && r[..2] == [1, 1] && r[2] & 0x06 == 0x06).then(|| Status { idle: r[2] & 0x20 != 0, free: u16::from_be_bytes([r[5], r[6]]) })
+    // 26 and 2e: idle (with a list open), 0e: running (an M4: 66, 6e and 4e). An M4 that nothing has talked to yet says 44
+    // (PiLight#328): the recordings only ask after the first commands, so that one was taken for another kind of card
+    (r.len() == REC && r[..2] == [1, 1] && r[2] & 0x04 != 0).then(|| Status { ready: r[2] & 0x02 != 0, idle: r[2] & 0x20 != 0, free: u16::from_be_bytes([r[5], r[6]]) })
 }
 
 fn rec(command: u8, data: [u8; 10]) -> [u8; REC] {
@@ -231,12 +234,14 @@ mod tests {
     #[test]
     fn reads_the_status() {
         let st = |s: &str| parse_status(&hex(s));
-        assert_eq!(st("01 01 2e 00 42 0f bd 00 0c 00 00 00"), Some(Status { idle: true, free: ROOM }));
-        assert_eq!(st("01 01 26 00 00 0f bd 00 0c 00 00 00"), Some(Status { idle: true, free: ROOM }));
-        assert_eq!(st("01 01 0e 00 41 0f 3c 00 0c 00 00 00"), Some(Status { idle: false, free: 3900 }));
+        assert_eq!(st("01 01 2e 00 42 0f bd 00 0c 00 00 00"), Some(Status { ready: true, idle: true, free: ROOM }));
+        assert_eq!(st("01 01 26 00 00 0f bd 00 0c 00 00 00"), Some(Status { ready: true, idle: true, free: ROOM }));
+        assert_eq!(st("01 01 0e 00 41 0f 3c 00 0c 00 00 00"), Some(Status { ready: true, idle: false, free: 3900 }));
         // an M4's, with more memory
-        assert_eq!(st("01 01 6e 00 00 ff bd 00 00 00 00 00"), Some(Status { idle: true, free: 0xffbd }));
-        assert_eq!(st("01 01 4e 00 00 ff 03 00 00 00 00 00"), Some(Status { idle: false, free: 0xff03 }));
+        assert_eq!(st("01 01 6e 00 00 ff bd 00 00 00 00 00"), Some(Status { ready: true, idle: true, free: 0xffbd }));
+        assert_eq!(st("01 01 4e 00 00 ff 03 00 00 00 00 00"), Some(Status { ready: true, idle: false, free: 0xff03 }));
+        // just switched on
+        assert_eq!(st("01 01 44 00 00 ff ba 00 03 00 00 00"), Some(Status { ready: false, idle: false, free: 0xffba }));
         // the COX's answer, and this card's to the COX's question
         assert_eq!(st("fe ff 00 14 80 01 aa 05 00 00 01 00"), None);
         assert_eq!(st("00 00 ff ff 80 00 aa 05 00 00 00 00"), None);
