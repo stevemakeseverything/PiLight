@@ -137,7 +137,9 @@ export interface AppState {
   laserModel: string;
   /** a job file on its way to the laser (lasers that take a whole file): preparing it, then sending
    * (size in KB); null when there's none. Shows "Sending the job…" and holds Start. */
-  upload: { state: "preparing" | "sending"; kb?: number; since: number } | null;
+  upload: { state: "preparing" | "sending"; kb?: number; /** how much of it the laser has */ sentKb?: number; /** sending for this long */ ms?: number; since: number } | null;
+  /** why the last job didn't get to the laser, until the user closes the window that says so */
+  sendError: string | null;
   toast: { text: string; kind: "info" | "error" } | null;
   polygonSides: number;
   /** corner radius for new shapes, mm */
@@ -421,6 +423,7 @@ let state: AppState = {
   markPicking: 0,
   laserModel: "",
   upload: null,
+  sendError: null,
   toast: null,
   polygonSides: 6,
   cornerRadius: 0,
@@ -935,7 +938,7 @@ export const TAB_KEYS = [
   "doc", "pages", "pageId", "selection", "inGroup", "activeLayerId", "tangentPick", "view", "machine", "output", "outputFor", "generating", "genError",
   "projectPath", "projectName", "dirty", "connected", "connKind", "address", "status", "progress", "jobPageId", "console", "simSpeed",
   "selectedOnly", "outputKey", "frameMode", "framing", "dotOn", "simFrame", "simTurn", "runFrom", "paused", "session", "materialHeight", "heightSet", "heightOk", "measuring", "heightPicking", "markPicking", "headCam",
-  "heightTarget", "printCut", "laserModel", "upload", "seriesCfg", "series", "ghosts", "nodeSel", "textEditId", "imageAdjustId",
+  "heightTarget", "printCut", "laserModel", "upload", "sendError", "seriesCfg", "series", "ghosts", "nodeSel", "textEditId", "imageAdjustId",
   "editItemId", "pdfPicker", "cameraDevice",
 ] as const satisfies readonly (keyof AppState)[];
 export type TabKey = (typeof TAB_KEYS)[number];

@@ -55,11 +55,16 @@ pub fn url_decode(s: &str) -> String {
 
 /// Send one request (`Connection: close`) and read the whole response.
 pub fn request(addr: &str, method: &str, path: &str, content_type: Option<&str>, body: &[u8], timeout: Duration) -> io::Result<Response> {
+    request_telling(addr, method, path, content_type, body, timeout, &mut |_| {})
+}
+
+/// The same, telling how much of `body` is sent as it goes.
+pub fn request_telling(addr: &str, method: &str, path: &str, content_type: Option<&str>, body: &[u8], timeout: Duration, sent: &mut dyn FnMut(usize)) -> io::Result<Response> {
     if crate::trace::on() {
         let sent = if body.is_empty() { String::new() } else { format!(" {}", crate::trace::body(body)) };
         crate::trace::emit("→", &format!("{method} http://{addr}{path}{sent}"));
     }
-    let r = request_quiet(addr, method, path, content_type, body, timeout);
+    let r = exchange(addr, method, path, content_type, body, timeout, sent);
     if crate::trace::on() {
         match &r {
             Ok(resp) => crate::trace::emit("←", &format!("HTTP {} {}", resp.status, crate::trace::body(resp.body.as_bytes()))),
@@ -71,6 +76,21 @@ pub fn request(addr: &str, method: &str, path: &str, content_type: Option<&str>,
 
 /// The same, never traced (a status asked for every second would fill the log).
 pub fn request_quiet(addr: &str, method: &str, path: &str, content_type: Option<&str>, body: &[u8], timeout: Duration) -> io::Result<Response> {
+    exchange(addr, method, path, content_type, body, timeout, &mut |_| {})
+}
+
+/// Write `data` a piece at a time, telling how much has gone.
+pub fn write_telling(w: &mut dyn Write, data: &[u8], sent: &mut dyn FnMut(usize)) -> io::Result<()> {
+    let mut n = 0;
+    for p in data.chunks(65536) {
+        w.write_all(p)?;
+        n += p.len();
+        sent(n);
+    }
+    Ok(())
+}
+
+fn exchange(addr: &str, method: &str, path: &str, content_type: Option<&str>, body: &[u8], timeout: Duration, sent: &mut dyn FnMut(usize)) -> io::Result<Response> {
     let sa = addr
         .to_socket_addrs()?
         .next()
@@ -87,7 +107,7 @@ pub fn request_quiet(addr: &str, method: &str, path: &str, content_type: Option<
     }
     head.push_str("\r\n");
     s.write_all(head.as_bytes())?;
-    s.write_all(body)?;
+    write_telling(&mut s, body, sent)?;
     let mut raw = Vec::new();
     s.read_to_end(&mut raw)?;
     parse_response(&raw)

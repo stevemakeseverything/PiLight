@@ -215,14 +215,20 @@ export default function App() {
       else if (r === "stopped") showToast(t("{laser}: the job stopped.", { laser: name }), "error");
       else if (r === "errors") showToast(t("{laser}: the job ended with errors.", { laser: name }), "error");
     });
+    // when sending a job last failed: the Console's next error says why
+    let sendFailed = 0;
     const subs = [
       events.console((m, sid) =>
         route(sid, () => {
           log(m);
           // a background tab's laser reports a problem: say so, with which laser
           if (m.dir === "error" && inBackground()) showToast(`${backgroundName()}: ${m.text}`, "error");
-          // a job that never got as far as uploading (laser busy, pairing refused…): the error says why
-          if (m.dir === "error" && getState().upload) setState({ upload: null });
+          // a job that never got as far as uploading (laser busy, pairing refused…), or broke off on the way: say why in
+          // a window that stays. In the Console alone it went unseen, and the laser's button did nothing (the user, 2027-01-02)
+          if (m.dir === "error" && (getState().upload?.state === "preparing" || Date.now() - sendFailed < 1500)) {
+            sendFailed = 0;
+            setState({ upload: null, sendError: m.text });
+          }
           // the laser has the job and waits for its button: say so where people look
           if (m.dir === "info" && (m.text.startsWith("Ready ✓") || m.text.startsWith("Frame ready ✓"))) showToast(m.text, "info");
         }),
@@ -254,11 +260,12 @@ export default function App() {
         ),
       ),
       // a Stop that didn't get through: over the app, not only in the Console (a background tab's error already is)
-      events.alert((text, sid) => route(sid, () => { if (!inBackground()) showToast(text, "error"); })),
+      events.alert((text, sid) => route(sid, () => { if (!inBackground() && getState().sendError !== text) showToast(text, "error"); })),
       events.allClear((text, sid) => route(sid, () => { if (!inBackground()) showToast(text); })),
       events.upload((u, sid) =>
         route(sid, () => {
-          setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, since: getState().upload?.since ?? Date.now() } : null });
+          setState({ upload: u.state === "sending" ? { state: "sending", kb: u.kb, sentKb: u.sentKb, ms: u.ms, since: getState().upload?.since ?? Date.now() } : null });
+          if (u.state === "failed") sendFailed = Date.now();
           if (u.state === "done" && capsFor(getState().machine).panelStart)
             showToast(t("The job is on the laser. Choose it under File on the laser's panel and press Start there."), "info");
         }),

@@ -214,6 +214,9 @@ impl WsConn {
             .ok_or_else(|| format!("resolve {host}"))?;
         let sock = TcpStream::connect_timeout(&sa, Duration::from_secs(5)).map_err(|e| format!("connect {host}:{PORT}: {e}"))?;
         sock.set_read_timeout(Some(Duration::from_millis(400))).ok();
+        // the end of each part of a file goes at once, not after the laser's answer to the start of it: a big job is
+        // hundreds of parts, asked for one at a time
+        sock.set_nodelay(true).ok();
         let mut ws = WsConn { tls: rustls::StreamOwned::new(conn, sock), rx: Vec::new(), path: function.to_string() };
         ws.handshake(host, function, id)?;
         Ok(ws)
@@ -297,6 +300,21 @@ impl WsConn {
                 Err(e) => return Err(format!("ws read: {e}")),
             }
         }
+    }
+
+    /// A frame that's already here, without waiting for one.
+    fn waiting(&mut self) -> Result<Option<(u8, Vec<u8>)>, String> {
+        let mut tmp = [0u8; 4096];
+        self.tls.sock.set_nonblocking(true).map_err(|e| format!("ws read: {e}"))?;
+        let got = self.tls.read(&mut tmp);
+        self.tls.sock.set_nonblocking(false).map_err(|e| format!("ws read: {e}"))?;
+        match got {
+            Ok(0) => return Err("connection closed by machine".into()),
+            Ok(n) => self.rx.extend_from_slice(&tmp[..n]),
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+            Err(e) => return Err(format!("ws read: {e}")),
+        }
+        self.take_ws_frame()
     }
 
     /// Pull one complete WebSocket message out of the buffer and unwrap the xTool frame.
@@ -433,6 +451,10 @@ pub struct XtoolV2 {
     kept_fs: Option<WsConn>,
     /// keep a file_stream socket open between transfers
     keep_fs: bool,
+    /// answer requests of more than 128 KB in packets of 64 KB (`most_in_one`): the F2 Ultra
+    pub small_packets: bool,
+    /// told how many bytes of a file the laser has, as it takes them (a job of hundreds of megabytes takes minutes)
+    pub on_sent: Option<Box<dyn FnMut(usize) + Send>>,
 }
 
 /// The `packetsize` asked for in transfers: xTool Studio's 1 MB where the file socket is kept open (the P2S,
@@ -456,6 +478,8 @@ impl XtoolV2 {
             held: VecDeque::new(),
             kept_fs: None,
             keep_fs: false,
+            small_packets: false,
+            on_sent: None,
         })
     }
 
@@ -644,22 +668,26 @@ impl XtoolV2 {
                            "filename": filename, "filesize": size, "filetype": 1, "packetsize": packet}),
                 )
                 .and_then(|_| self.serve_file(&mut fs, channel, data, size));
-            if let Err(e) = served {
-                self.return_file_socket(fs, false);
-                return Err(e);
-            }
+            let packets = match served {
+                Ok(p) => p,
+                Err(e) => {
+                    self.return_file_socket(fs, false);
+                    return Err(e);
+                }
+            };
             // The X1 checks the file and then sends *us* `filetransfer/finish` (xTool Studio
             // waits for it, recorded 2026-12-01). Finishing it ourselves straight away cut big
             // files off: jobs over ~14.5 KB uploaded but never armed.
             // The file socket stays open until the laser has the file: closed right after the last byte, as 0.27.1 to
             // 0.30.1 did, an F1 Ultra never confirmed a file and refused to finish it (2026-12-19).
-            let finished = match self.wait_finish(&mut fs, channel, Duration::from_secs(10 + size as u64 / 20_000)) {
+            let finished = match self.wait_finish(&mut fs, channel, (data, size, packets), Duration::from_secs(10 + (size as u64 / 20_000).min(110))) {
                 Some(0) => Ok(()),
                 Some(code) => Err(format!("the laser rejected the file (code {code})")),
                 // older firmware (Bernie's small jobs) never sent one: finish it ourselves
                 None => self
                     .request_ok("PUT", "/v1/filetransfer/finish", json!({"channel": channel, "code": 0, "message": "file transfer finish"}))
-                    .map(|_| ()),
+                    .map(|_| ())
+                    .map_err(|e| if size > 1_000_000 { "the laser got the whole file but never confirmed it. Turn the laser off and on, then start again".into() } else { e }),
             };
             self.return_file_socket(fs, finished.is_ok());
             finished?;
@@ -674,10 +702,14 @@ impl XtoolV2 {
 
     /// Answer the machine's data requests on the file_stream socket until it has asked for every byte of `data`
     /// (`size` of them): a request is `01 <ch> <offset> <length>` (`file_request`), the reply `81 <ch> <offset>` + the bytes.
-    fn serve_file(&mut self, fs: &mut WsConn, channel: u8, data: &mut dyn ReadSeek, size: usize) -> Result<(), String> {
+    /// It sizes its requests by how fast the last one came, up to 5 MB. Returns whether the laser was seen to take an answer in packets (`answer`).
+    fn serve_file(&mut self, fs: &mut WsConn, channel: u8, data: &mut dyn ReadSeek, size: usize) -> Result<bool, String> {
         let mut deadline = Instant::now() + Duration::from_secs(20);
         let mut served = 0usize;
         let mut last_beat = Instant::now();
+        let mut next = None;
+        // the last request answered in packets, until the next one shows that the laser took them
+        let (mut packets, mut proven, mut trying) = (true, false, None::<(usize, usize)>);
         while served < size {
             if Instant::now() > deadline {
                 if served == 0 {
@@ -685,28 +717,69 @@ impl XtoolV2 {
                 }
                 return Err(format!("the laser stopped asking for the file ({served} of {size} bytes sent)"));
             }
-            self.beat(fs, &mut last_beat);
-            let Some((ty, body)) = fs.recv(Duration::from_millis(300))? else { continue };
-            if !file_type(ty) || body.len() < 10 || body[0] != 0x01 || body[1] != channel {
-                continue;
-            }
-            let (offset, len) = file_request(&body);
+            let (offset, len) = match next.take() {
+                Some(r) => r,
+                None => {
+                    self.beat(fs, &mut last_beat);
+                    let got = fs.recv(Duration::from_millis(300)).map_err(|e| lost(served, size, &e))?;
+                    let Some(r) = got.and_then(|m| asks(&m, channel)) else { continue };
+                    r
+                }
+            };
             if std::env::var_os("PILIGHT_XTOOL_DEBUG").is_some() {
                 eprintln!("file request: byte {offset} len {len} (file {size} bytes)");
             }
-            let start = offset.min(size);
-            let end = offset.saturating_add(len).min(size);
-            let mut reply = Vec::with_capacity(7 + end - start);
-            reply.extend_from_slice(&[0x81, channel]);
-            reply.extend_from_slice(&offset_bytes(offset));
-            let head = reply.len();
-            reply.resize(head + end - start, 0);
-            data.seek(io::SeekFrom::Start(start as u64)).and_then(|_| data.read_exact(&mut reply[head..])).map_err(|e| format!("the job file can't be read: {e}"))?;
-            fs.send(T_FILE, &reply)?;
-            served = served.max(end);
-            deadline = Instant::now() + Duration::from_secs(20);
+            if let Some((at, n)) = trying {
+                if offset == at + n {
+                    (proven, trying) = (true, None);
+                } else if offset == at && !proven {
+                    // the same part again, and packets never worked: answer in one piece, as up to 1.6.0
+                    (packets, trying) = (false, None);
+                }
+            }
+            if packets && len > self.most_in_one() {
+                trying = Some((offset, len));
+            }
+            next = self.answer(fs, channel, data, (size, offset, len), packets, &mut served, &mut last_beat)?;
+            deadline = Instant::now() + Duration::from_secs(40); // it asks again for a part that stalled after 30 s
         }
-        Ok(())
+        Ok(proven)
+    }
+
+    /// The longest request answered in one message. Longer ones go in packets of the agreed size, as the laser sends its
+    /// own files. An F2 Ultra got a 44 MB job over slow Wi-Fi in single messages of up to 5 MB (2027-01-02): nothing kept
+    /// the sockets alive while one went out, and it hung up. In packets the same job arrived and ran.
+    fn most_in_one(&self) -> usize {
+        if self.small_packets { 2 * PACKET as usize } else { PACKET_KEPT as usize }
+    }
+
+    /// Answer a request (`size` of the file, offset, length). Stops if the laser asks for something else meanwhile, and returns that.
+    fn answer(&mut self, fs: &mut WsConn, channel: u8, data: &mut dyn ReadSeek, (size, offset, len): (usize, usize, usize), packets: bool, served: &mut usize, last_beat: &mut Instant) -> Result<Option<(usize, usize)>, String> {
+        let end = offset.saturating_add(len).min(size);
+        let most = if packets && len > self.most_in_one() { PACKET as usize } else { len.max(1) };
+        let mut at = offset.min(size);
+        loop {
+            let to = at.saturating_add(most).min(end);
+            let mut reply = Vec::with_capacity(7 + to - at);
+            reply.extend_from_slice(&[0x81, channel]);
+            reply.extend_from_slice(&offset_bytes(at));
+            let head = reply.len();
+            reply.resize(head + to - at, 0);
+            data.seek(io::SeekFrom::Start(at as u64)).and_then(|_| data.read_exact(&mut reply[head..])).map_err(|e| format!("the job file can't be read: {e}"))?;
+            fs.send(T_FILE, &reply).map_err(|e| lost(*served, size, &e))?;
+            *served = (*served).max(to);
+            if let Some(f) = &mut self.on_sent {
+                f(*served);
+            }
+            at = to;
+            if at >= end {
+                return Ok(None);
+            }
+            self.beat(fs, last_beat);
+            if let Some(r) = fs.waiting().map_err(|e| lost(*served, size, &e))?.and_then(|m| asks(&m, channel)) {
+                return Ok(Some(r));
+            }
+        }
     }
 
     /// Send a red-dot frame trace (`build_frame_zip`), as xTool Studio does (recorded
@@ -1164,6 +1237,7 @@ impl XtoolV2 {
             if !std::mem::take(&mut first) {
                 let mut next = Self::connect(&self.host)?;
                 next.ping()?;
+                next.small_packets = self.small_packets;
                 if self.keep_fs {
                     let _ = next.keep_file_socket(); // each transfer tries again
                 }
@@ -1394,11 +1468,20 @@ impl XtoolV2 {
     }
 
     /// Wait for the machine's own `filetransfer/finish` request for `channel`; returns its code.
-    fn wait_finish(&mut self, fs: &mut WsConn, channel: u8, wait: Duration) -> Option<i64> {
-        let deadline = Instant::now() + wait;
+    /// Wait for the laser to confirm the file, and send it any part it asks for once more: after a stall an F2 Ultra had
+    /// been sent every byte and still missed some. Nobody answered, and PiLight waited 39 minutes (the user, 2027-01-02).
+    fn wait_finish(&mut self, fs: &mut WsConn, channel: u8, (data, size, packets): (&mut dyn ReadSeek, usize, bool), wait: Duration) -> Option<i64> {
+        let mut deadline = Instant::now() + wait;
         let mut last_ping = Instant::now();
         while Instant::now() < deadline {
             self.beat(fs, &mut last_ping);
+            // the end of the file once more: it stalled on the way
+            let mut served = size;
+            let mut again = fs.waiting().ok().flatten().and_then(|m| asks(&m, channel));
+            while let Some((offset, len)) = again {
+                deadline = Instant::now() + wait;
+                again = self.answer(fs, channel, data, (size, offset, len), packets, &mut served, &mut last_ping).ok().flatten();
+            }
             if let Ok(Some((_, b))) = self.ws.recv(Duration::from_millis(300)) {
                 let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
                 if v.get("url").and_then(|u| u.as_str()) == Some("/v1/filetransfer/finish")
@@ -1527,6 +1610,17 @@ pub fn bed_focus_from_calibration(v: &Value) -> Option<f64> {
     let b = v.pointer("/CO2/b")?.as_f64()?;
     let d = v.pointer("/CO2/delta").and_then(|d| d.as_f64()).unwrap_or(0.0);
     Some(b + d)
+}
+
+/// A file request for `channel` in a file-socket message: offset and length.
+fn asks((ty, body): &(u8, Vec<u8>), channel: u8) -> Option<(usize, usize)> {
+    (file_type(*ty) && body.len() >= 10 && body[0] == 0x01 && body[1] == channel).then(|| file_request(body))
+}
+
+/// The link broke with `served` of `size` bytes sent.
+fn lost(served: usize, size: usize, why: &str) -> String {
+    let mb = |n: usize| n as f64 / 1_048_576.0;
+    format!("the connection to the laser broke after {:.1} of {:.1} MB ({why}). Start again; if it keeps happening, connect with the USB cable or move the laser closer to the Wi-Fi.", mb(served), mb(size))
 }
 
 /// A file-stream request `01 <channel> <offset: 5 bytes> <length: 3 bytes>` (big-endian).
@@ -1796,8 +1890,9 @@ mod tests {
 
     /// A stand-in laser: asks for an upload only on a file socket that has sent its keep-alive, then waits `slow` before
     /// asking, and reports whether both sockets kept talking meanwhile. `file_ty`: the type of its own file-socket
-    /// messages (0xA1 as the X1 / F2 Ultra / P3, 0x21 as the P2S).
-    fn stand_in(slow: Duration, file_ty: u8) -> (std::net::TcpListener, impl FnOnce(std::net::TcpListener) -> (Vec<u8>, u32, u32)) {
+    /// messages (0xA1 as the X1 / F2 Ultra / P3, 0x21 as the P2S). One that doesn't take packets asks again for what it
+    /// didn't get in one message.
+    fn stand_in(slow: Duration, file_ty: u8, takes_packets: bool, mut loses_the_end: bool) -> (std::net::TcpListener, impl FnOnce(std::net::TcpListener) -> (Vec<u8>, u32, u32)) {
         use std::sync::{atomic::{AtomicU32, Ordering::SeqCst}, mpsc, Mutex};
         let listener = std::net::TcpListener::bind(("127.0.0.1", PORT)).expect("port 28900 is free");
         let run = move |l: std::net::TcpListener| {
@@ -1844,12 +1939,14 @@ mod tests {
                         m.extend(f);
                         let _ = tls.write_all(&m);
                     };
-                    let (mut alive, mut want, mut checking) = (false, None::<(u8, usize, Instant)>, None::<(u8, Instant)>);
+                    let (mut alive, mut want, mut checking, mut size) = (false, None::<(u8, usize, Instant)>, None::<(u8, Instant)>, 0);
                     while read(&mut tls, &mut rx) {
                         while rx.len() >= 2 {
                             let (n, o) = match rx[1] & 0x7F {
                                 126 if rx.len() >= 4 => (u16::from_be_bytes([rx[2], rx[3]]) as usize, 4),
                                 126 => break,
+                                127 if rx.len() >= 10 => (u64::from_be_bytes(rx[2..10].try_into().unwrap()) as usize, 10),
+                                127 => break,
                                 n => (n as usize, 2),
                             };
                             if rx.len() < o + 4 + n { break; }
@@ -1861,8 +1958,21 @@ mod tests {
                                 alive = true;
                                 beats.fetch_add(1, SeqCst);
                                 say(&mut tls, file_ty, &[BEAT_ANSWER]);
+                            } else if ty == T_FILE && body[0] == 0x81 && !takes_packets && body.len() - 7 < size {
+                                want = Some((body[1], size, Instant::now() + slow));
                             } else if ty == T_FILE && body[0] == 0x81 {
-                                got.lock().unwrap().extend_from_slice(&body[7..]);
+                                let mut g = got.lock().unwrap();
+                                g.extend_from_slice(&body[7..]);
+                                if loses_the_end && g.len() >= size {
+                                    // the last 1000 bytes stalled: asked for once more, after PiLight sent everything
+                                    loses_the_end = false;
+                                    g.truncate(size - 1000);
+                                    let mut q = vec![0x01, body[1]];
+                                    q.extend_from_slice(&offset_bytes(size - 1000));
+                                    q.extend_from_slice(&1000u32.to_be_bytes()[1..]);
+                                    say(&mut tls, file_ty, &q);
+                                    continue;
+                                }
                                 checking = Some((body[1], Instant::now() + Duration::from_millis(400)));
                             } else if ty == T_JSON {
                                 let v: Value = serde_json::from_slice(&body).unwrap();
@@ -1887,6 +1997,7 @@ mod tests {
                             }
                             if let Some((ch, len, _)) = want.filter(|w| Instant::now() > w.2) {
                                 want = None;
+                                size = len;
                                 let mut q = vec![0x01, ch];
                                 q.extend_from_slice(&offset_bytes(0));
                                 q.extend_from_slice(&(len as u32).to_be_bytes()[1..]);
@@ -1910,18 +2021,22 @@ mod tests {
     /// recording, 2026-12-17).
     #[test]
     fn an_upload_keeps_both_sockets_alive() {
-        let (l, run) = stand_in(Duration::from_millis(3500), T_FILE);
+        let (l, run) = stand_in(Duration::from_millis(3500), T_FILE, true, false);
         let laser = std::thread::spawn(move || run(l));
         let mut c = XtoolV2::connect("127.0.0.1").unwrap();
         let data = vec![7u8; 339];
+        let said = Arc::new(std::sync::Mutex::new(vec![]));
+        let to = said.clone();
+        c.on_sent = Some(Box::new(move |n| to.lock().unwrap().push(n)));
         c.upload_file(&data, "tmp.bgcode").unwrap();
+        assert_eq!(*said.lock().unwrap(), [339]);
         drop(c);
         let (got, beats, pings) = laser.join().unwrap();
         assert_eq!(got, data);
         assert!(beats >= 2 && pings >= 1, "file socket {beats}, instruction socket {pings}");
 
         // the P2S: two uploads on the one file socket kept from connecting (the stand-in takes only two sockets)
-        let (l, run) = stand_in(Duration::from_millis(200), T_BEAT);
+        let (l, run) = stand_in(Duration::from_millis(200), T_BEAT, true, false);
         let laser = std::thread::spawn(move || run(l));
         let mut c = XtoolV2::connect("127.0.0.1").unwrap();
         c.keep_file_socket().unwrap();
@@ -1932,5 +2047,21 @@ mod tests {
         drop(c);
         let (got, _, _) = laser.join().unwrap();
         assert_eq!(got, [a, b].concat());
+
+        // an F2 Ultra: a part of more than 128 KB goes in packets; one that won't have them gets it in one message
+        let data: Vec<u8> = (0..300_000u32).map(|i| (i / 7) as u8).collect();
+        for (takes_packets, loses_the_end) in [(true, false), (false, false), (true, true)] {
+            let (l, run) = stand_in(Duration::from_millis(200), T_FILE, takes_packets, loses_the_end);
+            let laser = std::thread::spawn(move || run(l));
+            let mut c = XtoolV2::connect("127.0.0.1").unwrap();
+            c.small_packets = true;
+            let said = Arc::new(std::sync::Mutex::new(vec![]));
+            let to = said.clone();
+            c.on_sent = Some(Box::new(move |n| to.lock().unwrap().push(n)));
+            c.upload_file(&data, "tmp.xf").unwrap();
+            drop(c);
+            assert!(laser.join().unwrap().0 == data, "takes packets: {takes_packets}, loses the end: {loses_the_end}");
+            assert_eq!(said.lock().unwrap()[..5], [65536, 131072, 196608, 262144, 300_000]);
+        }
     }
 }

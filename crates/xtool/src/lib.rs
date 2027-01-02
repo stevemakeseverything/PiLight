@@ -77,10 +77,10 @@ impl XtoolD {
 
     /// Upload G-code. The machine answers "ok" even on failure, so callers
     /// should confirm with `run` (which fails if the file is missing).
-    pub fn upload(&self, gcode: &str, frame: bool) -> Result<(), String> {
+    pub fn upload(&self, gcode: &str, frame: bool, sent: &mut dyn FnMut(usize)) -> Result<(), String> {
         let (ct, body) = multipart("file", if frame { "frame.gcode" } else { "tmp.gcode" }, gcode.as_bytes());
         let path = format!("/cnc/data?filetype={}", if frame { 0 } else { 1 });
-        let r = request(&self.addr, "POST", &path, Some(&ct), &body, Duration::from_secs(60)).map_err(|e| format!("upload failed: {e}"))?;
+        let r = http::request_telling(&self.addr, "POST", &path, Some(&ct), &body, Duration::from_secs(60), sent).map_err(|e| format!("upload failed: {e}"))?;
         if r.status != 200 {
             return Err(format!("upload failed: HTTP {}", r.status));
         }
@@ -92,12 +92,17 @@ impl XtoolD {
     }
 
     pub fn start_job(&self, gcode: &str) -> Result<(), String> {
-        self.upload(gcode, false)?;
+        self.start_job_telling(gcode, &mut |_| {})
+    }
+
+    /// `start_job`, telling how many bytes have been sent as they go.
+    pub fn start_job_telling(&self, gcode: &str, sent: &mut dyn FnMut(usize)) -> Result<(), String> {
+        self.upload(gcode, false, sent)?;
         self.run(JOB_FILE)
     }
 
     pub fn frame(&self, gcode: &str) -> Result<(), String> {
-        self.upload(gcode, true)?;
+        self.upload(gcode, true, &mut |_| {})?;
         self.run(FRAME_FILE)
     }
 

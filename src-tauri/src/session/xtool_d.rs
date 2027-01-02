@@ -110,8 +110,8 @@ impl Session for XtoolD {
         let gcode = lines.join("\n");
         let n = lines.iter().filter(|l| !strip(l).is_empty()).count();
         h.console("info", format!("Uploading {n} lines ({:.1} KB)…", gcode.len() as f64 / 1024.0));
-        upload_event(h.app, "sending", gcode.len());
-        let sent = self.client.start_job(&gcode);
+        let mut told = super::Sending::begin(h.app, gcode.len());
+        let sent = self.client.start_job_telling(&gcode, &mut |n| told.sent(n));
         upload_event(h.app, if sent.is_ok() { "done" } else { "failed" }, 0);
         match sent {
             Ok(()) => {

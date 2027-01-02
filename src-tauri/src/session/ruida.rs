@@ -701,12 +701,13 @@ impl RuidaSession {
     }
 
     /// Send a job's commands, packet by packet. `Ok(false)`: Stop was pressed on the way. `quit`: Disconnect was.
-    fn upload<R: Runtime>(&mut self, h: &Host<R>, commands: &[u8], runs: bool, quit: &mut bool) -> Result<bool, String> {
+    fn upload<R: Runtime>(&mut self, h: &Host<R>, commands: &[u8], runs: bool, quit: &mut bool, sent: &mut dyn FnMut(usize)) -> Result<bool, String> {
         // answers still under way would be taken for this job's acknowledgements
         self.link.get(ruida::MEM_STATUS).map_err(|e| e.text())?;
         self.link.hush();
         let mut heard = Heard::Nothing;
         let mut packet: Vec<u8> = Vec::with_capacity(ruida::MAX_PACKET);
+        let mut gone = 0;
         let cmds = split(commands);
         for (i, c) in cmds.iter().enumerate() {
             packet.extend_from_slice(c);
@@ -715,6 +716,8 @@ impl RuidaSession {
             }
             self.link.send(&packet, ACK_WAIT).map_err(|e| e.text())?;
             self.heard = Instant::now();
+            gone += packet.len();
+            sent(gone);
             packet.clear();
             heard.listen(h, "The job is still on its way to the laser.");
             *quit = heard == Heard::Quit;
@@ -1145,9 +1148,9 @@ impl RuidaSession {
             h.console("info", format!("This job has {parts} different speed and power settings. Some Ruida controllers seem to take at most {}: if it ends at once without firing, run it in smaller pieces.", pilight_core::ruida_job::SAFE_PARTS));
         }
         h.console("info", format!("Sending the job ({:.1} KB)…", file.len() as f64 / 1024.0));
-        upload_event(h.app, "sending", file.len());
+        let mut told = super::Sending::begin(h.app, file.len());
         let mut quit = false;
-        let sent = self.upload(h, &file, runs, &mut quit);
+        let sent = self.upload(h, &file, runs, &mut quit, &mut |n| told.sent(n));
         if sent == Ok(true) && !runs {
             if let Some((target, before_files)) = replace_before {
                 // Only remove the old copy now that the new file arrived intact

@@ -460,6 +460,33 @@ fn upload_event<R: Runtime>(app: &AppHandle<R>, state: &str, bytes: usize) {
     emit(app, "laser-upload", serde_json::json!({ "state": state, "kb": (bytes as f64 / 1024.0 * 10.0).round() / 10.0 }));
 }
 
+/// A job file on its way to the laser: tells the UI how much of it is there (`sentKb`), so a big one shows that it's
+/// moving and how long it has to go (the user, 2027-01-02: 44 MB took minutes behind a dialog that said nothing).
+struct Sending<R: Runtime> {
+    app: AppHandle<R>,
+    bytes: usize,
+    began: Instant,
+    told: Instant,
+}
+
+impl<R: Runtime> Sending<R> {
+    fn begin(app: &AppHandle<R>, bytes: usize) -> Self {
+        upload_event(app, "sending", bytes);
+        let now = Instant::now();
+        Sending { app: app.clone(), bytes, began: now, told: now }
+    }
+
+    /// The laser has the first `n` bytes. Told a few times a second, and at the end.
+    fn sent(&mut self, n: usize) {
+        let n = n.min(self.bytes);
+        if n == self.bytes || self.told.elapsed() >= Duration::from_millis(200) {
+            self.told = Instant::now();
+            let kb = |b: usize| (b as f64 / 1024.0 * 10.0).round() / 10.0;
+            emit(&self.app, "laser-upload", serde_json::json!({ "state": "sending", "kb": kb(self.bytes), "sentKb": kb(n), "ms": self.began.elapsed().as_millis() as u64 }));
+        }
+    }
+}
+
 fn strip(l: &str) -> String {
     let l = match l.find(';') {
         Some(i) => &l[..i],

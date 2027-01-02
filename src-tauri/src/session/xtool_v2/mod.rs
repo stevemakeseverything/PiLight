@@ -69,8 +69,9 @@ pub(crate) fn v2_bed_focus(client: &mut xtool::v2::XtoolV2, console: &impl Fn(&'
 }
 
 /// Where the laser's `fileSocket` option says so (the P2 / P2S), open the file socket now and keep it, as xTool Studio
-/// does; a failure here isn't the end: each transfer tries again.
+/// does; a failure here isn't the end: each transfer tries again. `fileReply` says whether a big part of a file goes in packets.
 pub(super) fn keep_file_socket(client: &mut xtool::v2::XtoolV2, options: &std::collections::BTreeMap<String, String>, console: &impl Fn(&'static str, String)) {
+    client.small_packets = options.get("fileReply").map(String::as_str) == Some("packets");
     if options.get("fileSocket").map(String::as_str) == Some("kept") {
         if let Err(e) = client.keep_file_socket() {
             console("info", format!("The file connection didn't open yet ({e}); PiLight tries again when it sends a file."));

@@ -48,6 +48,12 @@ fn job_on_disk(job: &pilight_core::plan::Job, m: &Machine, ctx: &JobCtx) -> Resu
     Ok(on_disk)
 }
 
+/// Shows the job going to the laser from here on, as the client sends it (`on_sent`).
+fn telling(h: &Host, bytes: usize) -> Option<Box<dyn FnMut(usize) + Send>> {
+    let mut s = crate::session::Sending::begin(h.app, bytes);
+    Some(Box::new(move |n| s.sent(n)))
+}
+
 impl XtoolV2 {
     pub(super) fn send_job(&mut self, h: &Host, job: &pilight_core::plan::Job, machine: &Machine, thickness: f64, task_id: &str) -> Next {
         if self.busy() {
@@ -78,8 +84,9 @@ impl XtoolV2 {
             }
         };
         h.console("info", format!("Uploading job ({:.1} KB, material height {:.1} mm)…", zip.len() as f64 / 1024.0, thickness));
-        upload_event(h.app, "sending", zip.len());
+        self.client.on_sent = telling(h, zip.len());
         let sent = self.client.send_job(&zip, task_id);
+        self.client.on_sent = None;
         upload_event(h.app, if sent.is_ok() { "done" } else { "failed" }, 0);
         match sent {
             Ok(()) => {
@@ -102,6 +109,7 @@ impl XtoolV2 {
         let tid36 = &task_id[..task_id.len().min(36)];
         // the job file from the laser's plug-in: the P-series' packed G-code or the F2 Ultra's .xf
         let thickness = if machine.option("jobFormat") == "gcode" { pilight_core::xtool_p3::job_height(thickness, self.measured_lift) } else { thickness };
+        let began = Instant::now();
         // jobs go as one packed G-code file, not the F2 Ultra's .xf (P2, P2S, P3)
         let sent = if self.option("jobFormat") == "gcode" {
             let plain_upload = self.option("jobStart") == "upload";
@@ -109,7 +117,7 @@ impl XtoolV2 {
             let client = &mut self.client;
             job_upload(job, machine, &JobCtx { thickness, ..Default::default() }).and_then(|b| {
                 h.console("info", format!("Uploading job ({:.1} KB)…", b.len() as f64 / 1024.0));
-                upload_event(h.app, "sending", b.len());
+                client.on_sent = telling(h, b.len());
                 if plain_upload {
                     // a plain upload (P2 / P2S); its lid has to be shut before it will take a job
                     if client.p2s_lid_closed() == Some(false) {
@@ -127,13 +135,18 @@ impl XtoolV2 {
                 }
                 let size = xf.len()?;
                 h.console("info", if size < 1 << 20 { format!("Uploading job ({:.1} KB)…", size as f64 / 1024.0) } else { format!("Uploading job ({:.1} MB)…", size as f64 / 1048576.0) });
-                upload_event(h.app, "sending", size as usize);
+                self.client.on_sent = telling(h, size as usize);
                 self.client.gs_send_job(&mut xf.file, tid36)
             })
         };
+        self.client.on_sent = None;
         upload_event(h.app, if sent.is_ok() { "done" } else { "failed" }, 0);
         match sent {
             Ok(()) => {
+                let took = began.elapsed().as_secs();
+                if took >= 10 {
+                    h.console("info", format!("Making the job file and sending it took {took} s."));
+                }
                 // the F2 Ultra reports "armed" just before it answers the upload, so the
                 // report can be missed: ask it directly
                 match self.client.gs_cur_mode() {

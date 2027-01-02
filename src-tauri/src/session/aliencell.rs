@@ -296,7 +296,7 @@ impl<R: Runtime> Session<R> for Session_ {
             return h.console("error", "The frame runs off the work area.".into());
         }
         let g = pilight_core::aliencell::border_gcode(&b);
-        let sent = self.client.upload("/Gcode/upload", "border.gcode", g.as_bytes()).and_then(|path| {
+        let sent = self.client.upload("/Gcode/upload", "border.gcode", g.as_bytes(), &mut |_| {}).and_then(|path| {
             std::thread::sleep(Duration::from_millis(1200));
             self.client.walk_border(b.x0, b.y0, &path)
         });
@@ -333,8 +333,8 @@ impl<R: Runtime> Session<R> for Session_ {
         };
         let est_ms = pilight_core::aliencell::job_bounds(&job, &m).map(|b| estimate_ms(&job, &m, &b)).unwrap_or(0);
         h.console("info", format!("Sending the job ({:.1} KB)…", file.len() as f64 / 1024.0));
-        upload_event(h.app, "sending", file.len());
-        let sent = self.client.upload("/ALFile/upload", "PiLight.al", &file).and_then(|path| {
+        let mut told = super::Sending::begin(h.app, file.len());
+        let sent = self.client.upload("/ALFile/upload", "PiLight.al", &file, &mut |n| told.sent(n)).and_then(|path| {
             // the file is moved into place about a second after the upload's answer (Aliencell Space waited for it)
             std::thread::sleep(Duration::from_millis(1200));
             // right after a frame the laser may say it's idle yet refuse a job for a while (code 1520103, "state …

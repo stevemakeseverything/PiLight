@@ -485,7 +485,7 @@ impl Aliencell {
     }
 
     /// Upload a file over HTTP; the laser's path for it.
-    pub fn upload(&self, endpoint: &str, filename: &str, data: &[u8]) -> Result<String, String> {
+    pub fn upload(&self, endpoint: &str, filename: &str, data: &[u8], sent: &mut dyn FnMut(usize)) -> Result<String, String> {
         let boundary = format!("----LaserCommBoundary{}", SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_micros());
         let mut body = Vec::new();
         let mut field = |name: &str, value: &str| {
@@ -507,13 +507,31 @@ impl Aliencell {
         let resp = ureq::post(&url)
             .timeout(Duration::from_secs(60))
             .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
-            .send_bytes(&body)
+            .set("Content-Length", &body.len().to_string())
+            .send(Telling { body: &body, at: 0, sent })
             .map_err(|e| format!("upload failed: {e}"))?;
         let j: serde_json::Value = resp.into_json().map_err(|e| format!("upload: {e}"))?;
         if j["success"] != serde_json::Value::Bool(true) {
             return Err(format!("the laser didn't take the file: {j}"));
         }
         j["data"]["path"].as_str().map(String::from).ok_or_else(|| format!("the laser didn't say where it put the file: {j}"))
+    }
+}
+
+/// An upload's bytes, telling how many have been taken to send.
+struct Telling<'a> {
+    body: &'a [u8],
+    at: usize,
+    sent: &'a mut dyn FnMut(usize),
+}
+
+impl std::io::Read for Telling<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = buf.len().min(self.body.len() - self.at);
+        buf[..n].copy_from_slice(&self.body[self.at..self.at + n]);
+        self.at += n;
+        (self.sent)(self.at);
+        Ok(n)
     }
 }
 
@@ -805,7 +823,7 @@ mod tests {
         }
         let listen_for = if what == "frame" {
             let b = pilight_core::aliencell::path_bounds(&corners, &m).unwrap();
-            let path = a.upload("/Gcode/upload", "border.gcode", pilight_core::aliencell::border_gcode(&b).as_bytes()).unwrap();
+            let path = a.upload("/Gcode/upload", "border.gcode", pilight_core::aliencell::border_gcode(&b).as_bytes(), &mut |_| {}).unwrap();
             println!("uploaded {path}");
             // Aliencell Space sent WalkBorder ~1.1 s after the upload's answer, once the laser had moved the file in place
             std::thread::sleep(Duration::from_millis(1500));
@@ -818,7 +836,7 @@ mod tests {
             moves.extend(corners[1..].iter().map(|&c| mv(c, false)));
             let job = Job { sections: vec![Section { layer: Default::default(), moves: moves.into(), depth: 0.0, repeat: 1 }], start: Default::default() };
             let al = pilight_core::aliencell::build_al(&job, &m, ("2026-12-08", "12:00:00"), "test").unwrap();
-            let path = a.upload("/ALFile/upload", "PiLight.al", &al).unwrap();
+            let path = a.upload("/ALFile/upload", "PiLight.al", &al, &mut |_| {}).unwrap();
             println!("uploaded {path} ({} bytes)", al.len());
             std::thread::sleep(Duration::from_millis(1500));
             a.exec_file(&path).unwrap();

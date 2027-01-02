@@ -43,11 +43,13 @@ fn main() {
     if what == "file" {
         // as the app makes it: straight into a file where the laser's driver can, else whole
         let path = a.get(5).expect("out file");
+        // where the laser is focused, for a job that steps down (PILIGHT_FOCUS_Z, mm)
+        let ctx = pilight_core::plugin::JobCtx { focus_z: std::env::var("PILIGHT_FOCUS_Z").ok().and_then(|v| v.parse().ok()), ..Default::default() };
         let mut out = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-        match plugin.write_job(&job, &m, &Default::default(), &mut out) {
+        match plugin.write_job(&job, &m, &ctx, &mut out) {
             Some(r) => r.unwrap(),
             None => {
-                let pilight_core::plugin::JobFile::Upload(f) = plugin.job_file(&job, &m, &Default::default()).unwrap() else { return };
+                let pilight_core::plugin::JobFile::Upload(f) = plugin.job_file(&job, &m, &ctx).unwrap() else { return };
                 std::io::Write::write_all(&mut out, &f).unwrap();
             }
         }

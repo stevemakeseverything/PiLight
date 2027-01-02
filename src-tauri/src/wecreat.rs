@@ -120,14 +120,14 @@ impl Wecreat {
     }
 
     /// Put a file on the laser, in `folder` ("printing" or "framing"); its MD5. Nothing runs until the laser is told.
-    pub fn upload(&self, folder: &str, file: &[u8]) -> Result<String, String> {
+    pub fn upload(&self, folder: &str, file: &[u8], sent: &mut dyn FnMut(usize)) -> Result<String, String> {
         crate::connlog::line("→", &format!("FTP data/{folder}/gcode.gc ({} bytes)", file.len()));
-        let r = self.store(folder, file);
+        let r = self.store(folder, file, sent);
         crate::connlog::line("←", &format!("FTP {}", r.as_ref().map_or_else(|e| e.clone(), |_| "stored".into())));
         r.map(|_| md5_hex(file))
     }
 
-    fn store(&self, folder: &str, file: &[u8]) -> Result<(), String> {
+    fn store(&self, folder: &str, file: &[u8], sent: &mut dyn FnMut(usize)) -> Result<(), String> {
         let mut f = Ftp::open(&self.host, self.ports.1)?;
         f.expect(220)?;
         if f.say(&format!("USER {}", FTP_LOGIN.0))? == 331 && f.say(&format!("PASS {}", FTP_LOGIN.1))? != 230 {
@@ -143,7 +143,7 @@ impl Wecreat {
         let port = f.last.split('|').rev().nth(1).and_then(|p| p.parse().ok()).ok_or("the laser named no port for the file")?;
         let mut data = dial(&self.host, port)?;
         f.ok("STOR gcode.gc")?;
-        data.write_all(file).map_err(|e| format!("sending the file broke off: {e}"))?;
+        xtool::http::write_telling(&mut data, file, sent).map_err(|e| format!("sending the file broke off: {e}"))?;
         // closing it says the file is whole
         data.shutdown(std::net::Shutdown::Write).map_err(|e| e.to_string())?;
         f.expect(226)?;
@@ -238,10 +238,12 @@ mod tests {
         let i = w.info().unwrap();
         assert_eq!((i.name.as_str(), i.model.as_str(), i.firmware.as_str()), ("Pretend Lumos", "PL2650", "1.0.2"));
         let big = vec![b'x'; 300_000];
-        assert_eq!(w.upload("framing", &big).unwrap(), md5_hex(&big));
+        let mut said = vec![];
+        assert_eq!(w.upload("framing", &big, &mut |n| said.push(n)).unwrap(), md5_hex(&big));
+        assert_eq!((said[0], said.len(), said.last()), (65536, 5, Some(&300_000)));
         assert_eq!(laser.lock().unwrap().files["framing"], big);
         laser.lock().unwrap().locked = true;
-        assert!(w.upload("framing", b"x").unwrap_err().contains("didn't let PiLight"));
+        assert!(w.upload("framing", b"x", &mut |_| {}).unwrap_err().contains("didn't let PiLight"));
     }
 }
 

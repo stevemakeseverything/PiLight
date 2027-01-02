@@ -248,7 +248,7 @@ impl Lumos {
             let g = pilight_core::wecreat::frame_gcode(paths, m)?;
             self.client.stop_frame()?;
             self.client.light(false)?;
-            let md5 = self.client.upload("framing", g.as_bytes())?;
+            let md5 = self.client.upload("framing", g.as_bytes(), &mut |_| {})?;
             self.client.start_frame(&md5)
         });
         match sent {
@@ -263,7 +263,7 @@ impl Lumos {
     }
 
     /// Put the job on the laser. `Ok(false)`: Stop or Disconnect came first, and the laser wasn't told to take it.
-    fn send_job<R: Runtime>(&mut self, h: &Host<R>, file: &[u8], heard: &mut Heard) -> Result<bool, String> {
+    fn send_job<R: Runtime>(&mut self, h: &Host<R>, file: &[u8], heard: &mut Heard, told: &mut super::Sending<R>) -> Result<bool, String> {
         self.client.stop_frame()?;
         self.framing = false;
         match self.client.error()? {
@@ -271,7 +271,7 @@ impl Lumos {
             e => return Err(format!("the laser reports a problem (number {e}). Clear it on the laser first")),
         }
         self.client.light(true)?;
-        let md5 = self.client.upload("printing", file)?;
+        let md5 = self.client.upload("printing", file, &mut |n| told.sent(n))?;
         heard.listen(h, "The job is on its way to the laser.");
         if *heard != Heard::Nothing {
             return Ok(false);
@@ -307,9 +307,9 @@ impl<R: Runtime> Session<R> for Lumos {
             }
         };
         h.console("info", format!("Sending the job ({:.1} KB)…", file.len() as f64 / 1024.0));
-        upload_event(h.app, "sending", file.len());
+        let mut told = super::Sending::begin(h.app, file.len());
         let mut heard = Heard::Nothing;
-        let sent = self.send_job(h, &file, &mut heard);
+        let sent = self.send_job(h, &file, &mut heard, &mut told);
         upload_event(h.app, if matches!(sent, Ok(true)) { "done" } else { "failed" }, 0);
         let est_ms = pilight_core::wecreat::estimate_ms(&job);
         match sent {

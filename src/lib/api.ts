@@ -227,6 +227,9 @@ function listenLaser<T>(name: string, f: (data: T, session: number) => void) {
   return listen<{ session: number; data: T }>(name, (e) => f(e.payload.data, Number(e.payload.session) || 0));
 }
 
+/** A job file going to the laser: its size, how much the laser has, and how long that took (ms) */
+interface Upload { state: "sending" | "done" | "failed"; kb: number; sentKb?: number; ms?: number }
+
 /** Laser events: each handler also gets the connection the event is from (`session`). */
 export const events = {
   console: (f: (m: ConsoleMsg, session: number) => void) => listenLaser<ConsoleMsg>("laser-console", f),
@@ -239,8 +242,8 @@ export const events = {
   allClear: (f: (text: string, session: number) => void) => listenLaser<string>("laser-all-clear", f),
   closed: (f: (session: number) => void) => listenLaser<null>("laser-closed", (_, session) => f(session)),
   /** a job file going to the laser: "sending" (with its size), then "done" or "failed" */
-  upload: (f: (u: { state: "sending" | "done" | "failed"; kb: number }, session: number) => void) =>
-    listenLaser<{ state: "sending" | "done" | "failed"; kb: number }>("laser-upload", f),
+  upload: (f: (u: Upload, session: number) => void) =>
+    listenLaser<Upload>("laser-upload", f),
   /** the connected laser says what model it is (newer xTools, after pairing) */
   model: (f: (model: string, session: number) => void) => listenLaser<string>("laser-model", f),
   /** the laser needs the user to do something (e.g. open the P3's lid for a photo) */

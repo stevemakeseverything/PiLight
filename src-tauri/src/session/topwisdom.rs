@@ -397,15 +397,16 @@ impl<R: Runtime> Session<R> for Topwisdom {
         let est_s = pilight_core::gcode::estimate(&job, &m).time_s;
         self.m = m;
         h.console("info", format!("Sending the job ({:.1} KB)…", file.len() as f64 / 1024.0));
-        upload_event(h.app, "sending", file.len());
+        let mut told = super::Sending::begin(h.app, file.len());
         // the whole job always goes, so the laser isn't left in the middle of one; it runs only when it's told to start
         let mut heard = Heard::Nothing;
-        for p in file.chunks(PIECE) {
+        for (i, p) in file.chunks(PIECE).enumerate() {
             if let Err(e) = self.link.send(p, PIECE_WAIT) {
                 upload_event(h.app, "failed", 0);
                 h.alert(format!("The job didn't get through, and PiLight didn't start it: {e}. Switch the laser off and on before you connect again, so it forgets the half it has."));
                 return Next::Quit;
             }
+            told.sent(i * PIECE + p.len());
             heard.listen(h, "The job is still on its way to the laser.");
         }
         self.heard = Instant::now();

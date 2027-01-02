@@ -1531,6 +1531,7 @@ for (const name of ["F1", "F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
     const model = LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model === name)!;
     const f2u = fromCatalog(profiles, "xTool", model, model.powers[0])!;
     ok(f2u.zAxis && f2u.options?.jobZ === "focus" && capsFor(f2u).jobZ && layerFieldsFor(f2u).has("zStep") && layerFieldsFor(f2u).has("zOffset"), `${name}: steps Z in a job`);
+    ok(f2u.options?.fileReply === "packets", `${name}: takes files in packets`);
     // one added before 1.0.2 takes it on the update
     const now = updateFromDevice(profiles, { ...f2u, deviceBase: undefined } as Machine)!.machine;
     const base = { ...now.deviceBase! };

@@ -351,7 +351,7 @@ export function LayersPanel() {
     if (p.hidden || p.locked) setState({ selection: withGroups(getState().selection.filter((sid) => getState().doc.items.find((i) => i.id === sid)?.layerId !== id)) });
   };
 
-  /** Another type for a layer or a sub-layer, picked in its row */
+  /** Another type for a layer or a sub-layer, picked in its row or at the top of its settings */
   const setMode = (key: string, c: ModeChoice) => {
     const l = findLayer(layers, key)!, next = { ...l, ...modePatch(c) };
     // keep pictures on Image layers and everything else off them
@@ -362,11 +362,16 @@ export function LayersPanel() {
     updateLayer(key, typePatch(l, c, st.doc.material, st.library.entries, st.machine));
     setState({ activeLayerId: key });
   };
-  /** What a row says about its layer: its type, to pick another, and then `text` without the type it starts with */
-  const rowText = (key: string, l: Pick<Layer, "mode" | "cut">, text: string) => {
+  /** A layer's type as the lists show it, and the types it can change to */
+  const typesFor = (l: Pick<Layer, "mode" | "cut">) => {
     // a torch cuts a Line layer just as it cuts a Cut one, so a plasma cutter shows it as Cut (no Line in its list)
     const shown: ModeChoice = plasma && modeChoice(l) === "line" ? "cut" : modeChoice(l);
     const options = MODE_CHOICES.map(([v]) => v).filter((v) => (v === "inner") === (shown === "inner") && (!plasma || v === "cut" || v === "tool" || v === shown));
+    return { shown, options };
+  };
+  /** What a row says about its layer: its type, to pick another, and then `text` without the type it starts with */
+  const rowText = (key: string, l: Pick<Layer, "mode" | "cut">, text: string) => {
+    const { shown, options } = typesFor(l);
     return (
       <>
         {/* clicks here, and in the list, aren't clicks on the row */}
@@ -707,8 +712,12 @@ export function LayersPanel() {
           })() : (
             <Select<string> label={sources.label} value={sources.of(layer.laserSource)} options={sources.options} onChange={(laserSource) => up({ laserSource })} hint={sources.hint} />
           ))}
-          {/* the layer's type is picked in the list above, and only there (the user, 2027-01-01) */}
-          {layer.mode === "inner" && !plasma && <div className="grid2">{passesField()}</div>}
+          {/* the layer's type: here as well as in its row (the user, 2027-01-02) */}
+          {(() => {
+            const { shown, options } = typesFor(layer);
+            const pick = <Select<ModeChoice> label={t("Mode")} value={shown} options={options.map((v) => [v, modeText(v)] as [ModeChoice, string])} hint={modeHint(shown)} onChange={(c) => setMode(layer.id, c)} />;
+            return layer.mode === "inner" && !plasma ? <div className="grid2">{pick}{passesField()}</div> : pick;
+          })()}
           {plasma && layer.mode !== "tool" ? (
             <>
               {layer.mode !== "line" ? <div className="warning">{blade ? t("A blade cutter only cuts lines. Set this layer to Cut, or turn its output off.") : t("A plasma cutter only cuts lines. Set this layer to Cut, or turn its output off.")}</div> : blade ? <BladeLayerFields layer={layer} up={up} /> : <PlasmaLayerFields layer={layer} up={up} />}

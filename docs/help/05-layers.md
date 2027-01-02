@@ -109,8 +109,8 @@ Things to know:
 
 ## Modes
 
-Click the mode in the layer's row in the list, such as **Fill ▾**, and pick another. A sub-layer's mode is changed the same
-way.
+Pick the mode in the **Mode** list in the layer's settings, or click it in the layer's row in the list, such as
+**Fill ▾**. A sub-layer's mode is changed the same way.
 
 | Mode | What it does |
 | --- | --- |
