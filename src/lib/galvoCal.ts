@@ -27,13 +27,19 @@ export interface CalPoint { i: number; j: number; asked: [number, number]; lande
 export interface CalFit { correction: FieldCorrection; points: CalPoint[] }
 
 /** Paper sizes PiLight's calibration sheet comes in. */
-export type Paper = "a4" | "letter" | "a3" | "tabloid";
+export type Paper = "a4" | "letter" | "a3" | "tabloid" | "small";
 export const PAPERS: [Paper, string][] = [["a4", "A4"], ["letter", "Letter"], ["a3", "A3"], ["tabloid", "Tabloid"]];
 /** Letter where it's the usual paper (US, Canada, Mexico, Philippines…), else A4. */
 export function defaultPaper(): Paper {
   const lang = (typeof navigator !== "undefined" && navigator.language) || "";
   return /-(US|CA|MX|PH|CL|CO|VE)$/i.test(lang) ? "letter" : "a4";
 }
+
+/** The small sheet covers this laser's whole work area (`SMALL_RING` in galvo_cal.rs: 90 % of up to 86 mm). */
+export const smallField = (m: Pick<Machine, "bedW" | "bedH">) => Math.max(m.bedW, m.bedH) <= 86;
+/** The sheet to start with: the one the user chose last, unless it's the small one and this laser is bigger. */
+export const firstPaper = (m: Pick<Machine, "bedW" | "bedH">, last: Paper | null): Paper =>
+  last && (last !== "small" || smallField(m)) ? last : smallField(m) ? "small" : defaultPaper();
 
 /** The settings a calibration depends on: changing any of them means calibrating again. */
 export function calBasis(m: Machine): string {

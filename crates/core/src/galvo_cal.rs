@@ -118,19 +118,22 @@ pub struct Sheet {
 }
 
 /// The paper sizes the sheet comes in (`Sheet::for_paper`).
-pub const PAPERS: [&str; 4] = ["a4", "letter", "a3", "tabloid"];
+pub const PAPERS: [&str; 5] = ["a4", "letter", "a3", "tabloid", "small"];
+/// The small sheet's ring, for lenses of about 86 mm and less (PiLight#328: a 70 mm one sat lost in the middle of A4's).
+const SMALL_RING: f64 = 120.0;
 
 impl Sheet {
-    /// "a4", "letter", "a3", "tabloid" (anything else: A4), portrait.
+    /// "a4", "letter", "a3", "tabloid" (anything else: A4), portrait; "small" prints on A4 and Letter alike.
     pub fn for_paper(name: &str) -> Sheet {
         let (w, h): (f64, f64) = match name {
             "letter" => (215.9, 279.4),
             "a3" => (297.0, 420.0),
             "tabloid" => (279.4, 431.8),
+            "small" => (210.0, 279.4),
             _ => (210.0, 297.0),
         };
         // printers leave ~5 mm blank; the targets' own radius and a little more
-        let ring = (w.min(h) - 2.0 * 12.0).floor();
+        let ring = if name == "small" { SMALL_RING } else { (w.min(h) - 2.0 * 12.0).floor() };
         let per_side = (ring / TARGET_STEP).round() as usize + 1;
         Sheet { paper_w: w, paper_h: h, ring, per_side, ox: (w - ring) / 2.0, oy: (h - ring) / 2.0 + 8.0, box_half: ring / 2.0 - TARGET_R - 6.0 }
     }
@@ -189,7 +192,7 @@ pub fn sheet_pdf(sheet: &Sheet, paper_name: &str) -> Vec<u8> {
         c.push_str(&format!("BT /F1 {size} Tf {x:.2} {y:.2} Td ({s}) Tj ET\n"));
     };
     text(&mut c, 13.0, sheet.oy - 26.0, "PiLight field calibration sheet");
-    text(&mut c, 9.0, sheet.oy - 19.0, &format!("Print at 100 % (Actual Size), not Fit to Page. Paper: {}.", paper_name.to_uppercase()));
+    text(&mut c, 9.0, sheet.oy - 19.0, &format!("Print at 100 % (Actual Size), not Fit to Page. Paper: {}.", if paper_name == "small" { "A4 or Letter".to_string() } else { paper_name.to_uppercase() }));
     text(&mut c, 9.0, sheet.oy - 13.5, "In the laser: Frame, move the sheet until the frame sits inside the gray box, then Burn.");
     let objs = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
@@ -298,11 +301,12 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// 90 % of the field, as far as the sheet's box allows; 9 × 9 (11 × 11 over 200 mm).
+    /// 90 % of the field, as far as the sheet's box allows; 9 × 9 (11 × 11 over 200 mm, and 7 × 7 under 80, where the
+    /// square would touch its cross).
     pub fn on_sheet(w: f64, h: f64, sheet: &Sheet) -> Layout {
         let most = sheet.box_half - SLACK - CROSS_ARM;
         let (hx, hy) = ((0.45 * w).min(most), (0.45 * h).min(most));
-        Layout { n: if 2.0 * hx.max(hy) > 200.0 { 11 } else { 9 }, hx, hy, cx: w / 2.0, cy: h / 2.0 }
+        Layout { n: if 2.0 * hx.max(hy) > 200.0 { 11 } else if 2.0 * hx.min(hy) < 80.0 { 7 } else { 9 }, hx, hy, cx: w / 2.0, cy: h / 2.0 }
     }
 
     /// The sheet covers less than the usual 90 % of the field.
@@ -1721,6 +1725,29 @@ mod tests {
                 assert!(dist(p.landed, laser(p.asked)) < 0.06, "{turn}°: dot {},{}", p.i, p.j);
             }
         }
+    }
+
+    /// A 70 mm lens, on the small sheet made for it and on the others.
+    #[test]
+    fn a_small_field() {
+        for paper in PAPERS {
+            let sheet = Sheet::for_paper(paper);
+            let layout = Layout::on_sheet(70.0, 70.0, &sheet);
+            assert!(!layout.short_of(70.0, 70.0) && layout.n == 7);
+            for black in [false, true] {
+                let read = read_photo(&photo_on(&sheet, &layout, &phone_for(&sheet), false, 7.0, black, true), &sheet, &layout).unwrap_or_else(|e| panic!("{paper}, black {black}: {e}"));
+                assert!(read.sheet && read.missing.is_empty(), "{paper}, black {black}: missing {:?}", read.missing);
+                let n = layout.n;
+                let top = dist(laser(layout.node(0, 0)), laser(layout.node(n - 1, 0)));
+                let pts = landed(&layout, &read, top, None).unwrap();
+                let worst = pts.iter().map(|p| dist(p.landed, laser(p.asked))).fold(0.0, f64::max);
+                println!("{paper}, black {black}: worst {worst:.3} mm");
+                assert!(worst < 0.1, "{paper}, black {black}: worst {worst}");
+                assert!(fit(&layout, &pts).is_ok());
+            }
+        }
+        assert!(Layout::on_sheet(110.0, 110.0, &Sheet::for_paper("small")).short_of(110.0, 110.0));
+        assert!(!Layout::on_sheet(86.0, 86.0, &Sheet::for_paper("small")).short_of(86.0, 86.0));
     }
 
     /// The COX on black card, 2026-12-13: an arm of one cross came apart, and four dots with specks on them passed for

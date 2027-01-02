@@ -111,8 +111,8 @@ You can see and change the table in **Device Settings ▸ Work Area & Motion** (
 
 ## Galvo lens
 
-For galvo lasers on JCZ and BSL cards. PiLight burns a grid of dots across the field (9 × 9, or 11 × 11 on big
-lenses), with a cross at each corner and a small square beside the top-left cross so it knows which way up the burn
+For galvo lasers on JCZ and BSL cards. PiLight burns a grid of dots across the field (9 × 9, or fewer on small
+lenses and more on big ones), with a cross at each corner and a small square beside the top-left cross so it knows which way up the burn
 is. You measure the burn, and PiLight corrects the whole field: its size, squareness, and any bowing toward the edges.
 
 The test always burns without the existing correction, so you can run it again at any time.
@@ -122,7 +122,8 @@ The test always burns without the existing correction, so you can run it again a
 - **Printed sheet:** PiLight's sheet, printed at 100 % ("Actual Size", not "Fit to Page"). Its black targets let PiLight
   take the phone's angle and lens out of the photo, so it's the most exact. Pick the paper (**A4**, **Letter**, **A3**
   or **Tabloid**) and press **Print the Sheet…**. If the paper is smaller than the field, PiLight says it covers only
-  the middle; A3 or Tabloid covers more.
+  the middle; A3 or Tabloid covers more. Lasers with a small work area (up to 86 mm) also get **Small**: a smaller
+  ring of targets round the burn, which prints on A4 or Letter paper.
   If the sheet opens without its black dots (Word leaves them out), press **Save as Image…** and print that instead.
   Either way, check the print with a ruler: PiLight says how far apart the corner dots should be.
 - **Plain scrap (no printer):** plain paper, card or black scratch paper. PiLight measures from the four burned

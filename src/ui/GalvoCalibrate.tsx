@@ -8,7 +8,7 @@ import { open as openFile, save as saveFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { frameTest, runTest, stopLaser } from "../lib/actions";
 import { takeDrops } from "../lib/dropTarget";
-import { calDoc, defaultPaper, PAPERS, rememberBurn, scalesOf, uncalibrated, type CalCard, type CalFit, type CalPhoto, type Paper, type RulerLengths } from "../lib/galvoCal";
+import { calDoc, firstPaper, PAPERS, rememberBurn, scalesOf, smallField, uncalibrated, type CalCard, type CalFit, type CalPhoto, type Paper, type RulerLengths } from "../lib/galvoCal";
 import { makeLayer, useStore } from "../lib/store";
 import type { FieldCorrection, Machine } from "../lib/types";
 import { fmtLen } from "../lib/units";
@@ -24,7 +24,7 @@ const withBold = (s: string) => s.split("**").map((x, i) => (i % 2 ? <b key={i}>
 let lastBurn = { power: 20, speed: 500, frequencyKhz: 0, pulseNs: 0, interval: 0.12 };
 let lastTop = 0;
 let lastLeft = 0;
-let lastPaper: Paper = defaultPaper();
+let lastPaper: Paper | null = null;
 /** how the burn gets measured: a photo and one ruler length, a flatbed scan, or six ruler lengths alone */
 /** the last choice of scrap or the printed sheet, kept while PiLight runs */
 let lastNoPrinter = false;
@@ -36,7 +36,7 @@ let lastDpi = 0;
 /** The 81-point lens test: the Calibrate dialog's Galvo lens tab, as numbered steps (print, frame, burn, measure,
  *  save) beside a picture of the sheet, then of the photo. */
 export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCorrection) => void }) {
-  const [paper, setPaperState] = useState<Paper>(lastPaper);
+  const [paper, setPaperState] = useState<Paper>(() => firstPaper(m, lastPaper));
   const setPaper = (p: Paper) => setPaperState((lastPaper = p));
   const [card, setCard] = useState<CalCard | null>(null);
   const units = useStore((st) => st.units);
@@ -239,8 +239,9 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
           ) : (
             <>
               <div className="muted-text">{t("Print it at 100 % (“Actual Size”), not “Fit to Page”.")}</div>
-              <div className="row">
-                <Segmented<Paper> value={paper} onChange={setPaper} options={PAPERS} />
+              <div className="row" style={{ flexWrap: "wrap" }}>
+                <Segmented<Paper> value={paper} onChange={setPaper} options={[
+                  ...(smallField(m) || paper === "small" ? [["small", t("Small"), t("For small work areas. Prints on A4 or Letter paper.")] as [Paper, string, string]] : []), ...PAPERS]} />
                 <button className="btn small" disabled={busy === "print"} onClick={print}>{t("Print the Sheet…")}</button>
                 <button className="btn small" disabled={busy === "print"} onClick={savePicture} title={t("If the sheet opens without its black dots (in Word, for example), save it as an image and print that")}>{t("Save as Image…")}</button>
               </div>
@@ -392,8 +393,9 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
 function SheetPicture({ card, ruler, left, six }: { card: CalCard | null; ruler?: boolean; left?: boolean; six?: boolean }) {
   if (!card) return <div className="galvo-cal-pic" />;
   const { n, hx, hy } = card.layout;
-  const half = Math.max(hx, hy) + 18; // the box, roughly
-  const ring = half + 12;
+  // the printed ring and the box in it, as on the sheet (galvo_cal.rs); measuring with a ruler shows only the burn
+  const ring = six ? Math.max(hx, hy) + 30 : card.ring / 2;
+  const half = ring - (six ? 12 : 9);
   const W = 2 * ring + 12;
   const c = W / 2;
   const sx = (2 * hx) / (n - 1);
@@ -416,7 +418,7 @@ function SheetPicture({ card, ruler, left, six }: { card: CalCard | null; ruler?
       );
     }
   const targets = [];
-  const per = 13;
+  const per = six ? 13 : Math.round(card.ring / 15) + 1;
   for (let k = 0; k < per - 1; k++) {
     const t = -ring + (2 * ring * k) / (per - 1);
     targets.push([c + t, c - ring], [c + ring, c + t], [c - t, c + ring], [c - ring, c - t]);

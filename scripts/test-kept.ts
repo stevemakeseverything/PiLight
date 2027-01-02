@@ -90,6 +90,9 @@ const check = (ok: unknown, what: string) => { checks++; if (!ok) { failed++; co
 
   // ---- a galvo's Scale from the Scale and Galvo lens tests
   const G = await import("../src/lib/galvoCal");
+  // the small sheet, for small lenses (PiLight#328)
+  const m4 = { bedW: 70, bedH: 70 }, big = { bedW: 110, bedH: 110 };
+  check(G.firstPaper(m4, null) === "small" && G.firstPaper(m4, "a4") === "a4" && G.firstPaper(big, null) === G.defaultPaper() && G.firstPaper(big, "small") === G.defaultPaper() && G.firstPaper(big, "a3") === "a3", "the calibration sheet to start with fits the laser");
   const { scaleSides } = await import("../src/lib/alignSquares");
   // where the card aims for a design point: bsl.rs `Field::units_f`, from its middle, at 1 unit per mm
   const aims = (w: any, x: number, y: number): [number, number] => {
