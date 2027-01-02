@@ -98,13 +98,14 @@ fn user_origin_ignores_the_head() {
     assert!(close(b, (10.0, 280.0, 50.0, 300.0)), "{b:?}");
 }
 
+/// A coaster's outline on a Tool layer: the corner set on the coaster is the outline's, for the frame and the job alike
+/// (PiLight#323). With its output off it's only a drawing.
 #[test]
-fn a_frames_guides_do_not_move_the_job() {
-    // a jig from (90, 40), 100 × 60 mm, round the 40 × 20 mm job at (100, 50)
-    let with_jig = |guide: bool, burns: bool| {
+fn a_tool_layer_places_the_job_as_its_frame() {
+    // from (90, 40), 100 × 60 mm, round the 40 × 20 mm job at (100, 50)
+    let with_jig = |mode: LayerMode, on: bool| {
         let mut d = doc();
-        d.layers[0].enabled = burns;
-        d.layers.push(Layer { id: "jig".into(), guide, ..Default::default() });
+        d.layers.push(Layer { id: "jig".into(), mode, enabled: on, ..Default::default() });
         d.items.push(Item::Vector(VectorItem {
             id: "2".into(),
             layer_id: "jig".into(),
@@ -114,20 +115,25 @@ fn a_frames_guides_do_not_move_the_job() {
         }));
         d
     };
+    let of = |d: &Doc, sf: StartFrom| {
+        let b = generate(d, &machine(sf), &ImageStore::new()).unwrap().stats.bbox;
+        (b.min_x, b.min_y, b.max_x, b.max_y)
+    };
     let sf = StartFrom { mode: StartMode::Current, anchor: 4, head_x: 200.0, head_y: 150.0, ..Default::default() };
     for sf in [sf, StartFrom { mode: StartMode::User, user_x: 200.0, user_y: 150.0, ..sf }] {
-        let frame = |d: &Doc| {
-            let b = generate(d, &machine(sf), &ImageStore::new()).unwrap().stats.bbox;
-            (b.min_x, b.min_y, b.max_x, b.max_y)
-        };
-        // the job alone: its middle on the head
-        assert!(close(bbox(&machine(sf)), (180.0, 140.0, 220.0, 160.0)));
-        // framed with the jig: the job stays there, and the jig goes round it as drawn
-        assert!(close(frame(&with_jig(true, true)), (170.0, 130.0, 270.0, 190.0)), "{:?}", frame(&with_jig(true, true)));
-        // an ordinary layer counts, and so does a guide with nothing else to place
-        assert!(close(frame(&with_jig(false, true)), (150.0, 120.0, 250.0, 180.0)));
-        assert!(close(frame(&with_jig(true, false)), (150.0, 120.0, 250.0, 180.0)));
+        // the frame has it as a line: its middle on the head, and the job inside it as drawn
+        assert!(close(of(&with_jig(LayerMode::Line, true), sf), (150.0, 120.0, 250.0, 180.0)));
+        let job = with_jig(LayerMode::Tool, true);
+        assert!(close(of(&job, sf), (160.0, 130.0, 200.0, 150.0)), "{:?}", of(&job, sf));
+        // part of the design goes where all of it would
+        let mut part = job.clone();
+        part.left_out = vec![part.items.pop().unwrap()];
+        assert!(close(of(&part, sf), (160.0, 130.0, 200.0, 150.0)), "{:?}", of(&part, sf));
+        // switched off, it doesn't count
+        assert!(close(of(&with_jig(LayerMode::Tool, false), sf), (180.0, 140.0, 220.0, 160.0)));
     }
+    // where it's drawn: nothing moves
+    assert!(close(of(&with_jig(LayerMode::Tool, true), StartFrom::default()), (100.0, 50.0, 140.0, 70.0)));
 }
 
 /// A job from the current position starts where the red dot shines, and the head goes back to where it was

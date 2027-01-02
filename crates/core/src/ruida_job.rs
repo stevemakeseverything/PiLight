@@ -24,6 +24,9 @@ use crate::ruida::scramble;
 
 /// The most parts a job may have (a part number is 7 bits; a few are kept spare).
 pub const MAX_PARTS: usize = 120;
+/// More parts than this and a controller may give up on the job: an owner's RDC644XG ended one of 46 at once, and raised its
+/// bed (PiLight#329); 32 is the number Ruida users name. Not proven, so it's said, not refused.
+pub const SAFE_PARTS: usize = 32;
 /// The longest relative move, µm (14 bits, signed).
 const REL_MAX: i64 = 8191;
 
@@ -338,9 +341,31 @@ impl Out {
     }
 }
 
+/// Neighbors with the same settings as one part: layers that differ only in name or color needn't each take one
+/// (the scanning offset card's nine blocks a row, PiLight#329).
+fn joined(parts: Vec<Part>) -> Vec<Part> {
+    let mut out: Vec<Part> = Vec::new();
+    for p in parts {
+        let like = |a: &Part| {
+            let of = |x: &Part| (x.work, x.speed, x.tubes, x.air, x.two_way, [x.power, x.corner, x.power2, x.corner2].map(power2));
+            of(a) == of(&p)
+        };
+        match out.last_mut() {
+            Some(a) if like(a) => a.moves.extend(p.moves),
+            _ => out.push(p),
+        }
+    }
+    out
+}
+
+/// How many parts the controller is told of in a job's commands.
+pub fn part_count(commands: &[u8]) -> usize {
+    split(commands).iter().find(|c| c.starts_with(&[0xCA, 0x22])).and_then(|c| c.get(2)).map_or(0, |&n| n as usize + 1)
+}
+
 /// The job's commands, not scrambled.
 pub fn commands(job: &Job, m: &Machine) -> Result<Vec<u8>, String> {
-    let mut parts = parts(job, m, "Ruida")?;
+    let mut parts = joined(parts(job, m, "Ruida")?);
     let boxes: Vec<Box_> = parts.iter().map(|p| Box_::of(&p.moves)).collect();
     let all = boxes.iter().fold(Box_::EMPTY, |mut a, b| {
         a.add(b.x0, b.y0);
@@ -617,6 +642,19 @@ mod tests {
         assert!((p.power - 0.6).abs() < 1e-3);
         // X runs from the right on this laser: 100 mm from the left is 800
         assert_eq!(p.moves, vec![(800.0, 100.0, false), (750.0, 100.0, true), (750.0, 105.0, true), (800.0, 105.0, true), (800.0, 100.0, true)]);
+    }
+
+    /// The scanning offset card: nine layers a row with the same settings are one part (PiLight#329).
+    #[test]
+    fn neighbors_with_the_same_settings_are_one_part() {
+        let m = laser();
+        let at = |x: f64, speed: f64| (Layer { color: format!("#0000{:02x}", x as u8), ..line() }, vec![rapid(x, 10.0), mv(x + 5.0, 10.0, 0.5, speed)]);
+        let c = commands(&job(vec![at(10.0, 20.0), at(20.0, 20.0), at(30.0, 40.0), at(40.0, 20.0)]), &m).unwrap();
+        let r = read(&c).unwrap();
+        assert_eq!(r.parts.iter().map(|p| p.speed).collect::<Vec<_>>(), [20.0, 40.0, 20.0]);
+        assert_eq!(part_count(&c), 3);
+        // from one to the next with the laser off, as before
+        assert_eq!(r.parts[0].moves, vec![(890.0, 10.0, false), (885.0, 10.0, true), (880.0, 10.0, false), (875.0, 10.0, true)]);
     }
 
     #[test]

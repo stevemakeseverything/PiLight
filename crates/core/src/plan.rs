@@ -211,12 +211,35 @@ fn plan_holding(doc: &Doc, machine: &Machine, images: &ImageStore, hold: usize) 
         burned_box(&unplaced(&all, machine, images, hold)?.0)
     };
     let (mut job, mut notes) = unplaced(doc, machine, images, hold)?;
+    // a jig or the piece's outline, on a Tool layer with its output on, counts as the job's does: Frame traces it, and the
+    // corner put on the piece's corner is the outline's, not the engraving's inside it (PiLight#323)
+    let whole = match tools_box(doc, machine, images, hold)? {
+        Some(mut t) => {
+            if let Some(b) = whole.or_else(|| burned_box(&job)) {
+                t.add(Pt::new(b.min_x, b.min_y));
+                t.add(Pt::new(b.max_x, b.max_y));
+            }
+            Some(t)
+        }
+        None => whole,
+    };
     let moved = place(&mut job, machine, whole);
     keep_on_bed(&mut job, machine);
     if crate::blade::is_blade(machine) {
         notes.extend(crate::blade::line_up(&mut job, machine));
     }
     Ok((job, notes, moved))
+}
+
+/// The box round what's on Tool layers with their output on, where "Start From" places the job.
+fn tools_box(doc: &Doc, machine: &Machine, images: &ImageStore, hold: usize) -> Result<Option<BBox>, String> {
+    let tools = |id: &str| doc.layers.iter().any(|l| l.id == id && l.enabled && l.mode == LayerMode::Tool);
+    if machine.start_from.target().is_none() || !doc.items.iter().chain(&doc.left_out).any(|i| tools(i.layer_id())) {
+        return Ok(None);
+    }
+    let layers = doc.layers.iter().filter(|l| tools(&l.id)).map(|l| Layer { mode: LayerMode::Line, passes: 1, ..l.clone() }).collect();
+    let items = doc.items.iter().chain(&doc.left_out).filter(|i| tools(i.layer_id())).cloned().collect();
+    Ok(burned_box(&unplaced(&Doc { layers, items, ..Doc::default() }, machine, images, hold)?.0))
 }
 
 /// The job where it's drawn on the design, before "Start From" moves it.
@@ -805,12 +828,11 @@ pub fn in_work_area(item: &Item, machine: &Machine) -> bool {
     }
 }
 
-/// The box round what a job burns. A frame's guides count only when nothing burns: they go where the job puts them.
+/// The box round what a job burns.
 fn burned_box(job: &Job) -> Option<BBox> {
-    let (mut bb, mut guides) = (BBox::empty(), BBox::empty());
+    let mut bb = BBox::empty();
     let mut pos = job.start;
     for sec in &job.sections {
-        let bb = if sec.layer.guide { &mut guides } else { &mut bb };
         for mv in &sec.moves {
             if !mv.rapid && mv.power > 0.0 {
                 bb.add(pos);
@@ -819,7 +841,7 @@ fn burned_box(job: &Job) -> Option<BBox> {
             pos = Pt::new(mv.x, mv.y);
         }
     }
-    [bb, guides].into_iter().find(|b| !b.is_empty())
+    (!bb.is_empty()).then_some(bb)
 }
 
 /// Apply "Start From": shift every move so the chosen anchor of the burned

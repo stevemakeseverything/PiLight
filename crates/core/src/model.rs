@@ -308,8 +308,6 @@ pub struct Layer {
     pub halftone_cell: f64,
     /// screen angle, degrees
     pub halftone_angle: f64,
-    /// a Tool layer drawn as a line for a frame: traced, but the job isn't placed by it (`plan::place`)
-    pub guide: bool,
     // ---- cleaning between a relief's slices ----
     /// The relief layer this one cleans: it runs after every `clean_every` of its slices (and after the last) instead
     /// of on its own. Set for a sub-layer as its job is made (src/lib/subLayers.ts), never saved.
@@ -382,7 +380,6 @@ impl Default for Layer {
             dot_width: 0.0,
             halftone_cell: 0.8,
             halftone_angle: 45.0,
-            guide: false,
             cleans: String::new(),
             clean_every: 0,
             clean_whole: false,

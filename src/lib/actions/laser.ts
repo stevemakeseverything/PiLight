@@ -800,8 +800,8 @@ export const showRedDot = () => holdTab(async () => {
 export const beamFrameNote = () => t("UV lasers can frame with the laser beam itself at low power, not a red light. Wear the right safety glasses while it frames.");
 
 /** What Frame traces: the job, plus tool layers (never burned, but framed: guides and jigs show where the
- * work goes). With output-on tool layers the frame is planned from a copy where they're plain line layers, marked as
- * guides so the job is still placed by what burns. */
+ * work goes). With output-on tool layers the frame is planned from a copy where they're plain line layers; the job is
+ * placed by them too (`tools_box` in plan.rs), so the two line up. */
 async function frameOutput() {
   const s = getState();
   if (!s.machine) return null;

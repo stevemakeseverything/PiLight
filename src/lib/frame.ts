@@ -137,12 +137,12 @@ export const userOriginSet = (m: Pick<Machine, "startFrom">) => !!m.startFrom &&
 export const userOrigin = (m: Bed & Pick<Machine, "startFrom">): Pt => (userOriginSet(m) ? { x: m.startFrom.userX, y: m.startFrom.userY } : laserZero(m));
 
 /** The point of the design that lands on the head (Start From: Current position) or the user origin, or null when jobs
- *  go where they're drawn. From the shapes' boxes, as `plan::place` does from the burns: a picture's white edges count
+ *  go where they're drawn. Tool layers with their output on count, as in the engine. From the shapes' boxes, as `plan::place` does from the burns: a picture's white edges count
  *  here and not there. */
 export function jobOrigin(doc: Doc, m: Machine): Pt | null {
   const sf = m.startFrom;
   if (!sf || sf.mode === "absolute") return null;
-  const burning = new Set(doc.layers.filter((l) => l.enabled && [l, ...(l.subs ?? [])].some((x) => x.enabled && x.mode !== "tool")).map((l) => l.id));
+  const burning = new Set(doc.layers.filter((l) => l.enabled && [l, ...(l.subs ?? [])].some((x) => x.enabled)).map((l) => l.id));
   const { w, h } = workArea(m);
   // what lies wholly off the work area isn't burned
   const b = unionBox(doc.items.filter((i) => {

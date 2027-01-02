@@ -129,7 +129,9 @@ A layer with images on it has to stay an **Image** layer, and a layer with shape
 Sub-layers can be any mode.
 
 **Tool** layers are for guides, jigs and notes. They're never engraved and aren't counted in the time estimate. With
-a tool layer's output on, **Frame** traces it, so you can see where the work goes on the bed.
+a tool layer's output on, **Frame** traces it, so you can see where the work goes on the bed. With **Start from** on Current position or User origin,
+it also counts when the job is placed: draw the outline of a coaster on a tool layer, set the origin at the coaster's corner,
+and the engraving lands inside it as drawn.
 
 The rest of this page goes through each setting. Which ones you see depends on the mode and on your laser: some only
 appear on galvo lasers, or on lasers that have a motorized Z axis.

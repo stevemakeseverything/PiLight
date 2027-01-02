@@ -332,7 +332,7 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
   const low = await frameTail({ mode: "current" }, { frameLowPower: true });
   check(low.at(-2) === "M5" && low.at(-1)!.startsWith("G0 "), "a frame with the laser on low goes back with it off");
 
-  // a frame's guides are marked, so they don't move the job; the job itself never has them
+  // a frame traces tool layers as lines; the design keeps them as they are
   reset({ machine: { ...m, controller: "grbl", family: "" } as never });
   setState({ connKind: "serial" });
   const plain = getState().doc;
@@ -340,8 +340,8 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
   calls.length = 0;
   await L.frameJob();
   const framed = sent("generate").at(-1)![1].doc.layers;
-  check(framed.at(-1).guide === true && framed.at(-1).mode === "line" && !framed[0].guide, "Frame marks tool layers as guides");
-  check(!getState().doc.layers.some((l) => l.guide), "the design itself isn't marked");
+  check(framed.at(-1).mode === "line" && framed.at(-1).guide === true && !framed[0].guide, "Frame traces tool layers, marked as such");
+  check(getState().doc.layers.at(-1)!.mode === "tool", "the design itself isn't changed");
   setState({ doc: plain });
 
   // the Material Test's cut: on the last layer, its margin round everything
@@ -476,8 +476,8 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
   const layers = [{ id: "cut", mode: "cut", enabled: true }, { id: "jig", mode: "tool", enabled: true }, { id: "off", mode: "line", enabled: false, subs: [{ id: "s", mode: "line", enabled: true }] }];
   const design = { layers, items: [box("cut", 100, 50, 40, 20), box("jig", 0, 0, 300, 300), box("off", 0, 0, 10, 10), box("cut", 900, 0, 10, 10)] } as never;
   const from = (startFrom: object) => JSON.stringify(jobOrigin(design, { ...m, bedW: 400, bedH: 400, rotary: undefined, startFrom: { ...m.startFrom, ...startFrom } } as never));
-  check(from({ mode: "current", anchor: 4 }) === '{"x":120,"y":60}', "its middle: only what burns counts, on the work area");
-  check(from({ mode: "user", anchor: 6 }) === '{"x":100,"y":70}', "or the corner picked");
+  check(from({ mode: "current", anchor: 4 }) === '{"x":150,"y":150}', "its middle: what burns and tool layers that are on, on the work area");
+  check(from({ mode: "user", anchor: 6 }) === '{"x":0,"y":300}', "or the corner picked");
   check(from({ mode: "absolute", anchor: 4 }) === "null", "none when jobs go where they're drawn");
 
   // "Selected only" (issue 88)

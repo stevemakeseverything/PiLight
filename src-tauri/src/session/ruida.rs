@@ -1140,6 +1140,10 @@ impl RuidaSession {
             f.extend(commands);
             f
         };
+        let parts = pilight_core::ruida_job::part_count(&file);
+        if parts > pilight_core::ruida_job::SAFE_PARTS {
+            h.console("info", format!("This job has {parts} different speed and power settings. Some Ruida controllers seem to take at most {}: if it ends at once without firing, run it in smaller pieces.", pilight_core::ruida_job::SAFE_PARTS));
+        }
         h.console("info", format!("Sending the job ({:.1} KB)…", file.len() as f64 / 1024.0));
         upload_event(h.app, "sending", file.len());
         let mut quit = false;
