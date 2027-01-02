@@ -7,7 +7,7 @@ import { addSubLayer, commit, getState, layerName, makeLayer, ofMaterial, remove
 import { useWin } from "../lib/panelsWindow";
 import { canClean, findLayer, isSubKey, moveSub, runLastSubs, splitKey, subAsLayer, subKey } from "../lib/subLayers";
 import { MenuIcon } from "./MenuIcon";
-import type { Dither, Layer, SubLayer } from "../lib/types";
+import type { Dither, Item, Layer, SubLayer } from "../lib/types";
 import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { fmtLen, fmtSpeed } from "../lib/units";
 import { automatic, byHand } from "../lib/holdTabs";
@@ -26,6 +26,7 @@ import { clearColorDefault, getColorDefault, saveColorDefault, useColorDefaults 
 import { LayerColorPicker } from "./LayerColorPicker";
 import { LayerPlugins } from "./PluginPanel";
 import { useKeyTip } from "./keyTip";
+import { isMac } from "../lib/shortcuts";
 import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { showLayerMenu } from "./contextMenu";
 import { t } from "../lib/i18n";
@@ -305,7 +306,8 @@ export function LayersPanel() {
   // pictures go only on Image layers; shapes and text on any other kind
   const fits = fitsLayer;
   // clicking a layer moves the selected shapes there, never pictures: each has a layer of its own, and one still selected
-  // after importing went along unnoticed with a click meant to look at a layer (PiLight#125). Move to Layer moves them.
+  // after importing went along unnoticed with a click meant to look at a layer (PiLight#125). Command-click (Ctrl-click)
+  // moves everything selected that suits the layer, images too (the user, 2027-01-02), and so does Move to Layer.
   const pickedShapes = picked.filter((it) => it.kind !== "image");
   /** Shift-click: select what's on layer `l`, so it shows on the design (PiLight#178). */
   const selectLayer = (l: Layer) => {
@@ -314,9 +316,9 @@ export function LayersPanel() {
     if (!on.length) return toast(t("There's nothing on “{name}”.", { name: l.name }));
     setState({ selection: on, tool: "select", nodeSel: [], inGroup: null, activeLayerId: l.id });
   };
-  /** Move the selected shapes and text onto layer `l`, and say so. */
-  const assign = (l: Layer) => {
-    const set = new Set(pickedShapes.filter((it) => fits(it, l) && it.layerId !== l.id).map((it) => it.id));
+  /** Move the selected shapes and text (or `what`) onto layer `l`, and say so. */
+  const assign = (l: Layer, what: Item[] = pickedShapes) => {
+    const set = new Set(what.filter((it) => fits(it, l) && it.layerId !== l.id).map((it) => it.id));
     if (!set.size) return;
     commit({ ...getState().doc, items: items.map((it) => (set.has(it.id) ? { ...it, layerId: l.id } : it)) });
     toast(set.size === 1 ? t("Moved 1 object to “{name}”", { name: l.name }) : t("Moved {n} objects to “{name}”", { n: set.size, name: l.name }));
@@ -534,12 +536,15 @@ export function LayersPanel() {
             title={
               (pickedShapes.length && !picked.some((it) => fits(it, l)) ? t("Only images can go on an Image layer")
               : pickedShapes.some((it) => fits(it, l)) ? t("Move the selected objects to “{name}”", { name: l.name })
-              : t("Show “{name}” settings", { name: l.name })) + "\n" + t("Shift-click: select everything on it")
+              : t("Show “{name}” settings", { name: l.name })) + (picked.some((it) => it.kind === "image" && it.layerId !== l.id && fits(it, l)) ? "\n" + t("{key}-click: move the selected image here", { key: isMac ? "⌘" : "Ctrl" }) : "") + "\n" + t("Shift-click: select everything on it")
             }
             onClick={(e) => {
               if (swallowClick.current) return;
               if (e.shiftKey) return selectLayer(l);
-              if (pickedShapes.length) {
+              if ((isMac ? e.metaKey : e.ctrlKey) && picked.length) {
+                if (!picked.some((it) => fits(it, l))) return toast(t("Only images can go on an Image layer"));
+                assign(l, picked);
+              } else if (pickedShapes.length) {
                 // with shapes selected, clicking a layer puts them there; a layer that suits nothing selected does nothing
                 if (!picked.some((it) => fits(it, l))) return;
                 assign(l);

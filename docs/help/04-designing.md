@@ -987,6 +987,7 @@ Undo works on them.
 
 Each object belongs to one layer, and the layer's settings decide how it burns. To move objects to another layer,
 select them, right-click and choose the layer under **Move to Layer**. A tick shows the layer they're all on already.
+You can also Command-click the layer in the Layers panel (Ctrl-click on Windows and Linux).
 
 Images can only go on Image layers, and shapes and text only on other kinds of layer, so layers that don't suit the
 selection are grayed out. See [Layers](05-layers.md) for setting up layers.

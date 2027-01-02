@@ -138,6 +138,7 @@
  "{it} takes two, with a ; between them.": "Для {it} потрібні два числа через ;.",
  "{key} is kept for {what}.": "{key} зарезервовано для: {what}.",
  "{key} is used by {what}.": "{key} уже використовується для: {what}.",
+ "{key}-click: move the selected image here": "Клацання з {key}: перемістити сюди вибране зображення",
  "{label} ({key})": "{label} ({key})",
  "{laser} (virtual)": "{laser} (віртуальний)",
  "{laser} has these values in Device Settings:\n\n{values}\n\nThey move or stretch every frame and job, but not a photo from the laser's camera, so a design placed on the photo can miss. This laser doesn't need them, and they may be left from an earlier calibration.\n\nSet them to 0?": "Для {laser} у налаштуваннях пристрою задано такі значення:\n\n{values}\n\nВони зсувають або розтягують кожен контур і кожне завдання, але не фото з камери лазера, тож дизайн, розміщений за фото, може лягти не туди. Цьому лазеру вони не потрібні й могли залишитися від попереднього калібрування.\n\nЗадати для них 0?",

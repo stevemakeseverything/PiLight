@@ -138,6 +138,7 @@
  "{it} takes two, with a ; between them.": "{it} צריך שניים, עם ; ביניהם.",
  "{key} is kept for {what}.": "{key} שמור עבור {what}.",
  "{key} is used by {what}.": "{key} משמש את {what}.",
+ "{key}-click: move the selected image here": "{key} + לחיצה: העבר לכאן את התמונה שנבחרה",
  "{label} ({key})": "{label} ({key})",
  "{laser} (virtual)": "{laser} (וירטואלי)",
  "{laser} has these values in Device Settings:\n\n{values}\n\nThey move or stretch every frame and job, but not a photo from the laser's camera, so a design placed on the photo can miss. This laser doesn't need them, and they may be left from an earlier calibration.\n\nSet them to 0?": "ל-{laser} יש את הערכים הבאים בהגדרות מכשיר:\n\n{values}\n\nהם מזיזים או מותחים כל מסגור וכל עבודה, אבל לא תמונה ממצלמת הלייזר, כך שעיצוב שמוצב על התמונה עלול לפספס. הלייזר הזה אינו זקוק להם, וייתכן שהם נותרו מכיול קודם.\n\nלהגדיר אותם ל-0?",

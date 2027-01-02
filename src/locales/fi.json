@@ -138,6 +138,7 @@
  "{it} takes two, with a ; between them.": "{it} tarvitsee kaksi, joiden välissä on ;.",
  "{key} is kept for {what}.": "{key} on varattu: {what}.",
  "{key} is used by {what}.": "{key} on jo käytössä: {what}.",
+ "{key}-click: move the selected image here": "{key}-napsautus: siirrä valittu kuva tähän",
  "{label} ({key})": "{label} ({key})",
  "{laser} (virtual)": "{laser} (virtuaalinen)",
  "{laser} has these values in Device Settings:\n\n{values}\n\nThey move or stretch every frame and job, but not a photo from the laser's camera, so a design placed on the photo can miss. This laser doesn't need them, and they may be left from an earlier calibration.\n\nSet them to 0?": "Laserilla {laser} on Laiteasetuksissa nämä arvot:\n\n{values}\n\nNe siirtävät tai venyttävät jokaista kehystystä ja työtä mutta eivät laserin kameran kuvaa, joten kuvan päälle sijoitettu kuvio voi mennä ohi. Tämä laser ei tarvitse niitä, ja ne voivat olla peräisin aiemmasta kalibroinnista.\n\nAsetetaanko ne nollaan?",

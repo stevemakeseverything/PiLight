@@ -18,8 +18,9 @@ A layer is a color plus a set of laser settings.
   out. PiLight has 100 colors chosen to be easy to tell apart, and gives a new layer the one that stands out most from those
   on the page. LightBurn's own colors are below them, and layers from a LightBurn project keep theirs.
 - **Objects.** Every object belongs to exactly one layer. To move shapes and text to another layer, select them and
-  click that layer in the list. Images stay where they are when you click a layer: right-click one and choose the layer
-  under **Move to Layer**. Shift-click a layer to select everything on it. Selecting an object also brings up its layer's settings.
+  click that layer in the list. Images stay where they are with a plain click: Command-click the layer (Ctrl-click on
+  Windows and Linux) to move a selected image there, or right-click the image and choose the layer under **Move to
+  Layer**. Shift-click a layer to select everything on it. Selecting an object also brings up its layer's settings.
 - **Mode.** A layer burns its objects by its mode: **Cut**, **Line**, **Fill**, **Image** or **Tool** (see
   [Modes](#modes)). Images can only go on an **Image** layer, and shapes and text only on the other kinds.
 - **Run order.** Layers run from the top of the list down. Drag a layer up or down to change the order. A common

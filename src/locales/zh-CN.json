@@ -138,6 +138,7 @@
  "{it} takes two, with a ; between them.": "{it} 需要两个数字，中间用 ; 分隔。",
  "{key} is kept for {what}.": "{key} 保留给“{what}”。",
  "{key} is used by {what}.": "{key} 已被“{what}”使用。",
+ "{key}-click: move the selected image here": "按住 {key} 点击：将所选图像移到此处",
  "{label} ({key})": "{label}（{key}）",
  "{laser} (virtual)": "{laser}（虚拟）",
  "{laser} has these values in Device Settings:\n\n{values}\n\nThey move or stretch every frame and job, but not a photo from the laser's camera, so a design placed on the photo can miss. This laser doesn't need them, and they may be left from an earlier calibration.\n\nSet them to 0?": "{laser} 的设备设置中有以下数值：\n\n{values}\n\n它们会移动或拉伸每次走边框和每个作业，但不会移动激光器相机拍的照片，所以放在照片上的设计可能会偏位。这台激光器不需要这些数值，它们可能是以前校准时留下的。\n\n要设为 0 吗？",

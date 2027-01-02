@@ -138,6 +138,7 @@
  "{it} takes two, with a ; between them.": "{it} skal have to med ; imellem.",
  "{key} is kept for {what}.": "{key} er reserveret til {what}.",
  "{key} is used by {what}.": "{key} bruges af {what}.",
+ "{key}-click: move the selected image here": "{key}-klik: flyt det markerede billede hertil",
  "{label} ({key})": "{label} ({key})",
  "{laser} (virtual)": "{laser} (virtuel)",
  "{laser} has these values in Device Settings:\n\n{values}\n\nThey move or stretch every frame and job, but not a photo from the laser's camera, so a design placed on the photo can miss. This laser doesn't need them, and they may be left from an earlier calibration.\n\nSet them to 0?": "{laser} har disse værdier i Enhedsindstillinger:\n\n{values}\n\nDe flytter eller strækker hver ramme og hvert job, men ikke et foto fra laserens kamera, så et design, der er placeret efter fotoet, kan ramme ved siden af. Denne laser har ikke brug for dem, og de kan stamme fra en tidligere kalibrering.\n\nVil du sætte dem til 0?",

@@ -138,6 +138,7 @@
  "{it} takes two, with a ; between them.": "{it} potřebuje dvě, oddělená znakem ;.",
  "{key} is kept for {what}.": "{key} je vyhrazena pro {what}.",
  "{key} is used by {what}.": "{key} používá {what}.",
+ "{key}-click: move the selected image here": "{key} + kliknutí: přesunout vybraný obrázek sem",
  "{label} ({key})": "{label} ({key})",
  "{laser} (virtual)": "{laser} (virtuální)",
  "{laser} has these values in Device Settings:\n\n{values}\n\nThey move or stretch every frame and job, but not a photo from the laser's camera, so a design placed on the photo can miss. This laser doesn't need them, and they may be left from an earlier calibration.\n\nSet them to 0?": "{laser} má v Nastavení zařízení tyto hodnoty:\n\n{values}\n\nPosouvají nebo roztahují každé orámování a každou úlohu, ale ne fotku z kamery laseru, takže návrh umístěný podle fotky nemusí sedět. Tento laser je nepotřebuje a mohly zůstat z dřívější kalibrace.\n\nNastavit je na 0?",

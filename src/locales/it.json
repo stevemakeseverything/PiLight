@@ -138,6 +138,7 @@
  "{it} takes two, with a ; between them.": "{it} ne richiede due, separati da ;.",
  "{key} is kept for {what}.": "{key} è riservato a {what}.",
  "{key} is used by {what}.": "{key} è usato da {what}.",
+ "{key}-click: move the selected image here": "{key} + clic: sposta qui l'immagine selezionata",
  "{label} ({key})": "{label} ({key})",
  "{laser} (virtual)": "{laser} (virtuale)",
  "{laser} has these values in Device Settings:\n\n{values}\n\nThey move or stretch every frame and job, but not a photo from the laser's camera, so a design placed on the photo can miss. This laser doesn't need them, and they may be left from an earlier calibration.\n\nSet them to 0?": "{laser} ha questi valori nelle Impostazioni dispositivo:\n\n{values}\n\nSpostano o allungano ogni inquadratura e ogni lavoro, ma non la foto della fotocamera del laser, quindi un disegno posizionato sulla foto può risultare fuori posto. Questo laser non ne ha bisogno e potrebbero venire da una calibrazione precedente.\n\nImpostarli a 0?",

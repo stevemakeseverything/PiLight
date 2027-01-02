@@ -138,6 +138,7 @@
  "{it} takes two, with a ; between them.": "Для {it} нужны два числа через ;.",
  "{key} is kept for {what}.": "{key} закреплено за: {what}.",
  "{key} is used by {what}.": "{key} уже используется: {what}.",
+ "{key}-click: move the selected image here": "{key} + щелчок: переместить сюда выбранное изображение",
  "{label} ({key})": "{label} ({key})",
  "{laser} (virtual)": "{laser} (виртуальный)",
  "{laser} has these values in Device Settings:\n\n{values}\n\nThey move or stretch every frame and job, but not a photo from the laser's camera, so a design placed on the photo can miss. This laser doesn't need them, and they may be left from an earlier calibration.\n\nSet them to 0?": "В настройках устройства у {laser} заданы такие значения:\n\n{values}\n\nОни сдвигают или растягивают каждую рамку и каждое задание, но не фото с камеры лазера, поэтому рисунок, размещённый на фото, может попасть мимо. Этому лазеру они не нужны и, возможно, остались от прежней калибровки.\n\nСбросить их на 0?",
