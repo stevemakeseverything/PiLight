@@ -61,6 +61,56 @@ core in a native desktop app (Tauri 2).
 
 ## What's new
 
+### 1.6.0
+
+- **Five new plugins,** free in **Tools ▸ Plugins… ▸ Browse**, which now has categories:
+  - **Gear Generator** makes gears that run together: pairs, trains, planetary sets, and a gear and rack.
+  - **Stacked Layers** slices a 3D model into sheets to cut and stack, with dowels or slotted ribs to hold them together.
+  - **Living Hinges** cuts patterns that let a sheet bend, and shows the bend in 3D.
+  - **Scales and Dials** draws rulers, dials and gauges.
+  - **Photo Lines** turns a photo into one long line: a spiral, wavy lines or string art.
+- **Help us add your galvo laser (Windows):** if PiLight can't run your USB galvo laser yet, **Help ▸ Test My Laser…** can record what the maker's
+  own app sends it, after a one-click setup and a restart. Send us the recording, and we can often add the laser.
+- **More galvo lasers:** the Monport GA MOPA engraves. The Atomstack M4 and the XLaserlab E3 (UV) are new and need testers.
+- **Higher frequencies for MOPA and fiber:** MOPA lasers, and many fiber ones, were held at 30 kHz by mistake. They now get their own range.
+  Lasers you've already added get it too, unless you set your own limit.
+- **Art Library imports whole folders** of LightBurn art libraries (.lbart), or one at a time. Each stays in its own list on the left.
+- **A tidier Material Library:** delete several settings, a material or a library at once, with Undo. Change the pulse width there too. LightBurn
+  libraries keep their air assist, and importing one again keeps the settings you changed. In the layer list, one menu sets the material for all
+  layers.
+- **Pick a layer's type in the layer list.** The settings below it, and the Job and Move panes, take less room.
+- **Move the laser with a click:** choose **Move Laser**, then click on the design to send the head there.
+- **Cut shared lines once:** under **Cut Optimization** in the Job pane, for parts that share an edge.
+- **Frame warns you** when a job goes past the work area.
+- **Shrink text to fit** a width you set.
+- **Images in PDF and AI files** are imported too.
+- **Better with fish-eye cameras:** the lens is straightened better. Align your camera again to use it. The squares for aligning can go into your
+  project, and **Find Squares** has its own button.
+- **Lens calibration for small galvo lasers:** a small sheet for a small work area.
+- **Focus on the Mecpow X1** sets the head for the material's height.
+- **AI assistants see every page** of a project, and can open them.
+- **Five more lasers and lenses:** LOKLiK iEngrave, OneLaser XRF, Acmer S2 20 W, Lasersaur with GRBL, and the Monport GQ 30 W's 300 mm lens. An
+  owner has run the Snapmaker Artisan.
+- **Please check before your next job:** a **Tool** layer with its output on now counts when PiLight places a job with **User origin** or
+  **Current position**, as it already did for **Frame**. If your laser has a red dot or crosshair offset, set its origin again. Galvo lasers no
+  longer offer **Current position**, because they can't report one.
+- **Fixed, design:** **Intersect** and the other shape tools keep open lines and treat a group as one shape. **Offset** goes round open lines and
+  leaves no spikes. Map Maker finds places again when Wikidata is busy.
+- **Fixed, lasers:** the xTool F1 no longer says a job is ready after refusing it, but jobs still don't run on the original F1. Ruida lasers get
+  fewer layers for the scanning offset test. Changes you make with **Edit Device…** stay with your laser. Marlin lasers use changed settings
+  without reconnecting.
+
+The Windows version isn't signed yet, so Windows may still warn about it. Signing is planned for the next release. The
+Windows download is a ZIP file again, because some computers block the plain installer: extract it, then run the setup program inside.
+
+[MrPeardog](https://github.com/MrPeardog) made the Art Library's folder import, [pragamichele](https://github.com/pragamichele) the Mecpow X1's
+Focus, and [GeoSaffer](https://github.com/GeoSaffer) the LightBurn library improvements. Thank you, and thanks to everyone who sent a laser test
+or a recording!
+
+Not tried on a real laser yet: what the five plugins draw, the Atomstack M4, the XLaserlab E3, Pause on the Monport, frequencies above 30 kHz,
+Move Laser, cutting shared lines once, the small calibration sheet, the red dot offset and the changes for Ruida. The camera changes haven't been
+tried with a real camera. Stay at the machine, and start with a small job at low power.
+
 ### 1.5.0
 
 - **Masks for pictures:** choose **Make Mask** on a shape or text, set how much of the picture it hides with a slider from white to black, then

@@ -25,7 +25,7 @@ def system_of(name: str) -> str:
     n = name.lower()
     if n.endswith(".dmg"):
         return "Mac"
-    if n.endswith(".exe") or n.endswith(".msi"):
+    if n.endswith((".exe", ".msi", "-setup.zip")):
         return "Windows"
     if n.endswith(".deb"):
         return "Linux (.deb)"

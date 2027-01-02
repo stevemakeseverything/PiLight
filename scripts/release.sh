@@ -71,20 +71,20 @@ cat >> "$notes" <<EOF
 
 ## Installing on Windows (preview)
 
-The Windows installer is a preview: it builds and runs, but hasn't been tried with a laser on Windows yet.
+The Windows installer is a preview: owners have run lasers with it, but it's had less testing than the Mac version.
 It's added to this page a little after the release appears.
 
-1. Download **PiLight_${version}_x64-setup.exe** below (64-bit Windows 10 or 11).
+1. Download **PiLight_${version}_x64-setup.zip** below (64-bit Windows 10 or 11).
    If Microsoft Edge says it isn't commonly downloaded, point at it in the downloads list and choose **… → Keep**,
    then **Show more → Keep anyway**.
-2. Run it. PiLight isn't signed yet, so Windows may say **"Windows protected your PC"**:
+2. Right-click the ZIP file, choose **Extract All…**, and run the setup program inside. PiLight isn't signed yet, so Windows may say **"Windows protected your PC"**:
    click **More info → Run anyway**.
 3. It installs for your user account (no administrator needed) and adds PiLight to the Start menu.
 
 ## Installing on Linux (preview)
 
 The Linux packages are a preview, for Ubuntu 22.04, Linux Mint 21, Debian 12 and anything newer (64-bit Intel / AMD).
-They start on Ubuntu 22.04, 24.04 and 26.04, but haven't been tried with a laser on Linux yet. They're added to this page a little after the release appears. If you try one, **Help ▸ Send Feedback…** and
+They start on Ubuntu 22.04, 24.04 and 26.04, and owners have run lasers with them, but they've had less testing than the Mac version. They're added to this page a little after the release appears. If you try one, **Help ▸ Send Feedback…** and
 tell us how it went.
 
 - **Ubuntu, Debian, Mint:** download **PiLight_${version}_amd64.deb** and install it with

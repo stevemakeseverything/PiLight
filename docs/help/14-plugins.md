@@ -23,6 +23,8 @@ These are in the registry now, and all of them are free:
   border.
 - **Map Maker** makes a map of any place to cut or engrave: mountains and islands in layers, cities with land, water, parks and roads
   on sheets of their own, or a flat map. It needs PiLight 1.4.0 or newer, and the internet while you make the map.
+- **Gear Generator** makes gears that run together: a single gear, two that mesh, trains with compound gears, a planetary set, or a gear
+  and rack. Choose the teeth, the size, the axle holes and the spokes, and add a plate that holds the axles at the right distance.
 - **Stacked Layers** builds a 3D model from flat sheets. Drop in an STL, OBJ, PLY, GLB, FBX, STEP or IGES file, say how thick your
   material is, and turn and scale the model while you watch. Every layer becomes a part to cut, with a number and a line that shows
   where the next layer goes. Dowels or slotted ribs cut from the same sheet hold the layers together. To use less material, keep only

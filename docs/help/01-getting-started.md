@@ -45,15 +45,17 @@ your local network, which PiLight needs for lasers on Wi-Fi or Ethernet: click *
 PiLight isn't signed with a paid Microsoft certificate yet, so Windows and Microsoft Edge show a few warnings the first
 time. They're normal for a new app from a small maker. Here's each one and what to click.
 
-1. **Download** `PiLight_<version>_x64-setup.exe` from [the PiLight website](https://pilight.app/). It needs 64-bit Windows 10 or 11.
+1. **Download** `PiLight_<version>_x64-setup.zip` from [the PiLight website](https://pilight.app/). It needs 64-bit Windows 10 or 11.
    - If Edge says the file **"isn't commonly downloaded"**, open the downloads list (**Ctrl+J**), point at the file,
      click **…** and choose **Keep**. If it asks again, click **Show more ▸ Keep anyway**.
    - Chrome may say the file **"isn't commonly downloaded"** too: click **Keep** (or **Download anyway**).
-2. **Run it** from your Downloads folder.
+2. **Unzip it.** In File Explorer, right-click the ZIP file and choose **Extract All…**, then **Extract**. Don't run
+   the setup program from inside the ZIP without extracting it first.
+3. **Run the setup program** (`PiLight_<version>_x64-setup.exe`) in the folder that opens.
    - If a blue window says **"Windows protected your PC"**, click **More info** (small text under the message), then
      **Run anyway**. Without More info there's only a Don't run button.
    - If Windows asks **"Do you want to allow this app from an unknown publisher to make changes?"**, click **Yes**.
-3. **Follow the setup.** PiLight installs for your user account (you don't need to be an administrator) and adds
+4. **Follow the setup.** PiLight installs for your user account (you don't need to be an administrator) and adds
    itself to the Start menu. Later updates install from inside PiLight, without these steps.
 
 **If there's no Run anyway button:**
